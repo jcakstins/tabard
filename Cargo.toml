@@ -33,7 +33,7 @@ ttf-parser = "0.25"
 # Office pictures: an SVG's text outlined, the SVG drawn as PNG (docs/design-decisions.md, "Office files"). Typst's own
 # versions, so no new crate.
 usvg = { version = "0.47", default-features = false, features = ["text"] }
-resvg = { version = "0.47", default-features = false }
+resvg = { version = "0.50", default-features = false }
 # A diagram's scenes as an animated GIF (docs/design-decisions.md, "GIF"): with `color_quant` (NeuQuant), as Typst's
 # image support already builds it, so no new crate.
 gif = "0.14.2"
