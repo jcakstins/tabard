@@ -1,0 +1,21 @@
+# Altmatt's chapter opener: the whole slide vermilion, the chapter's number set huge in black at the top left, its title
+# at the foot.
+format = 1
+description = "Where a new part of the talk begins: a vermilion field, its number huge in black at the top, its title at the foot."
+background = "primary"
+number = false
+grid = ["chapter", "title"]
+rows = [1, "auto"]
+gap = "section"
+
+[areas.chapter]
+takes = "deck"
+show = ["chapter"]
+font = "heading"
+size = "display"
+color = "#000000"             # black reads on the vermilion (4.9:1); white does not
+align = "top-left"
+
+[areas.title]
+size = "title"
+color = "#000000"

@@ -1,0 +1,29 @@
+# card-back.toml: a business card's back, drawn for the 85 by 55 mm card: the kit's primary colour edge to edge (into
+# the bleed), the logo in its middle, the company's name and a line under it, centred.
+format = 1
+medium = "page"
+description = "A business card's back: the kit's colour edge to edge, the logo, the company's name and a line, centred."
+paper = "business-card"
+background = "primary"
+
+[areas.logo]               # the kit's first logo, in the variant the colour needs
+takes = "logo"
+box = [20, 8, -20, 12]
+align = "center"
+
+[areas.company]
+takes = "text"
+box = [8, 23, -8, 10]
+size = "heading"
+font = "heading"
+color = "on-primary"
+align = "top"
+optional = true
+
+[areas.line]               # a tagline, or the web address
+takes = "text"
+box = [8, 33, -8, 8]
+size = "caption"
+color = "on-primary"
+align = "top"
+optional = true

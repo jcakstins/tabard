@@ -1,0 +1,23 @@
+# postcard.toml: a postcard's picture side, drawn for A6 across (148 by 105 mm; it scales to the US 6 by 4 in): the
+# picture to the edges at the top and sides (into the bleed), a caption and the logo in the band of paper under it.
+format = 1
+medium = "page"
+description = "A postcard's picture side: a picture to the edges, a caption and the logo in the band under it."
+paper = "postcard"
+
+[areas.picture]            # tb.image(...): filling its box, cropped to it
+takes = "image"
+box = [0, 0, 148, 86]
+
+[areas.caption]            # where it is, or what it says
+takes = "text"
+box = [8, 89, -44, 12]
+size = "heading"
+font = "heading"
+align = "left"
+optional = true
+
+[areas.logo]
+takes = "logo"
+box = [-38, 91, 30, 8]
+align = "right"

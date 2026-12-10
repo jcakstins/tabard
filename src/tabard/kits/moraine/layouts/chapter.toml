@@ -1,0 +1,31 @@
+# Moraine's chapter opener, on the cover's ink in every mode under its terrain: the chapter's number in teal, its title
+# in the mono.
+format = 1
+description = "Where a new part of the talk begins, on the ink ground under contour lines: its number in teal, its title large in the mono."
+background = "#0E1319"
+number = false
+kit-art = false               # the strip would sit on the whole terrain
+grid = [
+  "chapter .",
+  "title   .",
+]
+columns = [3, 2]
+rows = [1, "auto"]
+gap = "gap"
+
+[[art]]
+asset = "assets/contours.svg"
+box = [0, 0, 1, 1]
+opacity = 0.3
+
+[areas.chapter]
+takes = "deck"
+show = ["chapter"]
+font = "heading"
+size = "display"
+color = "#3CC3B7"
+align = "bottom-left"
+
+[areas.title]
+size = "title"
+color = "#DCE3EB"

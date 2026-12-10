@@ -1,0 +1,723 @@
+"""The content model: what a document can hold, as frozen values made by small functions.
+
+A document takes blocks (`note`, `metric`, `metrics`, `card`, `columns`, `table`, `figure`, `image`) and plain strings,
+which are Markdown (`markdown`). Each function checks its arguments when it is called, so a mistake fails there,
+naming the argument, the value and what is allowed. Markdown is parsed into tabard's own model (`Paragraph`, `Heading`,
+`ListBlock`, `Quote`, `CodeBlock`, `Rule`, made of `Run`s of styled text); writers read these types and nothing else.
+
+Dependency direction: the describe layer. It imports `charts` (a chart given as a figure becomes one), `drawing` (the
+`Figure` protocol), `layouts` (a slide's), `engine` (to parse Markdown) and `errors`.
+"""
+
+import re
+from collections.abc import Iterable, Iterator, Mapping, Sequence
+from dataclasses import dataclass, replace
+from pathlib import Path
+from types import MappingProxyType
+
+from . import engine
+from .charts import Chart, as_figure
+from .drawing import Figure
+from .errors import InvalidError, unknown
+from .layouts import Layout
+
+__all__ = [
+    "Block",
+    "Card",
+    "CodeBlock",
+    "Columns",
+    "FigureBlock",
+    "Front",
+    "Heading",
+    "Image",
+    "ListBlock",
+    "Metric",
+    "Metrics",
+    "Note",
+    "Paragraph",
+    "Prose",
+    "Quote",
+    "Rule",
+    "Run",
+    "Slide",
+    "Table",
+    "Text",
+    "as_block",
+    "card",
+    "columns",
+    "figure",
+    "front",
+    "image",
+    "kept",
+    "lines",
+    "markdown",
+    "metric",
+    "metrics",
+    "note",
+    "points",
+    "prose",
+    "shown",
+    "table",
+    "top_level",
+    "words",
+]
+
+NOTE_KINDS = ("info", "success", "warning", "danger")
+IMAGE_SUFFIXES = (".png", ".jpg", ".jpeg", ".svg")
+NUMBER = re.compile(r"[+\-−]?\d[\d,.\s]*%?")
+"""A table cell that is a number (a sign, digits with separators, a percent sign): a column of them aligns right, so
+its digits line up."""
+POINTS_PER_MM = 72 / 25.4
+"""PostScript points per millimetre: 72 to the inch, 25.4 mm to the inch."""
+SVG_UNITS = MappingProxyType(
+    {"": 0.75, "px": 0.75, "pt": 1.0, "pc": 12.0, "mm": POINTS_PER_MM, "cm": 10 * POINTS_PER_MM, "in": 72.0}
+)
+"""Points per SVG length unit (CSS Values 3: 96 px and 72 pt to the inch; a bare number is px)."""
+LENGTH = re.compile(r"\s*([0-9]*\.?[0-9]+)\s*(px|pt|pc|mm|cm|in)?\s*")
+
+
+def points(length: str | None) -> float | None:
+    """An SVG length (`"12pt"`, `"16px"`, `"16"`: a bare number is px) in points.
+
+    Returns:
+        The points, or None when `length` is none or not a length.
+    """
+    found = LENGTH.fullmatch(length or "")
+    return None if found is None else float(found[1]) * SVG_UNITS[found[2] or ""]
+
+
+def words(argument: str, value: str) -> str:
+    """`value`, checked to be text that holds more than white space; `argument` names it in the error.
+
+    Returns:
+        `value` as it is.
+
+    Raises:
+        TypeError: `value` is not a string.
+        InvalidError: `value` is blank.
+    """
+    if not isinstance(value, str):
+        raise TypeError(f"{argument} is text, shown as written, not {type(value).__name__}: {value!r}")
+    if not value.strip():
+        raise InvalidError(f"{argument} is blank; give the text to show")
+    return value
+
+
+# --- Markdown, in tabard's own model ----------------------------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class Run:
+    """A stretch of inline text in one style: plain, strong, emphasised, code, a link (`link` its URL), or any mix.
+    A line break is a run whose text is a newline."""
+
+    text: str
+    strong: bool = False  # noqa: V107  (public: writers read the model's fields; so below)
+    emphasis: bool = False  # noqa: V107
+    code: bool = False  # noqa: V107
+    link: str | None = None  # noqa: V107
+
+
+@dataclass(frozen=True)
+class Paragraph:
+    """A paragraph of runs."""
+
+    runs: tuple[Run, ...]
+
+
+@dataclass(frozen=True)
+class Heading:
+    """A heading, level 1 to 6; `id` is the name links use (`## Method {#method}`), None when it has none."""
+
+    level: int  # noqa: V107
+    runs: tuple[Run, ...]
+    id: str | None = None  # noqa: V107
+
+
+@dataclass(frozen=True)
+class ListBlock:
+    """A bulleted or numbered list; each item is a sequence of prose (paragraphs, nested lists, ...)."""
+
+    ordered: bool  # noqa: V107
+    items: "tuple[tuple[Prose, ...], ...]"
+
+
+@dataclass(frozen=True)
+class Quote:
+    """A block quote."""
+
+    content: "tuple[Prose, ...]"  # noqa: V107
+
+
+@dataclass(frozen=True)
+class CodeBlock:
+    """A block of code, shown as written (without the line break that ends it); `language` is the fence's label, None
+    when it has none."""
+
+    code: str  # noqa: V107
+    language: str | None = None  # noqa: V107
+
+
+@dataclass(frozen=True)
+class Rule:
+    """A horizontal rule (`---`)."""
+
+
+Prose = Paragraph | Heading | ListBlock | Quote | CodeBlock | Rule
+
+
+@dataclass(frozen=True)
+class Text:
+    """Markdown text, parsed: a sequence of prose."""
+
+    content: tuple[Prose, ...]  # noqa: V107
+
+
+def markdown(source: str) -> Text:
+    """Parse Markdown: headings (`{#id}` at the end of one names it), emphasis, lists, links, code, quotes, rules. Raw
+    HTML and any other braces stay literal text.
+
+    Returns:
+        The text, parsed.
+
+    Raises:
+        MarkdownError: the text holds a Markdown image; use `image()`, which needs alt text.
+    """
+    return Text(_content(engine.parse_markdown(source)))
+
+
+INLINE = frozenset({"text", "code", "line_break", "strong", "emphasis", "link"})
+
+
+def _content(nodes: Sequence[engine.MdNode]) -> tuple[Prose, ...]:
+    """Block nodes as prose; inline nodes standing directly in a block (an item of a tight list) as one paragraph."""
+    prose: list[Prose] = []
+    inline: list[engine.MdNode] = []
+    for node in nodes:
+        if node.kind in INLINE:
+            inline.append(node)
+            continue
+        if inline:
+            prose.append(Paragraph(_runs(inline)))
+            inline = []
+        prose.append(_prose(node))
+    if inline:
+        prose.append(Paragraph(_runs(inline)))
+    return tuple(prose)
+
+
+def _prose(node: engine.MdNode) -> Prose:
+    match node.kind:
+        case "paragraph":
+            return Paragraph(_runs(node.children))
+        case "heading":
+            return Heading(int(node.attrs["level"]), _runs(node.children), _optional(node, "id"))
+        case "list":
+            return ListBlock(bool(node.attrs["ordered"]), tuple(_content(item.children) for item in node.children))
+        case "quote":
+            return Quote(_content(node.children))
+        case "code_block":
+            return CodeBlock(node.text, _optional(node, "lang"))
+        case "rule":
+            return Rule()
+    raise ValueError(f"the Markdown parser returned a node tabard does not know: {node.kind!r}")
+
+
+def _optional(node: engine.MdNode, attribute: str) -> str | None:
+    """An attribute the parser sets only when the source writes it (a heading's `{#id}`, a fence's language)."""
+    return str(node.attrs[attribute]) if attribute in node.attrs else None
+
+
+def _runs(nodes: Iterable[engine.MdNode]) -> tuple[Run, ...]:
+    """Inline nodes as runs, neighbours in the same style joined into one; a line break stays a run of its own."""
+    runs: list[Run] = []
+    for run in _styled(nodes, Run("")):
+        if runs and "\n" not in (runs[-1].text, run.text) and replace(runs[-1], text="") == replace(run, text=""):
+            runs[-1] = replace(run, text=runs[-1].text + run.text)
+        else:
+            runs.append(run)
+    return tuple(runs)
+
+
+def _styled(nodes: Iterable[engine.MdNode], style: Run) -> Iterator[Run]:
+    for node in nodes:
+        match node.kind:
+            case "text":
+                yield replace(style, text=node.text)
+            case "code":
+                yield replace(style, text=node.text, code=True)
+            case "line_break":
+                yield replace(style, text="\n")
+            case "strong":
+                yield from _styled(node.children, replace(style, strong=True))
+            case "emphasis":
+                yield from _styled(node.children, replace(style, emphasis=True))
+            case "link":
+                yield from _styled(node.children, replace(style, link=str(node.attrs["url"])))
+            case _:
+                raise ValueError(f"the Markdown parser returned an inline node tabard does not know: {node.kind!r}")
+
+
+# --- blocks -----------------------------------------------------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class Note:
+    """A note set apart from the text: `kind` says what it is (info, success, warning, danger)."""
+
+    body: Text  # noqa: V107
+    kind: str = "info"
+    title: str | None = None
+
+    def __post_init__(self) -> None:
+        if self.kind not in NOTE_KINDS:
+            raise InvalidError(unknown("kind", self.kind, NOTE_KINDS))
+
+
+def note(text: str, kind: str = "info", title: str | None = None) -> Note:
+    """A note set apart from the text, such as a decision, a risk to watch or the next step.
+
+    `text` is Markdown; `kind` is info, success, warning or danger; `title` is an optional heading.
+
+    >>> coat = note("Bring a coat: rain after four.", kind="info", title="Forecast")
+
+    Returns:
+        The note, to add to a document.
+
+    Raises:
+        InvalidError: `kind` is not one of those, or `text` or `title` is blank.
+    """
+    return Note(markdown(words("text", text)), kind, None if title is None else words("title", title))
+
+
+@dataclass(frozen=True)
+class Metric:
+    """One number worth seeing at a glance: its `value` as shown, what it measures, and how it changed."""
+
+    value: str
+    label: str
+    change: str | None = None
+
+
+def metric(value: str, label: str, change: str | None = None) -> Metric:
+    """One number at a glance; `value` and `change` are shown as written. Put a few in `metrics(...)` for a row.
+
+    >>> visits = metric("410", "Sunday visits", change="+45")
+
+    Returns:
+        The metric.
+
+    Raises:
+        InvalidError: `value`, `label` or `change` is blank.
+    """
+    return Metric(words("value", value), words("label", label), None if change is None else words("change", change))
+
+
+@dataclass(frozen=True)
+class Metrics:
+    """A row of metrics."""
+
+    items: tuple[Metric, ...]
+
+
+def metrics(*items: Metric) -> Metrics:
+    """A row of metrics, side by side.
+
+    >>> row = metrics(metric("5,000", "peak users"), metric("0.02 %", "errors"))
+
+    Returns:
+        The row, to add to a document.
+
+    Raises:
+        InvalidError: no metrics.
+        TypeError: an item is not a `metric(...)`.
+    """
+    if not items:
+        raise InvalidError("metrics needs at least one metric(...)")
+    for item in items:
+        if not isinstance(item, Metric):
+            raise TypeError(f"metrics takes metric(value, label) items, not {type(item).__name__}: {item!r}")
+    return Metrics(items)
+
+
+@dataclass(frozen=True)
+class Card:
+    """A titled box of text, one of a few side by side."""
+
+    title: str
+    body: Text  # noqa: V107
+
+
+def card(title: str, text: str) -> Card:
+    """A titled box of Markdown text; put a few in `columns(...)` to compare options.
+
+    >>> keep = card("Keep", "Lowest cost; the **queue limit** stays.")
+
+    Returns:
+        The card.
+
+    Raises:
+        InvalidError: `title` or `text` is blank.
+    """
+    return Card(words("title", title), markdown(words("text", text)))
+
+
+@dataclass(frozen=True)
+class Table:
+    """A table: column names, rows of cell text (each as long as `columns`), and an optional caption."""
+
+    columns: tuple[str, ...]
+    rows: tuple[tuple[str, ...], ...]
+    caption: str | None = None
+
+    @property
+    def numeric(self) -> tuple[bool, ...]:
+        """Whether each column holds numbers (every cell that is not empty, at least one): such a column aligns
+        right, so its digits line up."""
+        body = zip(*self.rows, strict=True)
+        return tuple(any(column) and all(NUMBER.fullmatch(cell) for cell in column if cell) for column in body)
+
+
+def table(rows: object, *, columns: Sequence[str] | None = None, caption: str | None = None) -> Table:
+    """A table from `rows`: a list of dicts (columns from the first row's keys; `columns=` picks and orders them), a
+    list of lists with `columns=` naming them, or anything with `to_dict("records")` (a pandas DataFrame). Cells are
+    shown as `str(cell)`, None as empty: format a number as it should read (`f"{units:,}"` gives 18,400). A column
+    of numbers aligns right.
+
+    >>> branches = table([{"branch": "Millbrook", "visits": 410}, {"branch": "Eastgate", "visits": 365}])
+    >>> branches.columns
+    ('branch', 'visits')
+
+    Returns:
+        The table, to add to a document.
+
+    Raises:
+        InvalidError: no rows; rows of mixed shapes or lengths; `columns=` missing for lists, or naming a key the
+            rows lack.
+    """
+    to_dict = getattr(rows, "to_dict", None)
+    records = to_dict("records") if callable(to_dict) else rows
+    if not isinstance(records, Sequence) or isinstance(records, str) or not records:
+        raise InvalidError(f"rows must be a non-empty list of dicts or lists, not {rows!r}")
+    if isinstance(records[0], Mapping):
+        keys = tuple(records[0])
+        names = tuple(columns) if columns is not None else keys
+        for name in names:
+            if name not in keys:
+                raise InvalidError(unknown("column", name, keys))
+        for index, row in enumerate(records):
+            if not isinstance(row, Mapping) or set(row) != set(keys):
+                raise InvalidError(f"row {index} has keys {_keys(row)}; row 0 has {sorted(keys)}")
+        cells = [[row[name] for name in names] for row in records]
+    else:
+        if columns is None:
+            raise InvalidError("columns= is required when rows are lists: name each column")
+        names = tuple(columns)
+        for index, row in enumerate(records):
+            if isinstance(row, Mapping | str) or not isinstance(row, Sequence) or len(row) != len(names):
+                raise InvalidError(f"row {index} must be a list of {len(names)} cells (one per column), not {row!r}")
+        cells = [list(row) for row in records]
+    return Table(names, tuple(tuple("" if cell is None else str(cell) for cell in row) for row in cells), caption)
+
+
+def _keys(row: object) -> object:
+    return sorted(row) if isinstance(row, Mapping) else row
+
+
+@dataclass(frozen=True)
+class FigureBlock:
+    """A figure placed in a document, with an optional caption."""
+
+    source: Figure
+    caption: str | None = None
+
+
+def figure(source: "Figure | Chart", *, caption: str | None = None) -> FigureBlock:
+    """A figure, with an optional caption: a chart (an Altair chart, a Vega-Lite spec as a dict, a matplotlib or
+    seaborn figure), a `Diagram`, or anything with `draw(brand, mode, medium, width_pt, height_pt=None)`, which the
+    document calls with the width of the place the figure lands in and, where the place has one, its height.
+
+    >>> import altair as alt
+    >>> rows = [{"region": "North", "orders": 120}, {"region": "South", "orders": 95}]
+    >>> bars = figure(alt.Chart(alt.Data(values=rows)).mark_bar().encode(x="orders:Q", y="region:N"),
+    ...               caption="Orders by region")
+
+    Returns:
+        The figure block, to add to a document.
+
+    Raises:
+        TypeError: `source` cannot draw itself.
+        InvalidError: a chart reads its data from a URL.
+    """
+    drawn = _figure(source)
+    if drawn is None:
+        raise TypeError(
+            "figure takes an Altair chart, a Vega-Lite spec (a dict with a mark, layer, facet, concat or repeat), a "
+            "matplotlib figure, a Diagram or anything with draw(brand, mode, medium, width_pt, height_pt=None), not "
+            f"{type(source).__name__}; for rows of values use table(rows), for an image file use image(path, alt=...)"
+        )
+    return FigureBlock(drawn, caption)
+
+
+def _figure(source: object) -> Figure | None:
+    """`source` as a figure: a chart through `chart.as_figure` (first: a matplotlib figure has a `draw` of its own),
+    else anything with the protocol's `draw`.
+
+    Returns:
+        The figure, or None for anything else.
+    """
+    drawn = as_figure(source)
+    return drawn if drawn is not None else source if isinstance(source, Figure) else None
+
+
+@dataclass(frozen=True)
+class Image:
+    """An image file with the text that stands in for it."""
+
+    path: Path
+    alt: str
+    caption: str | None = None
+
+
+def image(path: str | Path, *, alt: str, caption: str | None = None) -> Image:
+    """An image file (PNG, JPEG or SVG), drawn as wide as the place it lands in. `alt` says what it shows, for
+    readers who cannot see it; it is required.
+
+    >>> photo = image("photos/quay.jpg", alt="The north quay at low tide", caption="North quay")  # doctest: +SKIP
+
+    Returns:
+        The image block, to add to a document.
+
+    Raises:
+        InvalidError: no such file, a kind of file other than those, or blank `alt`.
+    """
+    file = Path(path)
+    if file.suffix.lower() not in IMAGE_SUFFIXES:
+        raise InvalidError(unknown("image suffix", file.suffix, IMAGE_SUFFIXES))
+    if not file.is_file():
+        raise InvalidError(f"image: no file at {file}")
+    return Image(file, words("alt", alt), caption)
+
+
+@dataclass(frozen=True)
+class Columns:
+    """Blocks side by side, one per column."""
+
+    items: "tuple[Block, ...]"
+    shares: tuple[float, ...] | None = None
+    """Each column's share of the width the gaps leave; None: equal. A deck sets them for a figure beside its text."""
+
+
+def columns(*items: "Block | Figure | Chart | str") -> Columns:
+    """Blocks side by side in columns of equal width, one per item. A string is Markdown; a figure or a chart becomes
+    `figure(item)`.
+
+    >>> options = columns(card("Keep", "No work."), card("Replace", "Two sprints."))
+
+    Returns:
+        The columns, to add to a document.
+
+    Raises:
+        InvalidError: fewer than two items.
+        TypeError: an item is not a block, a figure, a chart or a string.
+    """
+    if len(items) < 2:
+        raise InvalidError(f"columns needs two items or more, not {len(items)}")
+    blocks = tuple(as_block(item) for item in items)
+    if any(isinstance(block, PageBreak) for block in blocks):
+        raise InvalidError("a page break cannot sit in a column; add it to the report, before or after the columns")
+    return Columns(blocks)
+
+
+@dataclass(frozen=True)
+class PageBreak:
+    """The end of a report's page: what follows starts the next."""
+
+
+def page_break() -> PageBreak:
+    """The end of a page: what a report adds after it starts the next page (in a PDF, in Word, and when an HTML page is
+    printed). Two in a row, or one at the end, leave no empty page. A summary is one page: a break in it is a problem.
+
+    >>> glossary = (page_break(), "## Glossary", "**Berth**: a ship's place at the quay.")  # r.add(*glossary)
+
+    Returns:
+        The page break, to add to a report.
+    """
+    return PageBreak()
+
+
+Block = Text | Note | Metric | Metrics | Card | Columns | Table | FigureBlock | Image | PageBreak
+"""Everything a document holds."""
+
+
+@dataclass(frozen=True)
+class Front:
+    """What a document's title block shows: its title and, when given, a subtitle, an author and a date."""
+
+    title: str
+    subtitle: str | None = None
+    author: str | None = None
+    date: str | None = None
+
+
+def front(title: str, *, subtitle: str | None = None, author: str | None = None, date: str | None = None) -> Front:
+    """A title block's content, each part shown as written (a date too: no clock is read).
+
+    Returns:
+        The title block's content.
+
+    Raises:
+        InvalidError: a part is blank.
+        TypeError: a part is not text (a `datetime.date`: write it as it should read, such as "October 2026").
+    """
+    return Front(
+        words("title", title),
+        subtitle=None if subtitle is None else words("subtitle", subtitle),
+        author=None if author is None else words("author", author),
+        date=None if date is None else words("date", date),
+    )
+
+
+def prose(block: "Block | Prose") -> Iterator[Paragraph | Heading]:
+    """Every paragraph and heading in `block`, nested ones included (in lists, quotes, notes, cards, columns).
+
+    Yields:
+        Each paragraph and heading, in order.
+    """
+    parts: Sequence[Block | Prose]
+    match block:
+        case Paragraph() | Heading():
+            yield block
+            return
+        case Text() | Quote():
+            parts = block.content
+        case Note() | Card():
+            parts = (block.body,)
+        case Columns():
+            parts = block.items
+        case ListBlock():
+            parts = [part for item in block.items for part in item]
+        case _:
+            parts = ()
+    for part in parts:
+        yield from prose(part)
+
+
+def shown(block: "Block | Prose") -> Iterator[str]:
+    """Every text `block` shows, nested ones included: its prose, code, titles, captions, cells, metrics. Not an
+    image's alt text (read, not drawn) nor what a figure draws (the figure says that itself).
+
+    Yields:
+        Each text, in order.
+    """
+    own: Sequence[str | None] = ()
+    parts: Sequence[Block | Prose] = ()
+    match block:
+        case Paragraph() | Heading():
+            own = ("".join(run.text for run in block.runs),)
+        case CodeBlock():
+            own = (block.code,)
+        case Text() | Quote():
+            parts = block.content
+        case ListBlock():
+            parts = [part for item in block.items for part in item]
+        case Note() | Card():
+            own, parts = (block.title,), (block.body,)
+        case Metric():
+            own = (block.value, block.label, block.change)
+        case Metrics() | Columns():
+            parts = block.items
+        case Table():
+            own = (*block.columns, *(cell for row in block.rows for cell in row), block.caption)
+        case FigureBlock() | Image():
+            own = (block.caption,)
+    yield from (text for text in own if text is not None)
+    for part in parts:
+        yield from shown(part)
+
+
+LEADS_INTO = (Table, FigureBlock, Image)
+"""What the paragraph just before it introduces, and so stays with (`kept`)."""
+
+
+def kept(text: Text, after: "Block | None") -> tuple[bool, ...]:
+    """Which items of `text` stay on the page of what follows them (`after`: the next block, None at the end): a
+    paragraph that leads into it, ending with a colon or followed by a table, figure or image, as a heading does.
+
+    Returns:
+        A flag per item of `text.content`, in order.
+    """
+    followers = (*text.content[1:], after)
+    return tuple(
+        isinstance(item, Paragraph)
+        and following is not None
+        and ("".join(run.text for run in item.runs).rstrip().endswith(":") or isinstance(following, LEADS_INTO))
+        for item, following in zip(text.content, followers, strict=True)
+    )
+
+
+def top_level(blocks: Iterable[Block]) -> int:
+    """The level of the top heading among `blocks` (1 when they have none): headings below it step down from there.
+
+    Returns:
+        The level, 1 to 6.
+    """
+    return min((item.level for block in blocks for item in prose(block) if isinstance(item, Heading)), default=1)
+
+
+type Filling = Text | Image | Metrics | tuple[Block, ...]
+"""What fills a layout's area: Markdown for a text area and the deck's facts, an image, metrics, a body's items."""
+
+
+@dataclass(frozen=True)
+class Slide:
+    """One slide of a deck: the layout that arranges it, its title (which names it, and shows where the layout has a
+    `title` area), what fills each of the layout's other areas, and the speaker's notes."""
+
+    layout: Layout
+    title: str
+    areas: Mapping[str, Filling]
+    """The filled areas by name, in the layout's order; an optional area left empty is absent."""
+    notes: Text | None = None
+
+    @property
+    def blocks(self) -> tuple[Block, ...]:
+        """Every block on the slide, in its areas' order: the text of text areas and deck facts, images, metrics, a
+        body's items."""
+        return tuple(block for filling in self.areas.values() for block in _blocks(filling))
+
+
+def _blocks(filling: Filling) -> tuple[Block, ...]:
+    return filling if isinstance(filling, tuple) else (filling,)
+
+
+def lines(*parts: str) -> Text:
+    """Text that is `parts`, a paragraph each, shown as written (no Markdown).
+
+    Returns:
+        The text.
+    """
+    return Text(tuple(Paragraph((Run(part),)) for part in parts))
+
+
+def as_block(item: object) -> Block:
+    """`item` as a block: a block as it is, a string as `markdown(item)`, a chart or a `Figure` as `figure(item)`.
+
+    Returns:
+        The block.
+
+    Raises:
+        TypeError: anything else.
+        InvalidError: a chart reads its data from a URL.
+    """
+    if isinstance(item, Block):
+        return item
+    if isinstance(item, str):
+        return markdown(item)
+    drawn = _figure(item)
+    if drawn is None:
+        raise TypeError(
+            "expected a block (note, metric, metrics, card, columns, table, figure, image), Markdown text, a chart "
+            f"or a figure, not {type(item).__name__}: {item!r}"
+        )
+    return FigureBlock(drawn)

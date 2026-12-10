@@ -1,0 +1,166 @@
+"""`tabard preview`: PNG pages of a PDF, drawn by tabard, and of an Office file, printed to PDF by the reader found on
+PATH. The readers are the true external boundary: each is a stand-in script on a PATH of the test's own."""
+
+import stat
+import struct
+import sys
+from pathlib import Path
+
+import pytest
+from pypdf import PdfReader
+
+import tabard as tb
+from tabard.cli import main
+from tabard.errors import InvalidError
+from tabard.preview import preview
+
+MM_PER_INCH = 25.4
+
+
+def png_size(path: Path) -> tuple[int, int]:
+    """The width and height of a PNG, from its IHDR chunk (PNG specification, 11.2.2), which follows the 8-byte
+    signature and the chunk's length and type."""
+    data = path.read_bytes()
+    assert data[:8] == b"\x89PNG\r\n\x1a\n"
+    width, height = struct.unpack(">II", data[16:24])
+    return width, height
+
+
+@pytest.fixture
+def cards(tmp_path) -> Path:
+    """A PDF of a business card's front and back, 85 by 55 mm."""
+    document = tb.Document("Cards")
+    document.page(layout="card-front", name="Ana Berg", role="Harbour Master")
+    document.page(layout="card-back", company="Fernhill Harbour")
+    path = tmp_path / "cards.pdf"
+    assert document.save(path) == []
+    return path
+
+
+@pytest.fixture
+def readers(tmp_path, monkeypatch, cards):
+    """`readers(*names)` puts stand-ins for those readers, and nothing else, on PATH. A stand-in `soffice` or `docker
+    run` prints `cards` as the PDF of the file it is given; `qlmanage` draws a PNG; `docker image inspect` finds the
+    image."""
+    folder = tmp_path / "bin"
+    folder.mkdir()
+    monkeypatch.setenv("PATH", str(folder))
+
+    def install(*names: str) -> None:
+        for name in names:
+            script = folder / name
+            script.write_text(f"#!{sys.executable}\n{STAND_IN.format(pdf=str(cards), name=name)}", encoding="utf-8")
+            script.chmod(script.stat().st_mode | stat.S_IEXEC)
+
+    return install
+
+
+STAND_IN = """\
+import shutil, sys
+from pathlib import Path
+args = sys.argv[1:]
+if "{name}" == "qlmanage":
+    out, file = Path(args[args.index("-o") + 1]), Path(args[-1])
+    shutil.copyfile(Path({pdf!r}).with_name("cards-1.png"), out / f"{{file.name}}.png")
+elif "{name}" == "docker" and args[:2] == ["image", "inspect"]:
+    sys.exit(0)
+else:
+    if "{name}" == "docker":
+        out, file = Path(args[args.index("-v") + 1].rsplit(":", 1)[0]), Path(args[-1])
+    else:
+        out, file = Path(args[args.index("--outdir") + 1]), Path(args[-1])
+    shutil.copyfile({pdf!r}, out / f"{{file.stem}}.pdf")
+"""
+
+
+def test_a_pdf_is_drawn_a_png_per_page_at_its_size(cards, tmp_path):
+    written, note = preview(cards, tmp_path / "out", ppi=96)
+    assert [path.name for path in written] == ["cards-1.png", "cards-2.png"]
+    assert note is None
+    pixels = (round(85 / MM_PER_INCH * 96), round(55 / MM_PER_INCH * 96))
+    for path in written:
+        assert png_size(path) == pytest.approx(pixels, abs=1)
+
+
+def test_every_page_of_a_longer_pdf_is_drawn(tmp_path):
+    report = tb.Report("Pages")
+    report.add(*(f"## Part {n}\n\n{'Words in a line. ' * 60}" for n in range(6)))
+    path = tmp_path / "report.pdf"
+    report.save(path)
+    written, _ = preview(path)
+    assert len(written) == len(PdfReader(path).pages) > 1
+    assert all(found.parent == tmp_path for found in written)
+
+
+@pytest.mark.parametrize(
+    ("name", "content", "said"),
+    [
+        pytest.param("broken.pdf", b"not a pdf", "not a PDF", id="a file that is not a PDF"),
+        pytest.param("notes.txt", b"text", ".txt", id="a kind it does not draw"),
+    ],
+)
+def test_a_file_it_cannot_draw_is_refused(name, content, said, tmp_path):
+    path = tmp_path / name
+    path.write_bytes(content)
+    with pytest.raises(InvalidError, match=said):
+        preview(path)
+
+
+def test_a_missing_file_is_refused(tmp_path):
+    with pytest.raises(InvalidError, match=r"missing\.pdf"):
+        preview(tmp_path / "missing.pdf")
+
+
+@pytest.mark.parametrize(
+    ("installed", "platform", "note"),
+    [
+        pytest.param(("soffice", "qlmanage", "docker"), "linux", None, id="LibreOffice first"),
+        pytest.param(("libreoffice",), "linux", None, id="LibreOffice by its other name"),
+        pytest.param(("docker",), "linux", "substitutes", id="LibreOffice in Docker, its image already pulled"),
+    ],
+)
+def test_an_office_file_is_printed_by_the_first_reader_found(installed, platform, note, readers, monkeypatch, tmp_path):
+    readers(*installed)
+    monkeypatch.setattr(sys, "platform", platform)
+    deck = tmp_path / "deck.pptx"
+    deck.write_bytes(b"an Office file")
+    written, said = preview(deck, tmp_path / "out")
+    assert [path.name for path in written] == ["deck-1.png", "deck-2.png"]
+    assert (said is None) if note is None else (note in str(said))
+    assert [path.name for path in (tmp_path / "out").iterdir() if not path.name.endswith(".png")] == []
+
+
+def test_quick_look_draws_the_first_page_on_a_mac_and_says_so(readers, monkeypatch, tmp_path, cards):
+    preview(cards)  # cards-1.png: the picture the stand-in Quick Look draws
+    readers("qlmanage", "docker")
+    monkeypatch.setattr(sys, "platform", "darwin")
+    report = tmp_path / "report.docx"
+    report.write_bytes(b"an Office file")
+    written, note = preview(report, tmp_path / "out")
+    assert [path.name for path in written] == ["report-1.png"]
+    assert "first page only" in str(note)
+
+
+def test_without_a_reader_it_says_what_to_install(readers, tmp_path):
+    readers()
+    deck = tmp_path / "deck.pptx"
+    deck.write_bytes(b"an Office file")
+    with pytest.raises(InvalidError, match="install LibreOffice"):
+        preview(deck)
+
+
+def test_the_command_prints_each_png_and_the_note(readers, monkeypatch, tmp_path, cards, capsys):
+    preview(cards)
+    readers("qlmanage")
+    monkeypatch.setattr(sys, "platform", "darwin")
+    deck = tmp_path / "deck.pptx"
+    deck.write_bytes(b"an Office file")
+    assert main(["preview", str(deck), "--out", str(tmp_path / "out")]) == 0
+    printed = capsys.readouterr()
+    assert printed.out.splitlines() == [str(tmp_path / "out" / "deck-1.png")]
+    assert "first page only" in printed.err
+
+
+def test_the_command_refuses_without_a_traceback(tmp_path, capsys):
+    assert main(["preview", str(tmp_path / "missing.pdf")]) == 1
+    assert capsys.readouterr().err.startswith("tabard: ")

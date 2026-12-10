@@ -1,0 +1,13 @@
+Figtree-*.ttf are the static instances of Figtree, unmodified, from the Figtree project's fonts/ttf folder. They are
+static on purpose: Typst draws text in an SVG image set at the regular weight with a variable font's default instance,
+and variable Figtree's is Light (300).
+
+    from: https://github.com/erikdkennedy/figtree/tree/032dfa7fe219ef3a02890d6d3add84eacc9aebfe/fonts/ttf
+    sha256:
+        448d74e778cc9774db27bd86cf451bba982b2e4dc348f610390eb6e3439cf6ca  Figtree-Regular.ttf
+        462e367f49de2d2b09b712be18a4026c66f196455388d904f1038e8d1c859e11  Figtree-Italic.ttf
+        35fc4508d627f8402a7d5ae91d842d1adb36846eea902c0a849642afecd0ac74  Figtree-SemiBold.ttf
+        0302171fbef7747ff915b55495a2fdb3123fa50f52ad6c1907d480cb9091eec9  Figtree-SemiBoldItalic.ttf
+        71a35e2bd92a05427e2dc9897bab41f8a865800e148238007735b5934508198a  Figtree-Bold.ttf
+
+Licence: SIL Open Font License 1.1 (OFL-Figtree.txt). IBMPlexMono-*.ttf: the same licence (OFL-IBMPlexMono.txt).

@@ -1,0 +1,8 @@
+icon-nodes.json.gz is icon-nodes.json of lucide-static 1.87.0, unmodified, compressed with `gzip -9 -n`: every Lucide
+icon by name, as the SVG elements (tag, attributes) drawn on its 24 by 24 grid.
+
+    sha256 of icon-nodes.json (uncompressed): 189f60637d4652e9c1ada997f9fc92783aead25d0ac0b0e158ee3b62ca884630
+    from: https://registry.npmjs.org/lucide-static/-/lucide-static-1.87.0.tgz (icon-nodes.json)
+
+Licence: ISC, and MIT for the icons derived from Feather (LICENSE, beside this file).
+Source: https://github.com/lucide-icons/lucide

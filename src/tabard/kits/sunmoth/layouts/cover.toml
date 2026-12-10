@@ -1,0 +1,39 @@
+# Sunmoth's cover, on the dusk ground in every mode: a setting sun at the right, the title huge and heavy at the left,
+# the subtitle in orange, who and when at the foot under an orange rule.
+format = 1
+description = "The deck's first slide on the dusk ground: a setting sun at the right, its title huge, a subtitle in orange, the author and date at the foot."
+background = "#0D1526"
+number = false
+kit-art = false               # the setting sun is the sun here
+grid = [
+  "title    .",
+  "subtitle .",
+  "byline   .",
+]
+columns = [3, 2]
+rows = [1, "auto", "auto"]
+gap = "section"
+
+[[art]]
+asset = "assets/sun.svg"
+box = [0.5, 0, 0.5, 1]
+
+[areas.title]
+size = "display"
+color = "#F3F1EC"
+align = "bottom-left"
+
+[areas.subtitle]
+takes = "text"
+prompt = "What the deck is about, in a line"
+size = "heading"
+color = "#FF6A33"
+optional = true
+
+[areas.byline]
+takes = "deck"
+show = ["author", "date"]
+size = "caption"
+color = "#A7AEBE"
+rule = "#FF6A33"
+align = "bottom-left"

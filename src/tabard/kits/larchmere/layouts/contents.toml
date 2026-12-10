@@ -1,0 +1,26 @@
+# Larchmere's contents, as a magazine's: the title in the margin column, the parts set large in the wide one.
+format = 1
+description = "What the talk covers: the title in the margin under a short rule, the parts (a Markdown list) set large in the wide column."
+grid = [
+  "running running",
+  "title   items",
+]
+columns = [1, 2.4]
+rows = ["auto", 1]
+gap = "section"
+
+[areas.running]
+takes = "deck"
+show = ["title"]
+size = "caption"
+color = "text-muted"
+
+[areas.title]
+rule = "primary"
+align = "top-left"
+
+[areas.items]
+takes = "text"
+prompt = "The points the deck makes, a line each"
+size = "heading"
+align = "top-left"

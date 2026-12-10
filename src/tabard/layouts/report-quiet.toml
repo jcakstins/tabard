@@ -1,0 +1,14 @@
+# report-quiet.toml: a report's later pages, `[page] running = "quiet"`: the content within the kit's margins, the
+# page number at the end of the line in the bottom margin.
+format = 1
+medium = "page"
+description = "A report's later pages: the content, the page number at the foot."
+
+[areas.body]               # no box: the kit's margins
+takes = "flow"
+
+[areas.page]               # in [running]'s look
+takes = "report"
+show = ["page"]
+edge = "bottom"
+align = "right"

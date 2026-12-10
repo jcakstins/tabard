@@ -1,0 +1,10 @@
+# report-band.toml: a report's first page, `[page] title = "band"`: the title block in a band across the paper in
+# [cover]'s colours, then the content (the summary first), within the kit's margins.
+format = 1
+medium = "page"
+description = "A report's first page: the title block in a band across the paper, then the content."
+title = "band"
+next = "report-quiet"
+
+[areas.body]               # no box: the kit's margins
+takes = "flow"

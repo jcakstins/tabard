@@ -1,0 +1,27 @@
+# Altmatt's figure: on the four-column grid, the figure across three columns and the point to read from it in black on
+# a vermilion field that runs off the slide's right and bottom edges.
+format = 1
+description = "The slide's point across the top, a figure over three columns, and what to read from it on a vermilion field in the fourth."
+grid = [
+  "title title title title",
+  "body  body  body  aside",
+]
+columns = [1, 1, 1, 1]
+rows = ["auto", 1]
+gap = "section"
+number = false                # the field runs under the number's corner
+
+[areas.title]
+rule = "secondary"
+
+[areas.body]
+align = "left"
+
+[areas.aside]
+takes = "text"
+prompt = "What to see in the figure"
+font = "heading"
+fill = "primary"
+color = "#000000"             # black reads on the vermilion (4.9:1); white does not
+bleed = true
+align = "top-left"

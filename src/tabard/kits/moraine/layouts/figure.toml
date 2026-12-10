@@ -1,0 +1,22 @@
+# Moraine's figure: a chart or table with what to read off it beside it, in the mono on a sunken panel.
+format = 1
+description = "The point across the top, a figure at the left, what to read off it in the mono on a panel at the right."
+grid = [
+  "title title",
+  "body  aside",
+]
+columns = [2, 1]
+rows = ["auto", 1]
+gap = "section"
+
+[areas.title]
+
+[areas.body]
+align = "left"
+
+[areas.aside]
+takes = "text"
+prompt = "What to see in the figure"
+font = "heading"
+fill = "sunken"
+align = "top-left"

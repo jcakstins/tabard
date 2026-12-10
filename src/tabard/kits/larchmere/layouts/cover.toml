@@ -1,0 +1,37 @@
+# Larchmere's cover, set as a magazine's: the author alone in the margin column, the title large in the wide column, the
+# date at the foot of the margin, level with the subtitle.
+format = 1
+description = "The deck's first slide: its author in the margin, the title large beside it under a short rule, the date and the subtitle at the foot."
+grid = [
+  "author title",
+  "date   subtitle",
+]
+columns = [1, 2.4]
+rows = [1, "auto"]
+gap = "section"
+number = false
+
+[areas.author]
+takes = "deck"
+show = ["author"]
+color = "text-muted"
+align = "top-left"
+
+[areas.title]
+size = "display"
+rule = "primary"
+align = "bottom-left"
+
+[areas.date]
+takes = "deck"
+show = ["date"]
+color = "text-muted"
+align = "bottom-left"
+
+[areas.subtitle]
+takes = "text"
+prompt = "What the deck is about, in a line"
+size = "heading"
+color = "text-muted"
+align = "bottom-left"
+optional = true

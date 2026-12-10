@@ -1,0 +1,41 @@
+# The README banner: the wordmark and the pitch in one line over two slides and two report pages of the gallery's
+# kits, set large. Column shares are the pictures' widths at one height (16:9 slides, A4 pages, 1191 by 1684 px), and
+# the row share makes that height fit the width, so nothing is cropped. The last row is empty: `examples/banner.py`
+# crops the picture to the rows above it.
+format = 1
+description = "The wordmark and the pitch in one line, over a slide, two report pages and a slide side by side."
+grid = [
+  "word   word   pitch  pitch",
+  "slide1 page1  page2  slide2",
+  ".      .      .      .",
+]
+columns = [1.7778, 0.7072, 0.7072, 1.7778]
+rows = [80, 166.9, 179.7]  # 829.6 pt across less three gaps, over the shares' sum: the picture row; 426.6 pt in all
+gap = "gap"
+number = false
+kit-art = false
+
+[areas.word]
+takes = "image"
+
+[areas.pitch]
+takes = "text"
+size = "body"
+color = "text-muted"
+align = "left"
+
+[areas.slide1]
+takes = "image"
+crop = "rounded"
+
+[areas.page1]
+takes = "image"
+crop = "rounded"
+
+[areas.page2]
+takes = "image"
+crop = "rounded"
+
+[areas.slide2]
+takes = "image"
+crop = "rounded"

@@ -1,0 +1,38 @@
+# Altmatt's cover: a four-column grid, the first column a vermilion band to the slide's edges, the title flush left
+# across the other three.
+format = 1
+description = "The cover on a four-column grid: a vermilion band at the left edge with the date, the title across the rest."
+grid = [
+  "band title    title    title",
+  "band subtitle subtitle byline",
+]
+columns = [1, 1, 1, 1]
+rows = [3, 1]                 # both share the height, so the band fills both
+gap = "section"
+number = false
+
+[areas.band]
+takes = "deck"
+show = ["date"]
+fill = "primary"
+color = "on-primary"
+size = "caption"
+bleed = true
+align = "bottom-left"
+
+[areas.title]
+size = "title"
+align = "top-left"
+
+[areas.subtitle]
+takes = "text"
+prompt = "What the deck is about, in a line"
+align = "bottom-left"
+optional = true
+
+[areas.byline]
+takes = "deck"
+show = ["author"]
+size = "caption"
+color = "text-muted"
+align = "bottom-left"

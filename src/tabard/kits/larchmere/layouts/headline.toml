@@ -1,0 +1,21 @@
+# Larchmere's headline: the point set large in the wide column, the margin column left empty.
+format = 1
+description = "The slide's point alone, large, in the wide column beside an empty margin: a claim, a decision or a question."
+grid = [
+  "running running",
+  ".       title",
+]
+columns = [1, 2.4]
+rows = ["auto", 1]
+gap = "section"
+
+[areas.running]
+takes = "deck"
+show = ["title"]
+size = "caption"
+color = "text-muted"
+
+[areas.title]
+size = "title"
+rule = "primary"
+align = "left"

@@ -1,0 +1,29 @@
+# Altmatt's numbers, on the four-column grid: the point flush left across three columns, where the numbers come from in
+# the fourth, and the numbers set large on the foot of the slide under a black rule.
+format = 1
+description = "The slide's point across three columns, where the numbers come from in the fourth, the numbers set large at the foot under a black rule."
+grid = [
+  "title   title   title   source",
+  "numbers numbers numbers numbers",
+]
+columns = [1, 1, 1, 1]
+rows = ["auto", 1]
+gap = "section"
+
+[areas.title]
+rule = "secondary"
+
+[areas.source]
+takes = "text"
+prompt = "Where the numbers come from"
+size = "caption"
+color = "text-muted"
+align = "top-left"
+optional = true
+
+[areas.numbers]
+takes = "metrics"
+size = "display"
+rule = "text"
+rule-length = 1               # across the grid: the numbers stand on one line
+align = "bottom-left"

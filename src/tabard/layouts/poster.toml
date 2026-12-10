@@ -1,0 +1,47 @@
+# poster.toml: a poster, drawn on A4 and scaled to the paper it is printed on (A3, A2, A1 or 18 by 24 in: its boxes
+# and its text grow with it): a kicker and the logo at the top, the headline set large, a picture, a few lines, and the
+# details (when, where) in a band of the kit's primary colour across the foot (into the bleed).
+format = 1
+medium = "page"
+description = "A poster: a kicker, the headline set large, a picture, a few lines, the details in a band at the foot."
+paper = "a4"
+
+[areas.kicker]             # a word or two over the headline: what kind of event
+takes = "text"
+box = [18, 16, 120, 9]
+size = "heading"
+weight = 600
+color = "text-muted"
+optional = true
+
+[areas.logo]
+takes = "logo"
+box = [-58, 16, 40, 11]
+align = "top-right"
+
+[areas.headline]
+takes = "text"
+box = [18, 28, -18, 50]
+size = "display"
+font = "heading"
+
+[areas.picture]            # tb.image(...): filling its box, cropped to it
+takes = "image"
+box = [18, 84, -18, 108]
+optional = true
+
+[areas.text]               # what it is about, in a few lines
+takes = "text"
+box = [18, 198, -18, 50]
+size = "heading"
+optional = true
+
+[areas.details]            # when and where, on the kit's colour
+takes = "text"
+box = [0, 255, 210, 42]
+fill = "primary"
+color = "on-primary"
+size = "heading"
+weight = 600
+align = "center"
+optional = true

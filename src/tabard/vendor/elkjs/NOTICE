@@ -1,0 +1,13 @@
+elk.bundled.js.gz is elk.bundled.js of elkjs 0.12.2, unmodified, compressed with `gzip -9 -n` so it fits the
+repository's file size limit; tabard decompresses it in memory when it lays out the first graph.
+
+    sha256 of elk.bundled.js (uncompressed): f17e0d78eb2b7262907c4503376399f75a4c6e78cfbc6ad677c94a3def5cd54c
+    from: https://registry.npmjs.org/elkjs/-/elkjs-0.12.2.tgz (lib/elk.bundled.js)
+
+elkjs is the Eclipse Layout Kernel (ELK) compiled to JavaScript with GWT. Licence: EPL-2.0 (LICENSE.md, beside this
+file; elkjs's package.json names `EPL-2.0 OR GPL-3.0-or-later`, and tabard takes it under EPL-2.0).
+
+Source code:
+    elkjs 0.12.2:  https://github.com/kieler/elkjs/tree/0.12.2
+                   (commit 4ef2a1def157aab8a5ba6ae0807f888c982f8f7d)
+    ELK, the Java code elkjs compiles: https://github.com/eclipse/elk

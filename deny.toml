@@ -1,0 +1,52 @@
+# cargo-deny (it cannot read Cargo.toml): which Rust crates the project may depend on. `poe check` runs the offline
+# checks (bans, licenses, sources); `poe audit` adds the advisories, which need the network.
+
+[graph]
+all-features = true
+
+[advisories]
+# an advisory with no fixed release is ignored here by id, with a reason, and listed in SECURITY.md
+ignore = [  # typst 0.15.1, the latest, pins each crate below
+    { id = "RUSTSEC-2026-0194", reason = "quick-xml 0.38: read only by hayagriva's citation styles; tabard typesets no bibliography" },
+    { id = "RUSTSEC-2026-0195", reason = "quick-xml 0.38: read only by hayagriva's citation styles; tabard typesets no bibliography" },
+    { id = "RUSTSEC-2025-0141", reason = "bincode is unmaintained: syntect loads its own built-in syntax sets with it" },
+    { id = "RUSTSEC-2024-0436", reason = "paste is unmaintained: a proc-macro of biblatex, run at build time only" },
+    { id = "RUSTSEC-2026-0206", reason = "rustybuzz is unmaintained: typst's text shaping, no replacement in typst 0.15.1" },
+    { id = "RUSTSEC-2026-0192", reason = "ttf-parser is unmaintained: typst's font reading, no replacement in typst 0.15.1" },
+    { id = "RUSTSEC-2024-0449", reason = "unsafe-libyaml is unmaintained: hayagriva's YAML bibliographies; tabard typesets none" },
+    { id = "RUSTSEC-2024-0320", reason = "yaml-rust is unmaintained: syntect's syntax files; syntect loads its built-in sets" },
+]
+
+[licenses]
+# permissive licences that ask no more of the package than its own MIT does (notices kept, no copyleft)
+allow = [
+    "MIT",
+    "Apache-2.0",
+    "Apache-2.0 WITH LLVM-exception",
+    "Unicode-3.0",
+    # the typst crates' tree (docs/design-decisions.md): permissive too, notices kept, no copyleft
+    "BSD-2-Clause",  # arrayref, kamadak-exif, mutate_once
+    "BSD-3-Clause",  # tiny-skia, tiny-skia-path
+    "Zlib",  # foldhash, slotmap, zlib-rs
+    "0BSD",  # roman-numerals-rs (0BSD OR CC0-1.0)
+]
+confidence-threshold = 0.93
+
+[bans]
+multiple-versions = "warn"
+wildcards = "deny"
+allow-wildcard-paths = true  # the workspace's own crates depend on each other by path
+# Python reaches the core only through the bindings crate: the core stays pure Rust, with no PyO3 in it
+deny = [
+    { crate = "pyo3", wrappers = ["tabard-python"] },
+    # not used yet: banned outright, so the first crate to use it (the bindings) names itself as a wrapper here
+    { crate = "numpy" },
+    { crate = "pyo3-ffi", wrappers = ["pyo3"] },
+    { crate = "pyo3-build-config", wrappers = ["pyo3", "pyo3-ffi"] },
+]
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"
+allow-registry = ["https://github.com/rust-lang/crates.io-index"]
+allow-git = []

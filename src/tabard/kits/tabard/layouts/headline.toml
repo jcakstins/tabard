@@ -1,0 +1,9 @@
+# A slide that is its point: what a slide given nothing but a title shows.
+format = 1
+description = "The slide's point alone, large: a claim, a decision or a question."
+grid = ["title"]
+
+[areas.title]
+rule = "secondary"            # a short accent over the point: the line every slide starts from
+size = "title"
+align = "left"

@@ -1,0 +1,225 @@
+# Reports
+
+A report is pages: a title block, a one-page summary, then Markdown and blocks, flowing from page to page.
+
+```python
+import tabard as tb
+
+r = tb.Report(
+    "Q3 reliability review",
+    subtitle="Availability, incidents and what changes next",
+    author="SRE team",
+    date="October 2026",
+)
+r.summary(  # page 1, under the title: what the report covers, what it found, the numbers
+    "This review covers July to September: availability, the incidents users saw, and what changes next.",
+    "## Executive summary",
+    "Every month met the **99.9 %** objective; August used 90 % of its error budget.",  # a string is Markdown
+    tb.metrics(
+        tb.metric("99.96 %", "availability", change="+0.03 pt"),
+        tb.metric("4", "incidents", change="-2"),
+        tb.metric("25 min", "to restore", change="-13 min"),
+    ),
+)
+r.add(  # the report proper, under the summary (after a cover: from the next page)
+    "## Incidents",
+    "Four incidents reached users, two fewer than in Q2. Each has a written review.",
+    tb.table(
+        [
+            ["12 Jul", "18 min", "A cold cache after a deploy"],
+            ["4 Aug", "51 min", "A retry storm"],
+            ["19 Aug", "22 min", "An expired certificate"],
+            ["27 Sep", "9 min", "A key rotated early"],
+        ],
+        columns=["Date", "Duration", "Cause"],
+        caption="Incidents that reached users",
+    ),
+    tb.note("Clients retried at once and without limit.", kind="warning", title="August: retries made it worse"),
+    "## Next quarter",
+    tb.columns(
+        tb.card("Limit retries", "Backoff and a budget."),
+        tb.card("Rotate keys", "From one calendar."),
+        tb.card("Warm caches", "Before traffic moves."),
+    ),
+)
+r.save("review.pdf")  # the suffix picks the format: .pdf .png .svg .html
+r.save("review.png")  # pages to look at: review-1.png, ...
+r.save("review.docx")  # Word: editable text, tables and styles
+r.save("review.pdf", "review.html")  # several files from one layout: each problem once
+```
+
+A site that serves the brand's fonts itself saves the page with `fonts="host"`, as for an embedded diagram
+([Embedding](diagrams-embed.md)): no `@font-face`, the text names the brand's family then its generic one, and the
+page's policy loads fonts from the site's own origin, where a diagram's download fetches them to carry them inside.
+`Deck.save` and `Document.save` take it too; other formats ignore it.
+
+## Plain for print, or the theme's full look
+
+A report is plain by default: white paper, no page art, no ink-filled boxes. Each theme sets its plain look in its
+`[plain]` keys ([Brands](brands.md)). `tb.Report(..., plain=False)` gives the theme's full look instead, for a screen:
+its paper's colour and its page art. The look changes the pages only, never the title block: that is the next
+choice. A plain report lays `[plain]` over the brand, so `brand.replace(...)` of a key `[plain]` also sets (page art,
+the light paper) needs `plain=False` or the same change under `"plain"`.
+
+## The title block: a cover, a band or a title on the paper
+
+The kit chooses how a report opens (`[page] title`: the built-in theme's is `"cover"`); `title_block=` chooses for one
+report, over the kit, in the same words, the same in either look:
+
+- `"cover"`: a page of its own in `[cover]`'s colours, with the kit's cover art; the summary on the next page, the
+  report from the one after. The polished choice for a report to share.
+- `"band"`: the title, subtitle, author and date in a band across the first page in `[cover]`'s colours, then the
+  summary and the report on the same page.
+- `"plain"`: the same on the paper, in the text's colours, as a paper opens: title, byline, abstract, body. No ink.
+
+```python
+import tabard as tb
+
+r = tb.Report("Weekly sync", date="7 December 2026", title_block="band")
+r.summary("Two releases shipped; one waits on review.")
+r.add("## Releases", "Sync 4.2 and the web app's new sharing page went out on Tuesday.")
+assert r.save("weekly.pdf") == []  # one page: the band, the summary, the report
+```
+
+`title_block` and `layout=` are not given together: a layout names its own first page.
+
+An office printer leaves the outer few millimetres of a sheet blank, so a plain report's title band stops
+`[print] office` millimetres (5 in the built-in theme) from the paper's edges, where the full look runs it edge to
+edge. `lint` names a margin narrower than that; `r.save("r.png", show_safe=True)` draws the edge as a dashed line to
+look at.
+
+## Letters, memos, forms: text placed on the page
+
+`tb.Report(..., layout="letter")` sets a report in a page layout: areas placed on the paper (an address, a date, a
+routing box) and the content running around them. [Pages](pages.md).
+
+## Lines in the margins: a confidential notice, the title in the footer
+
+A report's pages are page layouts too: `report-band` (or `-plain`, `-cover`, as `[page] title` says) for the first,
+`report-quiet` (or `-full`, as `[page] running` says) for the rest. A layout of your own that opens with the title
+block (`title`) sets lines in the margins of every page: an area with an `edge` instead of a box sits in the top or
+bottom margin, at the start of the line or (`align = "right"`) its end, in the running text's look.
+
+```toml
+# kits/fernhill/.tabard/layouts/confidential.toml
+format = 1
+medium = "page"
+description = "A report that says on every page that it is confidential, its title and page number at the foot."
+title = "band"             # the title block in a band, as a plain report's
+
+[areas.body]               # no box: the kit's margins
+takes = "flow"
+
+[areas.notice]
+takes = "text"
+text = "**Confidential**: for the harbour board"
+edge = "top"
+
+[areas.title]
+takes = "report"
+show = ["title"]
+edge = "bottom"
+
+[areas.page]
+takes = "report"
+show = ["page"]
+edge = "bottom"
+align = "right"
+```
+
+```python
+import tabard as tb
+
+board = tb.Report("Berth fees for 2027", subtitle="For the harbour board", brand="kits/fernhill", layout="confidential")
+board.add("## Proposal", "Hold the inner berths at this year's rates; raise the outer berths by 3 % from April. " * 40)
+board.save("board.png")
+```
+
+For every report of a kit, name the file `report-quiet.toml` (or `report-full.toml`) instead: it takes the place of
+tabard's own later pages, so every report has the line from page 2 (a `report-band.toml` puts it on the first page
+too). HTML shows each text and logo in a margin's line once, in a row at its start, middle and end: a header's before
+the title block, a footer's after the text, as the page's footer; the report's facts there (the page number, the
+title) are for paper. A margin's line holds lines: a list, a quote or a code block in one is refused, as Word's header
+cannot hold it.
+
+A `logo` area takes an edge too: the kit's first logo, or the one `logo` names from `[logos]`, in the line, as tall as
+`[space.page] logo`, in the variant the page's ground needs. Any area in a margin's line sits at its start (`align =
+"left"`), its middle (`"center"`) or its end (`"right"`). A kit's mark at the foot of every page from the second:
+
+```toml
+# kits/quay/tabard.toml
+name = "Quay"
+
+[colors.light]
+primary = "#1F7A8C"
+
+[logos]
+mark = "mark.svg"
+```
+
+```toml
+# kits/quay/.tabard/layouts/report-quiet.toml
+format = 1
+medium = "page"
+description = "A report's later pages: the kit's mark at the start of the foot, the page number at its end."
+
+[areas.body]               # no box: the kit's margins
+takes = "flow"
+
+[areas.mark]
+takes = "logo"
+logo = "mark"
+edge = "bottom"
+align = "left"
+
+[areas.page]
+takes = "report"
+show = ["page"]
+edge = "bottom"
+align = "right"
+```
+
+```python
+from pathlib import Path
+
+import tabard as tb
+
+Path("kits/quay/mark.svg").write_text(  # the kit's mark: a square and a bar
+    '<svg xmlns="http://www.w3.org/2000/svg" width="48" height="12"><rect width="12" height="12" rx="3" '
+    'fill="#1F7A8C"/><rect x="16" y="3" width="32" height="6" fill="#1F7A8C"/></svg>',
+    encoding="utf-8",
+)
+fees = tb.Report("Berth fees for 2027", brand="kits/quay")
+fees.add("## Proposal", "Hold the inner berths at this year's rates; raise the outer berths by 3 % from April. " * 40)
+fees.save("fees.png")
+fees.save("fees.html")
+```
+
+Word sets the logo as a picture in the footer's line.
+
+## The summary page
+
+`r.summary(...)` takes what `add` takes and sets it first, under the title, whenever it is called. After a cover it is a
+page of its own and what `add` adds starts on the next; without one, the report runs straight on under it
+(`r.add(tb.page_break(), ...)` gives it its page). Say what the report covers, give the executive summary and the key results
+(`tb.metrics`, a chart); the introduction, the problem and the sections follow. The summary is one page: `lint()` and
+`save()` name it when it runs over (`summary: the summary runs over its page (pages 1 to 2; it is one page)`).
+
+## Blocks
+
+| Block | What it is |
+|---|---|
+| a string | Markdown: headings, emphasis, lists, links, code, quotes |
+| `tb.metric(value, label, change=)`, `tb.metrics(*metrics)` | numbers to read at a glance, in a row |
+| `tb.note(text, kind=, title=)` | a call-out: `info`, `success`, `warning` or `danger` |
+| `tb.table(rows, columns=, caption=)` | rows as lists or dicts; in a report's HTML a "Download CSV" link under it |
+| `tb.card(title, text)` | a small box with a title |
+| `tb.columns(*items)` | items side by side |
+| `tb.figure(source, caption=)` | a chart, a diagram or a matplotlib figure |
+| `tb.image(path, alt=, caption=)` | a PNG, JPEG or SVG; `alt` is required |
+| `tb.page_break()` | what follows starts the next page (PDF, Word, a printed HTML page); two make one, none at the end |
+
+Every value shows as written: format a number as it should read (`f"{units:,}"`). There are no sizes to set: a block
+fits its place, and what doesn't fit is reported.
+
+A report saves as an editable Word file too: [Office output](office.md).

@@ -1,0 +1,136 @@
+"""What `tabard help` and `tabard example` print: the recipes (the same text the plugin's skill carries, every script in
+them running clean), a kit's sizes, and a script per kind of document that runs as printed in every built-in theme."""
+
+import re
+import runpy
+from pathlib import Path
+
+import pytest
+
+from tabard.cli import main
+
+ROOT = Path(__file__).resolve().parents[1]
+RECIPES = ROOT / "src" / "tabard" / "recipes"
+PLUGIN = ROOT / "plugin" / "skills" / "using-tabard" / "recipes"
+TOPICS = sorted(path.stem for path in RECIPES.glob("*.md") if path.stem != "start")
+KINDS = ["report", "deck", "letter", "card", "postcard", "badge", "certificate", "poster"]
+THEMES = ["tabard", "larchmere", "altmatt", "moraine", "sunmoth"]
+
+
+@pytest.fixture(autouse=True)
+def in_scratch(tmp_path, monkeypatch):
+    """Every command and script runs in an empty working folder."""
+    monkeypatch.chdir(tmp_path)
+
+
+def test_help_without_a_topic_prints_the_start_page_naming_every_topic(capsys):
+    assert main(["help"]) == 0
+    start = capsys.readouterr().out
+    assert start.startswith("# tabard: start here")
+    assert all(topic in start for topic in [*TOPICS, "sizes"])
+
+
+@pytest.mark.parametrize("topic", TOPICS)
+def test_help_prints_a_topic_s_recipe(topic, capsys):
+    assert main(["help", topic]) == 0
+    assert capsys.readouterr().out == (RECIPES / f"{topic}.md").read_text(encoding="utf-8")
+
+
+def test_help_of_an_unknown_topic_names_the_topics(capsys):
+    assert main(["help", "cards"]) == 1
+    error = capsys.readouterr().err
+    assert "'cards'" in error
+    assert "card" in error
+
+
+def test_the_plugin_carries_the_same_recipes():
+    """The skill's copy and the package's are one text: a recipe changed in one place only fails here."""
+    assert sorted(path.name for path in PLUGIN.glob("*.md")) == sorted(path.name for path in RECIPES.glob("*.md"))
+    assert [path.name for path in RECIPES.glob("*.md") if path.read_bytes() != (PLUGIN / path.name).read_bytes()] == []
+
+
+@pytest.mark.parametrize("topic", TOPICS)
+def test_every_script_in_a_recipe_runs_with_no_problems(topic, tmp_path, capsys):
+    blocks = re.findall(r"```python\n(.*?)```", (RECIPES / f"{topic}.md").read_text(encoding="utf-8"), re.DOTALL)
+    for index, code in enumerate(blocks):
+        script = tmp_path / f"{topic}-{index}.py"
+        script.write_text(code, encoding="utf-8")
+        runpy.run_path(str(script), run_name="__main__")
+        printed = capsys.readouterr().out
+        assert printed.count("no problems") == code.count('or "no problems"'), printed
+
+
+# the built-in theme's type scale, from its tabard.toml: a size is base x ratio^step (ratio 1.25; page base 10.5, slide
+# base 22; display 6 steps, title 4, heading 2, body 0, caption, label and table -1 except a slide's table 0), never
+# below body for a heading level
+EXPECTED_SIZES = {
+    "display": (10.5 * 1.25**6, 22 * 1.25**6),
+    "title": (10.5 * 1.25**4, 22 * 1.25**4),
+    "heading": (10.5 * 1.25**2, 22 * 1.25**2),
+    "body": (10.5, 22),
+    "caption": (10.5 / 1.25, 22 / 1.25),
+    "table": (10.5 / 1.25, 22),
+    "h1": (10.5 * 1.25**2, 22 * 1.25**2),
+    "h2": (10.5 * 1.25, 22 * 1.25),
+    "h3": (10.5, 22),
+    "minimum": (7.5, 14),
+}
+
+
+def test_help_sizes_lists_each_size_in_points_on_a_page_and_a_slide(capsys):
+    assert main(["help", "sizes", "--kit", "tabard"]) == 0
+    rows = re.findall(r"^\| `(\w+)` \| ([\d.]+) \| ([\d.]+) \|$", capsys.readouterr().out, re.M)
+    printed = {(name, medium): float(size) for name, *sizes in rows for medium, size in zip("ps", sizes, strict=True)}
+    expected = {
+        (name, medium): size for name, sizes in EXPECTED_SIZES.items() for medium, size in zip("ps", sizes, strict=True)
+    }
+    assert {key: printed[key] for key in expected} == pytest.approx(expected, abs=0.05)
+
+
+def test_the_brands_guide_shows_the_built_in_themes_sizes_as_help_prints_them(capsys):
+    main(["help", "sizes", "--kit", "tabard"])
+    rows = [line for line in capsys.readouterr().out.splitlines() if line.startswith("|")]
+    guide = (ROOT / "docs" / "guides" / "brands.md").read_text(encoding="utf-8")
+    assert "\n".join(rows) in guide
+
+
+@pytest.mark.parametrize("theme", THEMES)
+@pytest.mark.parametrize("kind", KINDS)
+def test_an_example_runs_as_printed_with_no_problems(kind, theme, tmp_path, capsys):
+    assert main(["example", kind, "--kit", theme]) == 0
+    printed = capsys.readouterr().out
+    assert str(ROOT) not in printed, "a script that names where tabard is installed runs nowhere else"
+    script = tmp_path / f"{kind}.py"
+    script.write_text(printed, encoding="utf-8")
+    runpy.run_path(str(script), run_name="__main__")
+    assert capsys.readouterr().out.strip() == "no problems"
+    assert (tmp_path / f"{kind}.pdf").stat().st_size > 0
+    assert (tmp_path / f"{kind}-1.png").is_file()
+
+
+def test_an_example_without_a_kit_uses_the_kit_tabard_finds(tmp_path, capsys):
+    assert main(["example", "badge"]) == 0
+    printed = capsys.readouterr().out
+    assert "brand=" not in printed
+    script = tmp_path / "badge.py"
+    script.write_text(printed, encoding="utf-8")
+    runpy.run_path(str(script), run_name="__main__")
+    assert capsys.readouterr().out.strip() == "no problems"
+
+
+def test_an_example_writes_no_file(tmp_path):
+    main(["example", "card"])
+    assert list(tmp_path.iterdir()) == []
+
+
+@pytest.mark.parametrize(
+    ("argv", "named"),
+    [
+        pytest.param(["example", "flyer"], "'flyer'", id="an unknown kind names the kinds"),
+        pytest.param(["example", "card", "--kit", "hidden"], "'card-front'", id="a kit without the layout names it"),
+    ],
+)
+def test_an_example_the_kit_cannot_make_is_refused(argv, named, light_only_kit, tmp_path, capsys):
+    light_only_kit(tmp_path / "hidden", '\n[layout]\nhide = ["card-front"]\n')
+    assert main(argv) == 1
+    assert named in capsys.readouterr().err

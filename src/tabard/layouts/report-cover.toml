@@ -1,0 +1,10 @@
+# report-cover.toml: a report's first page, `[page] title = "cover"`: a page of its own in [cover]'s colours, the
+# kit's cover art ([[art.cover]]) behind it, the title block at the foot of its flow; the content from the next page.
+format = 1
+medium = "page"
+description = "A report's cover: a page of its own in the cover's colours, the title block at its foot."
+title = "cover"
+next = "report-quiet"
+
+[areas.body]               # no box: the kit's margins
+takes = "flow"

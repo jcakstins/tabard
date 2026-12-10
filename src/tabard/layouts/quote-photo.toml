@@ -1,0 +1,29 @@
+# Someone's words beside their photo.
+format = 1
+description = "A quote and who said it, beside a photo that runs off the slide's right edge."
+grid = [
+  "quote photo",
+  "who   photo",
+]
+columns = [3, 2]
+rows = [1, "auto"]
+gap = "section"
+number = false
+kit-art = false               # a photo runs off the slide: the kit's art would show in pieces beside it
+
+[areas.quote]
+takes = "text"
+prompt = "The words, as they were said"
+size = "heading"
+align = "bottom-left"
+
+[areas.who]
+takes = "text"
+prompt = "Who said it, and their role"
+color = "text-muted"
+rule = "secondary"
+optional = true
+
+[areas.photo]
+takes = "image"
+bleed = true

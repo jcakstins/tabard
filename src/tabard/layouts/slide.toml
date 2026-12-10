@@ -1,0 +1,11 @@
+# The slide most of a deck is made of: its point as the title, its items under it.
+format = 1
+description = "The slide's point as its title, its items below: one fills the room, a figure beside text takes the larger share, the rest stack."
+grid = ["title", "body"]
+rows = ["auto", 1]
+gap = "section"
+
+[areas.title]
+
+[areas.body]
+align = "left"

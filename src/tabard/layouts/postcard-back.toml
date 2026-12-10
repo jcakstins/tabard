@@ -1,0 +1,31 @@
+# postcard-back.toml: a postcard's writing side, drawn for A6 across (148 by 105 mm): the message on the left, a rule
+# down the middle, the stamp's place at the top right, the address under it.
+format = 1
+medium = "page"
+description = "A postcard's writing side: the message, a rule down the middle, the stamp's place, the address."
+paper = "postcard"
+
+[[art]]                    # the rule down the middle: 74 mm in, from 10 mm to 95 mm down, 0.3 mm wide
+shape = "rect"
+color = "border-strong"
+box = [74, 10, 0.3, -10]
+[[art]]                    # the stamp's place: 22 by 26 mm, 8 mm from the top and the right edge
+shape = "rect"
+color = "sunken"
+box = [-30, 8, 22, 26]
+
+[areas.message]            # what the card says, and who from
+takes = "text"
+box = [8, 8, 60, -8]
+
+[areas.stamp]              # a word in the stamp's place
+takes = "text"
+text = "Stamp"
+box = [118, 8, 22, 26]
+size = "label"
+color = "text-muted"
+align = "center"
+
+[areas.address]            # who it goes to, a line each
+takes = "text"
+box = [80, 46, -8, 40]

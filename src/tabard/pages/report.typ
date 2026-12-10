@@ -1,0 +1,196 @@
+// A report on its page layouts (`doc.sheets`: its first page's and its later pages'): on each page the areas at their
+// boxes behind the content, its art under them, the areas at an edge in the running line in that margin with the kit's
+// logo in its corner (`s.corner`), and the blocks in the flow, whose box gives the page's margins. The first page opens
+// the flow with the title block its layout names (`title`): on the paper, in a band across it, or on a cover page of
+// its own in `[cover]`'s colours, the content from the next.
+//
+// A document of pages without a flow (`doc.pages` of them) is the same with no blocks: a sheet per page, each its
+// areas and art on its own ground.
+
+#import "blocks.typ": (
+  art, brand, doc, edge, figure-block, gap, hairline, mark, prose, pt, render, setup, short, space, style, text-block,
+)
+
+#let front = doc.front
+#let (first, later) = (doc.sheets.first(), doc.sheets.last())
+// page `n`'s sheet: its own, the last for every page after (a report's later pages)
+#let sheet(n) = doc.sheets.at(calc.min(n, doc.sheets.len()) - 1)
+
+#let sides = (left: left, center: center, right: right)
+#let downs = (top: top, middle: horizon, bottom: bottom)
+
+// What a page area shows, in its voice: its Markdown, the report's facts a line each (the page's number for none), its
+// image filling it, or the logo as large as it fits.
+#let area-body(a) = setup({
+  set text(font: a.font, size: pt(a.size), fill: rgb(a.color), weight: a.weight)
+  set par(leading: a.leading * 1em)
+  if a.takes == "text" { text-block(a.content) }
+  else if a.takes == "report" { a.lines.map(line => if line == none { counter(page).display() } else { line }).join(linebreak()) }
+  else if a.takes == "image" { image(a.file, width: 100%, height: 100%, fit: "cover") }
+  else {
+    layout(size => {
+      let wide = measure(image(a.file, height: size.height)).width
+      if wide > size.width { image(a.file, width: size.width) } else { image(a.file, height: size.height) }
+    })
+  }
+})
+
+// A sheet's areas at their boxes, each where it aligns its content (a filled one on its colour, its content `inset`);
+// once (`marked`), what each area's text needs of the height it has.
+#let areas(s, marked) = for a in s.areas {
+  let (x, y, w, h) = a.box.map(pt)
+  let body = area-body(a)
+  let inset = pt(a.inset)
+  if a.fill != none { place(top + left, dx: x, dy: y, rect(width: w, height: h, fill: rgb(a.fill))) }
+  place(top + left, dx: x, dy: y, block(width: w, height: h, inset: inset, align(sides.at(a.h) + downs.at(a.v), body)))
+  if marked and a.takes in ("text", "report") {
+    let need = measure(block(width: w - 2 * inset, body)).height
+    [#metadata((area: a.name, page: here().page(), need: need.pt(), have: (h - 2 * inset).pt())) <tabard-area>]
+  }
+}
+
+#let sheet-margin(s) = {
+  let (x, y, w, h) = s.flow.map(pt)
+  (left: x, top: y, right: pt(brand.paper.at(0)) - x - w, bottom: pt(brand.paper.at(1)) - y - h)
+}
+
+// The running line at one edge (top, bottom) of a page in sheet `s`: its areas there, at the line's start (left),
+// middle (center) or end (right), a logo the kit's logo height tall, and the kit's logo where its corner is on that
+// edge; none when nothing is. On the first page of each sheet, what each area needs of the height its margin gives it.
+#let running-line(s, corner) = {
+  let at = s.edges.filter(a => a.edge == corner)
+  if at.len() == 0 and not s.corner.starts-with(corner) { return none }
+  let body(a) = if a.takes == "logo" { mark(a.file) } else { area-body(a) }
+  if here().page() <= doc.sheets.len() {
+    for a in at {
+      let need = measure(block(width: pt(s.flow.at(2)), body(a))).height
+      place([#metadata((area: a.name, page: here().page(), need: need.pt(), have: a.have)) <tabard-area>])
+    }
+  }
+  let side(h) = at.filter(a => a.h == h).map(body)
+  edge(side("left"), side("center"), side("right"), corner, s)
+}
+
+#set document(title: front.title, author: if front.author == none { () } else { (front.author,) })
+#set page(
+  width: pt(brand.paper.at(0)),
+  height: pt(brand.paper.at(1)),
+  margin: sheet-margin(later),
+  fill: rgb(brand.background),
+  header-ascent: doc.ascent * 100%,
+  footer-descent: doc.ascent * 100%,
+  background: context {
+    let n = here().page()
+    let s = sheet(n)
+    // a layout's own ground (a cover is a page of its own, in its colour)
+    if s.ground != brand.background and s.title != "cover" { place(rect(width: 100%, height: 100%, fill: rgb(s.ground))) }
+    art(s.art)
+    areas(s, n <= doc.sheets.len())
+  },
+  header: context running-line(sheet(here().page()), "top"),
+  footer: context running-line(sheet(here().page()), "bottom"),
+  // a preview's line at the safe edge, over everything
+  foreground: if doc.guide != none {
+    let (x, y, w, h) = doc.guide.box.map(pt)
+    place(top + left, dx: x, dy: y, rect(
+      width: w,
+      height: h,
+      stroke: (paint: rgb(doc.guide.color), thickness: pt(space.rule), dash: "dashed"),
+    ))
+  },
+)
+
+#show: setup
+
+// The title block: the rule over the title (`[cover] rule`), the title, then the subtitle, then the author and the
+// date as quiet meta lines.
+#let title-block(title-color, text-color) = {
+  let c = style.cover
+  let leading = style.text.heading_line_spacing * 1em
+  let title = text(font: brand.fonts.heading, size: pt(c.title_size), weight: c.title_weight, fill: rgb(title-color), front.title)
+  // how tall the title is (cap height to its last baseline), for Word, which sets its lines further apart
+  place(context [#metadata(measure(block(width: pt(first.flow.at(2)), { set par(leading: leading); title })).height.pt()) <tabard-title>])
+  if c.rule != none { block(below: pt(space.cell), line(length: c.rule_length * 100%, stroke: hairline(c.rule))) }
+  set par(leading: leading)
+  title
+  if front.subtitle != none {
+    block(above: gap, text(size: pt(c.subtitle_size), fill: rgb(text-color), front.subtitle))
+  }
+  // the author and the date a gap apart on a line, as many lines as they need: a long byline wraps in its block
+  let meta = (front.author, front.date).filter(part => part != none)
+  if meta.len() > 0 {
+    block(above: pt(space.section), text(size: pt(c.size), fill: rgb(text-color), meta.join(h(gap, weak: true))))
+  }
+}
+
+#if first.title == "cover" {
+  // a page of its own in the cover's colours, its art (the kit's cover art) and areas behind, the title block at the
+  // foot of its flow; the content follows
+  page(
+    margin: sheet-margin(first),
+    fill: rgb(first.ground),
+    header: context running-line(first, "top"),
+    footer: context running-line(first, "bottom"),
+    background: context { art(first.art); areas(first, true) },
+    align(bottom, title-block(style.cover.title, style.cover.text)),
+  )
+} else {
+  // the first page's flow starts where its box does, below the later pages' top margin
+  let lower = first.flow.at(1) - later.flow.at(1)
+  if lower > 0 { v(pt(lower)) }
+  if first.title == "band" {
+    // across the paper to `doc.inset` from its edges (0: to the edges), its text where the flow is; never narrower
+    // than its text
+    let (x, _, w, _) = first.flow
+    let side = brand.paper.at(0)
+    let edge = calc.min(doc.inset, x, side - x - w)
+    block(below: pt(space.section), move(dx: -pt(x - edge), block(
+      width: pt(side - 2 * edge),
+      fill: rgb(style.cover.background),
+      inset: (left: pt(x - edge), right: pt(side - x - w - edge), y: pt(space.section)),
+      title-block(style.cover.title, style.cover.text),
+    )))
+  } else if first.title == "plain" {
+    block(below: pt(space.section), title-block(style.text.heading, style.text.muted))
+  }
+}
+
+// the summary: the first `doc.summary` blocks, marked where they start and end (`lint` checks they share a page); after
+// a cover the rest starts on the next page, else it runs on under it
+// Where the content before figure `f` ends, which stays there when the figure moves to the next page, its height with
+// its caption and its caption's, each with the paragraph that leads into it (`lead`), which moves with it (the layout
+// draws a figure that misses the page's foot again: `[page] figure-shrink`).
+#let room(f, lead: none) = place(context [#metadata((
+  figure: f.mark,
+  height: measure(block(width: pt(f.width), { lead; render(f) })).height.pt(),
+  caption: measure(block(width: pt(f.width), { lead; figure-block(f + (file: none)) })).height.pt(),
+)) <tabard-room>])
+
+#for (i, b) in doc.blocks.enumerate() {
+  if i == 0 and doc.summary > 0 [#metadata("start") <tabard-summary>]
+  if i == doc.summary and i > 0 {
+    [#metadata("end") <tabard-summary>]
+    if first.title == "cover" { pagebreak() }
+  }
+  let before = doc.blocks.at(i - 1, default: none)
+  let led = i > 0 and before.kind == "text" and before.keep.last(default: false)
+  let next = doc.blocks.at(i + 1, default: none)
+  if b.kind == "text" and next != none and next.kind == "figure" and b.keep.last(default: false) {
+    // the paragraph leading into a figure: when short, the figure's room is measured above it, as they move together
+    let item = b.content.last()
+    render(b + (content: b.content.slice(0, -1), keep: b.keep.slice(0, -1)))
+    context if short(item, b.width) {
+      room(next, lead: prose(item))
+      block(sticky: true, prose(item))
+    } else {
+      prose(item)
+      room(next)
+    }
+  } else {
+    if b.kind == "figure" and not led { room(b) }
+    render(b)
+  }
+}
+#if doc.summary > 0 and doc.summary == doc.blocks.len() [#metadata("end") <tabard-summary>]
+// a document's pages: one per sheet
+#for _ in range(1, doc.pages) { pagebreak() }

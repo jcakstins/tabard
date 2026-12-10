@@ -1,0 +1,10 @@
+# report-plain.toml: a report's first page, `[page] title = "plain"`: the title block on the paper, then the content (the
+# summary first), within the kit's margins.
+format = 1
+medium = "page"
+description = "A report's first page: the title block on the paper, then the content."
+title = "plain"
+next = "report-quiet"
+
+[areas.body]               # no box: the kit's margins
+takes = "flow"

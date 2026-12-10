@@ -1,0 +1,138 @@
+# Sunmoth, a built-in theme: a bold launch. A heavy grotesk for headings (Archivo Black) over its text weights, a dusk
+# navy and one sun orange on near-white paper; big type, round corners. Its covers, chapters and numbers sit on the dusk
+# under a setting sun (drawn for the theme), every other slide carries a small sun in its top margin; its reports, in
+# their full look (plain=False), open on a navy cover page. Light and dark. Fonts: Archivo, SIL Open Font License 1.1
+# (fonts/OFL-Archivo.txt).
+name = "Sunmoth"
+
+[colors.light]
+background = "#F6F6F3"
+surface = "#FFFFFF"
+sunken = "#EBEBE6"
+border = "#DADAD3"
+border-strong = "#A6A7A0"
+text = "#121A2C"
+text-muted = "#535A69"
+primary = "#FF5A1F"
+secondary = "#FF5A1F"
+series = ["#FF5A1F", "#121A2C", "#E8B10A", "#2F6BE0", "#9B98A2"]
+
+[colors.dark]
+background = "#0D1526"
+surface = "#152036"
+sunken = "#1B2740"
+border = "#28344D"
+border-strong = "#465472"
+text = "#F3F1EC"
+text-muted = "#A7AEBE"
+primary = "#FF6A33"
+on-primary = "#0D1526"
+secondary = "#FF6A33"
+series = ["#FF6A33", "#F3F1EC", "#F2C230", "#5B8EF0", "#8C93A4"]
+
+[fonts]
+heading = "fonts/Archivo-Black.ttf"
+body = ["fonts/Archivo-Regular.ttf", "fonts/Archivo-SemiBold.ttf"]
+
+[type]
+ratio = 1.25
+
+[type.steps]
+display = 7
+title = 6
+
+[type.slide.steps]
+title = 5                    # numbers and statements: the cover takes the display size
+
+[type.page.steps]
+title = 5
+
+[type.slide]
+base = 20
+
+[space.page]
+margin = 20
+gap = 4
+section = 10
+pad = 6
+cell = 2
+radius = 3
+rule = 0.3
+
+[space.slide]
+margin = 14
+gap = 6
+section = 12
+pad = 9
+cell = 7                     # clears a large number's comma above its label
+radius = 5
+rule = 0.5
+
+[page]
+title = "cover"
+
+[[art.cover]]          # the setting sun, on the report's cover page as on the deck's
+asset = "assets/sun.svg"
+box = [0.52, 0.34, 0.48, 0.66]
+
+[art]
+[[art.slide]]                # a small sun in the top margin of every slide, level with the content's right edge
+shape = "circle"
+color = "primary"
+box = [0.935, 0.016, 0.0236, 0.042]
+
+[text]
+heading-weight = 900
+strong-weight = 600
+heading-line-spacing = 0.15
+
+[quote]                      # a pull quote: heavy, ruled in orange
+color = "text"
+size = "heading"
+font = "heading"
+weight = 900
+style = "normal"
+rule = "primary"
+
+[table]
+header = "text"
+header-text = "background"
+header-weight = 600
+
+[metric]
+background = "sunken"
+border = "sunken"
+value-weight = 900
+label-size = "body"
+
+[card]
+background = "sunken"
+border = "sunken"
+title-weight = 900
+
+[cover]                      # the report's cover page: the navy ink, the title huge
+background = "text"
+title = "background"
+text = "background"
+title-size = "display"
+title-weight = 900
+rule = "none"                # no hairline over the title: the cover has its own signature
+
+[chart]
+bar-radius = 0.3
+aspect = 0.26
+line = 0.28
+
+[diagram]
+icon = "primary"
+highlight = "primary"
+radius = 0.8
+box-radius = 1
+weight = 600                 # the body's semibold: diagram labels are set in the body font
+
+[plain]                      # on paper: the theme's plain look and a light table head, no navy rows
+table.header = "sunken"
+table.header-text = "text"
+
+[layout]
+paths = ["layouts"]

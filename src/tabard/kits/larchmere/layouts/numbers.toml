@@ -1,0 +1,28 @@
+# Larchmere's numbers: the running head, the point under an oxblood rule, the numbers set large across the page in the
+# serif, and where they come from at the foot.
+format = 1
+description = "The deck's title as a running head, the slide's point, its numbers set large across the slide, and where they come from."
+grid = ["running", "title", "numbers", "source"]
+rows = ["auto", "auto", 1, "auto"]
+gap = "section"
+
+[areas.running]
+takes = "deck"
+show = ["title"]
+size = "caption"
+color = "text-muted"
+
+[areas.title]
+rule = "primary"
+
+[areas.numbers]
+takes = "metrics"
+size = "title"
+align = "left"
+
+[areas.source]
+takes = "text"
+prompt = "Where the numbers come from"
+size = "caption"
+color = "text-muted"
+optional = true

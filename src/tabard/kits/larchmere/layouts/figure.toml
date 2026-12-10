@@ -1,0 +1,30 @@
+# Larchmere's figure: the running head, then the point and what to read from it in the margin column, the figure across
+# the wide one.
+format = 1
+description = "The deck's title as a running head; the slide's point in the margin and, at its foot, the one thing to take from the figure set across the wide column."
+grid = [
+  "running running",
+  "title   body",
+  "aside   body",
+]
+columns = [1, 2.4]
+rows = ["auto", 1, 1]         # both share the height, so the figure spanning them fills it
+gap = "section"
+
+[areas.running]
+takes = "deck"
+show = ["title"]
+size = "caption"
+color = "text-muted"
+
+[areas.title]
+rule = "primary"
+align = "top-left"
+
+[areas.body]
+align = "left"
+
+[areas.aside]
+takes = "text"
+prompt = "What to see in the figure"
+align = "bottom-left"

@@ -1,0 +1,16 @@
+# What the talk covers, in order: its parts as a list set large beside the title.
+format = 1
+description = "What the talk covers: the title at the left, the parts (a Markdown list) set large beside it."
+grid = ["title items"]
+columns = [1, 2]
+gap = "section"
+
+[areas.title]
+rule = "secondary"            # a short accent over the point: the line every slide starts from
+align = "top-left"
+
+[areas.items]
+takes = "text"
+prompt = "The points the deck makes, a line each"
+size = "title"
+align = "top-left"

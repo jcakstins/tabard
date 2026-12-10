@@ -1,0 +1,99 @@
+# This project's own CI jobs (a test in another language, a second build target, a scheduled check): ci.yml runs this
+# file beside the template's checks, and so does ci-ok. A job that is system-specific
+# (a Windows-only test, a second build target) belongs here too, as a job of its own that `ci-ok` does not wait for: add it
+# to ci.yml's `needs` only if it must gate every merge. The file is the project's: an update never
+# changes it. Replace the placeholder job with the project's own; the file needs at least one.
+#
+# The Office checks (tools/check_office.py): each built-in theme's deck and report as LibreOffice draws them, against
+# tabard's own PDF; and, when a change touches an Office writer, the examples' PDF, PNG and HTML byte-identical to the
+# commit it starts from. Linux only: they need Docker, and the outputs are the same on every system.
+name: Project
+
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  office:
+    name: Office files in LibreOffice, PDF and HTML unchanged by Office work
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0 # the commit a change starts from, for `unchanged`
+      - uses: astral-sh/setup-uv@07a047e608db84b3d8c06cd9a7c7dcc9c355c18e # v10.3.2
+        with:
+          enable-cache: true
+      # rustup is on the runner; with no argument it installs the toolchain rust-toolchain.toml pins
+      - name: Install the pinned Rust toolchain (rust-toolchain.toml)
+        run: rustup toolchain install --no-self-update && cargo --version
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - name: Install the locked dependencies (builds the Rust extension)
+        run: uv sync --locked
+      # a pull request: from where it branched; a push: from the commit before it (none for a new branch)
+      - name: PDF, PNG and HTML unchanged by a change to an Office writer (check_office unchanged)
+        if: github.event_name == 'pull_request' || (github.event_name == 'push' && github.event.before != '0000000000000000000000000000000000000000')
+        env:
+          BASE: ${{ github.event_name == 'pull_request' && format('origin/{0}', github.base_ref) || github.event.before }}
+        run: uv run --locked python tools/check_office.py unchanged "$BASE"
+      # CI is set on every runner: without Docker the check fails here instead of passing. It runs whatever the step
+      # above found, so both results show
+      - name: Office files in LibreOffice against tabard's PDF (check_office render)
+        if: ${{ !cancelled() }}
+        run: uv run --locked poe office-render
+
+  # The live HTML (tools/check_html.py): a diagram's levels, tooltips and zoom, done in headless Chromium as a reader
+  # does them. Linux only: the scripts are the same on every system.
+  html:
+    name: Live HTML in a browser
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@07a047e608db84b3d8c06cd9a7c7dcc9c355c18e # v10.3.2
+        with:
+          enable-cache: true
+      - name: Install the pinned Rust toolchain (rust-toolchain.toml)
+        run: rustup toolchain install --no-self-update && cargo --version
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - name: Install the locked dependencies (builds the Rust extension)
+        run: uv sync --locked
+      - name: Install the browser the locked Playwright drives
+        run: uv run --locked playwright install --with-deps chromium-headless-shell
+      - name: The live HTML in headless Chromium (check_html)
+        run: uv run --locked poe html-render
+
+  # The bare install (`pip install tabard`, no extra): the built wheel alone, in a clean environment, saves a report as
+  # PDF, and a chart names the extra it needs (tools/check_bare.py); with the mermaid extra the same wheel draws Mermaid
+  # (its bundles ship inside). The suite runs with every extra, so only this proves the core needs none. Linux only: the
+  # dependencies are the same on every system.
+  bare:
+    name: The wheel with no extra
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@07a047e608db84b3d8c06cd9a7c7dcc9c355c18e # v10.3.2
+        with:
+          enable-cache: true
+      - name: Install the pinned Rust toolchain (rust-toolchain.toml)
+        run: rustup toolchain install --no-self-update && cargo --version
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - name: Build the wheel
+        run: uv build --wheel --out-dir dist/bare
+      - name: Install it alone in a clean environment
+        run: uv venv --python 3.12 bare && uv pip install --python bare dist/bare/*.whl
+      - name: Save a report as PDF; a chart names the extra it needs (check_bare)
+        run: bare/bin/python -I tools/check_bare.py dist/bare/out
+      - name: Install the same wheel with the mermaid extra in another clean environment
+        run: uv venv --python 3.12 mermaid && uv pip install --python mermaid "$(ls dist/bare/*.whl)[mermaid]"
+      - name: Draw a Mermaid diagram from the wheel alone (check_bare --mermaid)
+        run: mermaid/bin/python -I tools/check_bare.py dist/bare/out --mermaid

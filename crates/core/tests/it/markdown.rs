@@ -1,0 +1,332 @@
+//! `tabard::parse_markdown` through the public API: the tree each construct gives, text that stays literal, and the
+//! refusals.
+
+use proptest::prelude::*;
+use tabard::{Attr, Error, Node, parse_markdown};
+
+/// A node of `kind` with `children`.
+fn node(kind: &'static str, children: Vec<Node>) -> Node {
+    Node {
+        kind,
+        text: String::new(),
+        attrs: vec![],
+        children,
+    }
+}
+
+/// A node of `kind` with `attrs` and `children`.
+fn with(kind: &'static str, attrs: Vec<(&'static str, Attr)>, children: Vec<Node>) -> Node {
+    Node {
+        attrs,
+        ..node(kind, children)
+    }
+}
+
+/// A leaf of `kind` holding `text`.
+fn leaf(kind: &'static str, text: &str) -> Node {
+    Node {
+        text: text.to_owned(),
+        ..node(kind, vec![])
+    }
+}
+
+fn text(text: &str) -> Node {
+    leaf("text", text)
+}
+
+fn paragraph(children: Vec<Node>) -> Node {
+    node("paragraph", children)
+}
+
+fn parsed(markdown: &str) -> Vec<Node> {
+    parse_markdown(markdown).unwrap_or_else(|error| unreachable!("{markdown:?}: {error}"))
+}
+
+#[test]
+fn each_inline_construct_and_heading_gives_its_node() {
+    let rows = [
+        (
+            "a paragraph",
+            "Plain words.",
+            vec![paragraph(vec![text("Plain words.")])],
+        ),
+        (
+            "a heading",
+            "## What we measured",
+            vec![with(
+                "heading",
+                vec![("level", Attr::Int(2))],
+                vec![text("What we measured")],
+            )],
+        ),
+        (
+            "a heading with an id",
+            "# Method {#method}",
+            vec![with(
+                "heading",
+                vec![("level", Attr::Int(1)), ("id", Attr::Text("method".to_owned()))],
+                vec![text("Method")],
+            )],
+        ),
+        (
+            "emphasis, strong and code",
+            "*a* **b** `c`",
+            vec![paragraph(vec![
+                node("emphasis", vec![text("a")]),
+                text(" "),
+                node("strong", vec![text("b")]),
+                text(" "),
+                leaf("code", "c"),
+            ])],
+        ),
+        (
+            "a link",
+            "[docs](https://example.com/a)",
+            vec![paragraph(vec![with(
+                "link",
+                vec![("url", Attr::Text("https://example.com/a".to_owned()))],
+                vec![text("docs")],
+            )])],
+        ),
+    ];
+    for (name, markdown, expected) in rows {
+        assert_eq!(parse_markdown(markdown), Ok(expected), "{name}");
+    }
+}
+
+#[test]
+fn each_block_construct_gives_its_node() {
+    let rows = [
+        (
+            "an unordered list",
+            "- one\n- two",
+            vec![with(
+                "list",
+                vec![("ordered", Attr::Bool(false))],
+                vec![node("item", vec![text("one")]), node("item", vec![text("two")])],
+            )],
+        ),
+        (
+            "an ordered list",
+            "1. first",
+            vec![with(
+                "list",
+                vec![("ordered", Attr::Bool(true))],
+                vec![node("item", vec![text("first")])],
+            )],
+        ),
+        (
+            "a quote",
+            "> said",
+            vec![node("quote", vec![paragraph(vec![text("said")])])],
+        ),
+        (
+            "a fenced code block",
+            "```python title=x\nprint(1)\n```",
+            vec![Node {
+                attrs: vec![("lang", Attr::Text("python".to_owned()))],
+                ..leaf("code_block", "print(1)")
+            }],
+        ),
+        (
+            "an indented code block",
+            "    x = 1\n",
+            vec![leaf("code_block", "x = 1")],
+        ),
+        (
+            "a soft break is a space",
+            "one\ntwo",
+            vec![paragraph(vec![text("one two")])],
+        ),
+        (
+            "a hard break",
+            "one  \ntwo",
+            vec![paragraph(vec![text("one"), node("line_break", vec![]), text("two")])],
+        ),
+        (
+            "a rule",
+            "above\n\n---\n\nbelow",
+            vec![
+                paragraph(vec![text("above")]),
+                node("rule", vec![]),
+                paragraph(vec![text("below")]),
+            ],
+        ),
+        ("nothing", "", vec![]),
+    ];
+    for (name, markdown, expected) in rows {
+        assert_eq!(parse_markdown(markdown), Ok(expected), "{name}");
+    }
+}
+
+/// Typst and HTML syntax in agent text: never code, never dropped.
+#[test]
+fn what_is_not_markdown_comes_back_as_literal_text() {
+    let rows = [
+        ("a Typst function call", "#read(\"x\")"),
+        ("Typst math", "$x$"),
+        ("a Typst label", "<a>"),
+        ("a closing bracket", "a ] b"),
+        ("a generic type", "Vec<u8> and Map<K, V>"),
+        ("an inline HTML tag", "a <b>bold</b> c"),
+        ("escaped markup", "\\*not emphasis\\*"),
+    ];
+    for (name, markdown) in rows {
+        let literal = markdown.replace('\\', "");
+        assert_eq!(
+            parse_markdown(markdown),
+            Ok(vec![paragraph(vec![text(&literal)])]),
+            "{name}"
+        );
+    }
+    assert_eq!(
+        parsed("<div>x</div>"),
+        vec![paragraph(vec![text("<div>x</div>")])],
+        "an HTML block"
+    );
+}
+
+/// What Markdown text may not hold, each refused naming it: an image, a link that is not to a web page, an email
+/// address, a phone or a place in the document (a browser runs a `javascript:` one, whatever its spelling), and
+/// nesting deeper than any document's (it would overflow the stack of whoever walks the tree).
+#[test]
+fn what_text_cannot_hold_is_refused_naming_it() {
+    let deep_quote = format!("{}deep", "> ".repeat(100_000));
+    let deep_list: String = (0..10_000).map(|depth| "  ".repeat(depth) + "- item\n").collect();
+    let cases = [
+        ("an image", "See ![a chart](chart.png).", "chart.png"),
+        ("a script link", "[x](javascript:alert(1))", "javascript:"),
+        ("a script autolink", "<javascript:alert(1)>", "javascript:"),
+        ("a script link in capitals", "[x](JavaScript:alert(1))", "JavaScript:"),
+        ("a script link escaped", "[x](javascript&#58;alert(1))", "javascript:"),
+        (
+            "a script link split by a tab",
+            "[x](<java\tscript:alert(1)>)",
+            "script:",
+        ),
+        (
+            "a script link after spaces",
+            "[x](< javascript:alert(1)>)",
+            "javascript:",
+        ),
+        ("a data link", "[x](data:text/html,hi)", "data:"),
+        ("a file link", "[x](file:///etc/passwd)", "file:"),
+        ("a quote too deep", deep_quote.as_str(), "nested"),
+        ("a list too deep", deep_list.as_str(), "nested"),
+    ];
+    for (case, markdown, named) in cases {
+        let refused = parse_markdown(markdown);
+        assert!(
+            matches!(&refused, Err(Error::Markdown(message)) if message.contains(named)),
+            "{case}: {refused:?}"
+        );
+    }
+}
+
+/// A link to a web page, an email address, a phone or a place keeps its address as written.
+#[test]
+fn a_link_to_a_page_an_address_a_phone_or_a_place_is_kept() {
+    for url in [
+        "https://example.com/a?b#c",
+        "http://example.com",
+        "mailto:ada@example.com",
+        "tel:+44-20-7946-0000",
+        "#results",
+        "notes/june.html",
+        "a/b:c",
+    ] {
+        let markdown = format!("[x]({url})");
+        assert_eq!(
+            parsed(&markdown),
+            vec![paragraph(vec![with(
+                "link",
+                vec![("url", Attr::Text(url.to_owned()))],
+                vec![text("x")]
+            )])],
+            "{url}"
+        );
+    }
+}
+
+/// Nesting as deep as a document's (a list in a quote in a list ...) parses.
+#[test]
+fn nesting_as_deep_as_a_documents_parses() {
+    let list: String = (0..16).map(|depth| "  ".repeat(depth) + "- item\n").collect();
+    assert!(parse_markdown(&list).is_ok());
+    assert!(parse_markdown(&format!("{}deep", "> ".repeat(16))).is_ok());
+}
+
+/// Only a heading that ends in exactly `{#id}` is named; any other braces are words of the heading.
+#[test]
+fn a_heading_keeps_braces_that_do_not_name_it() {
+    let rows = [
+        ("a year", "## Results {2024}", 2, "Results {2024}"),
+        ("a word", "## Budget {draft}", 2, "Budget {draft}"),
+        ("a set", "## Sets {A, B}", 2, "Sets {A, B}"),
+        ("a class", "# Title {.wide}", 1, "Title {.wide}"),
+        ("an id and more", "# Title {#t data=x}", 1, "Title {#t data=x}"),
+        ("an id with a space", "# Title {#a b}", 1, "Title {#a b}"),
+        ("an id not at the end", "# {#a} Title", 1, "{#a} Title"),
+    ];
+    for (name, markdown, level, literal) in rows {
+        assert_eq!(
+            parse_markdown(markdown),
+            Ok(vec![with(
+                "heading",
+                vec![("level", Attr::Int(level))],
+                vec![text(literal)]
+            )]),
+            "{name}"
+        );
+    }
+}
+
+#[test]
+fn an_id_after_inline_markup_names_the_heading() {
+    assert_eq!(
+        parsed("## **Bold** move {#bold}"),
+        vec![with(
+            "heading",
+            vec![("level", Attr::Int(2)), ("id", Attr::Text("bold".to_owned()))],
+            vec![node("strong", vec![text("Bold")]), text(" move")],
+        )]
+    );
+    assert_eq!(
+        parsed("## Use `x {#y}`"),
+        vec![with(
+            "heading",
+            vec![("level", Attr::Int(2))],
+            vec![text("Use "), leaf("code", "x {#y}")],
+        )],
+        "braces inside code are code"
+    );
+}
+
+#[test]
+fn an_email_autolink_links_to_mailto() {
+    assert_eq!(
+        parsed("Write to <sre@example.com>."),
+        vec![paragraph(vec![
+            text("Write to "),
+            with(
+                "link",
+                vec![("url", Attr::Text("mailto:sre@example.com".to_owned()))],
+                vec![text("sre@example.com")],
+            ),
+            text("."),
+        ])]
+    );
+}
+
+proptest! {
+    #[test]
+    fn plain_words_are_one_paragraph_of_that_text(words in "[A-Za-z0-9]{1,12}( [A-Za-z0-9]{1,12}){0,10}") {
+        prop_assert_eq!(parse_markdown(&words), Ok(vec![paragraph(vec![text(&words)])]));
+    }
+
+    #[test]
+    fn any_text_parses_or_is_refused_as_markdown(markdown in any::<String>()) {
+        let parsed = parse_markdown(&markdown);
+        prop_assert!(matches!(parsed, Ok(_) | Err(Error::Markdown(_))), "{parsed:?}");
+    }
+}

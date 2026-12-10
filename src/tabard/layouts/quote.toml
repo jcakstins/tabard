@@ -1,0 +1,20 @@
+# Someone's words, set large, and who said them: a quote with no photo.
+format = 1
+description = "A quote set large and who said it under a short rule; the title names the slide but does not show."
+grid = ["quote", "who"]
+rows = [1, "auto"]
+gap = "section"
+
+[areas.quote]
+takes = "text"
+prompt = "The words, as they were said"
+size = "title"
+font = "heading"
+align = "bottom-left"
+
+[areas.who]
+takes = "text"
+prompt = "Who said it, and their role"
+color = "text-muted"
+rule = "secondary"
+optional = true

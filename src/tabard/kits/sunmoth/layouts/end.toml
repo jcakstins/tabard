@@ -1,0 +1,30 @@
+# Sunmoth's last slide, in its cover's look: the dusk ground, the sun at the right, the title huge, a line under it in
+# orange.
+format = 1
+description = "The last slide, in the cover's look: what to leave the audience with, and a line under it in orange."
+background = "#0D1526"
+number = false
+kit-art = false               # the setting sun is the sun here
+grid = [
+  "title    .",
+  "subtitle .",
+]
+columns = [3, 2]
+rows = [1, "auto"]
+gap = "section"
+
+[[art]]
+asset = "assets/sun.svg"
+box = [0.5, 0, 0.5, 1]
+
+[areas.title]
+size = "display"
+color = "#F3F1EC"
+align = "bottom-left"
+
+[areas.subtitle]
+takes = "text"
+prompt = "How to reach you, or what comes next"
+size = "heading"
+color = "#FF6A33"
+optional = true

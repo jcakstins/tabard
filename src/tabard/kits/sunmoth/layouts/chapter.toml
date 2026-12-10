@@ -1,0 +1,20 @@
+# Sunmoth's chapter opener, on the dusk ground in every mode: the chapter's number huge in orange, its title in white.
+format = 1
+description = "Where a new part of the talk begins, on the dusk ground: its number huge in orange, its title heavy in white."
+background = "#0D1526"
+number = false
+grid = ["chapter", "title"]
+rows = [1, "auto"]
+gap = "gap"
+
+[areas.chapter]
+takes = "deck"
+show = ["chapter"]
+font = "heading"
+size = "display"
+color = "#FF6A33"
+align = "bottom-left"
+
+[areas.title]
+size = "title"
+color = "#F3F1EC"

@@ -1,0 +1,8 @@
+{
+  "name": "tabard",
+  "description": "Your brand on every page, slide, chart and diagram, from a few lines of Python; brand kits included. One entry: /tabard:using-tabard.",
+  "author": { "name": "jcakstins" },
+  "repository": "https://github.com/jcakstins/tabard",
+  "license": "MIT",
+  "keywords": ["reports", "slides", "decks", "charts", "diagrams", "brand", "pdf", "powerpoint", "word"]
+}

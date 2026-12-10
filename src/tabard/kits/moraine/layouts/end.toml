@@ -1,0 +1,31 @@
+# Moraine's last slide, in its cover's look: the ink ground in every mode under the terrain, the title in the mono, a
+# teal line under it.
+format = 1
+description = "The last slide, in the cover's look: what to leave the audience with, in the mono, and a teal line under it."
+background = "#0E1319"
+number = false
+kit-art = false               # the strip would sit on the whole terrain
+grid = [
+  "title    .",
+  "subtitle .",
+]
+columns = [3, 2]
+rows = [1, "auto"]
+gap = "section"
+
+[[art]]
+asset = "assets/contours.svg"
+box = [0, 0, 1, 1]
+opacity = 0.45
+
+[areas.title]
+size = "display"
+color = "#DCE3EB"
+align = "bottom-left"
+
+[areas.subtitle]
+takes = "text"
+prompt = "How to reach you, or what comes next"
+size = "heading"
+color = "#3CC3B7"
+optional = true

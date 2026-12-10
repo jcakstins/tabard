@@ -1,0 +1,19 @@
+# Larchmere's slide, set as a magazine page: the deck's title as a running head, the point under an oxblood rule, the
+# items below it.
+format = 1
+description = "The deck's title as a running head, the slide's point under a short rule, its items below: one fills the room, a figure beside text takes the larger share, the rest stack."
+grid = ["running", "title", "body"]
+rows = ["auto", "auto", 1]
+gap = "section"
+
+[areas.running]
+takes = "deck"
+show = ["title"]
+size = "caption"
+color = "text-muted"
+
+[areas.title]
+rule = "primary"
+
+[areas.body]
+align = "left"

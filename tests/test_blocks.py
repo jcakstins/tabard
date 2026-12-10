@@ -1,0 +1,265 @@
+"""The content model: each block function makes a frozen value or raises at once, naming the argument, the value and
+what is allowed; Markdown becomes tabard's own model of prose and styled runs.
+
+Expected Markdown models are written by hand from the CommonMark rules, never produced by the code under test.
+"""
+
+import dataclasses
+
+import pytest
+
+import tabard as tb
+from tabard import InvalidError, MarkdownError
+from tabard.blocks import (
+    Card,
+    CodeBlock,
+    Columns,
+    FigureBlock,
+    Heading,
+    ListBlock,
+    Metric,
+    Note,
+    Paragraph,
+    Quote,
+    Rule,
+    Run,
+    Table,
+    Text,
+    as_block,
+    markdown,
+)
+
+
+class Box:
+    """A figure as any caller could write one: it draws itself as an empty SVG."""
+
+    def draw(
+        self, brand: tb.Brand, mode: str, medium: str, width_pt: float, height_pt: float | None = None
+    ) -> tb.Drawing:
+        return tb.Drawing(f'<svg xmlns="http://www.w3.org/2000/svg" width="{width_pt}pt" height="10pt"/>')
+
+
+def text(*runs: Run) -> Text:
+    """One paragraph of `runs`."""
+    return Text((Paragraph(runs),))
+
+
+# --- Markdown ---------------------------------------------------------------------------------------------------------
+
+MARKDOWN = {
+    "plain text is one run": ("Hello", text(Run("Hello"))),
+    "styles become runs": (
+        "**a** *b* `c` [d](https://example.test/d)",
+        text(
+            Run("a", strong=True),
+            Run(" "),
+            Run("b", emphasis=True),
+            Run(" "),
+            Run("c", code=True),
+            Run(" "),
+            Run("d", link="https://example.test/d"),
+        ),
+    ),
+    "styles nest": ("**bold *both***", text(Run("bold ", strong=True), Run("both", strong=True, emphasis=True))),
+    "a hard break is a run of its own, a newline": (
+        "one  \ntwo\\\n**x**",
+        text(Run("one"), Run("\n"), Run("two"), Run("\n"), Run("x", strong=True)),
+    ),
+    "a soft break is a space": ("one\ntwo", text(Run("one two"))),
+    "raw HTML stays literal text": ("Vec<u8> and <b>x</b>", text(Run("Vec<u8> and <b>x</b>"))),
+    "a heading keeps its level and id": (
+        "## Method {#method}",
+        Text((Heading(2, (Run("Method"),), "method"),)),
+    ),
+    "a heading without an id has none": ("# Title", Text((Heading(1, (Run("Title"),), None),))),
+    "a bulleted list holds its items": (
+        "- one\n- two",
+        Text((ListBlock(False, ((Paragraph((Run("one"),)),), (Paragraph((Run("two"),)),))),)),
+    ),
+    "a numbered list is ordered": ("1. first", Text((ListBlock(True, ((Paragraph((Run("first"),)),),)),))),
+    "a quote holds prose": ("> said", Text((Quote((Paragraph((Run("said"),)),)),))),
+    "a fenced code block keeps its language": ("```python\nx = 1\n```", Text((CodeBlock("x = 1", "python"),))),
+    "a code block without a language has none": ("```\nx\n```", Text((CodeBlock("x", None),))),
+    "a code block keeps its inner lines": ("```\na\n\nb\n```", Text((CodeBlock("a\n\nb", None),))),
+    "a rule": ("---", Text((Rule(),))),
+    "paragraphs follow each other": ("a\n\nb", Text((Paragraph((Run("a"),)), Paragraph((Run("b"),))))),
+}
+
+
+@pytest.mark.parametrize(("source", "expected"), MARKDOWN.values(), ids=MARKDOWN.keys())
+def test_markdown_becomes_tabards_own_model(source, expected):
+    assert markdown(source) == expected
+
+
+NOT_TEXT = {
+    "an image, in favour of image()": ("![a chart](chart.png)", "image"),
+    "a link a browser would run": ("[x](javascript:alert(1))", "javascript:"),
+    "a link to a file": ("[x](file:///etc/passwd)", "file:"),
+    "nesting deeper than a document's": ("> " * 100_000 + "deep", "nested"),
+}
+
+
+@pytest.mark.parametrize(("source", "named"), NOT_TEXT.values(), ids=NOT_TEXT.keys())
+def test_what_text_cannot_hold_is_refused_naming_it(source, named):
+    with pytest.raises(MarkdownError, match=named):
+        markdown(source)
+
+
+# --- blocks -----------------------------------------------------------------------------------------------------------
+
+
+def test_a_note_holds_parsed_text_its_kind_and_title():
+    assert tb.note("**Booked.**", kind="success", title="Decision") == Note(
+        text(Run("Booked.", strong=True)), "success", "Decision"
+    )
+    assert tb.note("Plain").kind == "info"
+
+
+def test_a_card_holds_a_title_and_parsed_text():
+    assert tb.card("Keep", "Cheap *today*") == Card("Keep", text(Run("Cheap "), Run("today", emphasis=True)))
+
+
+def test_a_metric_keeps_its_text_as_written():
+    assert tb.metric("280 ms", "p95", change="-40 ms") == Metric("280 ms", "p95", "-40 ms")
+    assert tb.metric("5,000", "users").change is None
+
+
+def test_metrics_make_a_row():
+    row = tb.metrics(tb.metric("1", "a"), tb.metric("2", "b"))
+    assert [item.value for item in row.items] == ["1", "2"]
+
+
+ROWS: list[dict[str, object]] = [{"users": 1000, "p95": 180}, {"users": 5000, "p95": 280}]
+
+
+class Frame:
+    """What a pandas DataFrame offers: its rows as records."""
+
+    def to_dict(self, orient: str) -> list[dict[str, object]]:
+        assert orient == "records"
+        return ROWS
+
+
+@pytest.mark.parametrize(
+    ("rows", "columns", "expected"),
+    [
+        pytest.param(ROWS, None, (("users", "p95"), (("1000", "180"), ("5000", "280"))), id="dicts give their keys"),
+        pytest.param(ROWS, ["p95"], (("p95",), (("180",), ("280",))), id="columns= picks and orders keys"),
+        pytest.param([[1, None]], ["a", "b"], (("a", "b"), (("1", ""),)), id="lists with columns=; None is empty"),
+        pytest.param(Frame(), None, (("users", "p95"), (("1000", "180"), ("5000", "280"))), id="a frame's records"),
+    ],
+)
+def test_a_table_takes_dicts_lists_or_a_frame(rows, columns, expected):
+    made = tb.table(rows, columns=columns, caption="Latency")
+    assert (made.columns, made.rows, made.caption) == (*expected, "Latency")
+
+
+def test_a_figure_takes_anything_that_draws_itself():
+    drawing = Box()
+    assert tb.figure(drawing, caption="Flow") == FigureBlock(drawing, "Flow")
+
+
+def test_an_image_needs_a_file_and_alt_text(tmp_path):
+    photo = tmp_path / "team.PNG"
+    photo.write_bytes(b"\x89PNG")
+    made = tb.image(photo, alt="The team at the offsite")
+    assert (made.path, made.alt) == (photo, "The team at the offsite")
+
+
+def test_columns_turn_strings_and_figures_into_blocks():
+    drawing = Box()
+    made = tb.columns("Left *side*", drawing, tb.metric("1", "a"))
+    assert made == Columns((text(Run("Left "), Run("side", emphasis=True)), FigureBlock(drawing), Metric("1", "a")))
+
+
+@pytest.mark.parametrize(
+    "item",
+    [
+        pytest.param(tb.metric("1", "a"), id="a block is kept"),
+        pytest.param(Table(("a",), (("1",),)), id="any block type is kept"),
+    ],
+)
+def test_as_block_keeps_a_block_as_it_is(item):
+    assert as_block(item) is item
+
+
+def test_blocks_are_frozen():
+    with pytest.raises(dataclasses.FrozenInstanceError):
+        tb.metric("1", "a").value = "2"  # type: ignore[misc]  # the point: a frozen field refuses assignment
+
+
+# --- the error contract: a wrong argument raises at once -------------------------------------------------------------
+
+REFUSED = {
+    "a misspelt note kind names the closest": (
+        lambda: tb.note("x", kind="warn"),
+        InvalidError,
+        "kind 'warn' is not one of 'danger', 'info', 'success', 'warning'; did you mean 'warning'",
+    ),
+    "a blank note": (lambda: tb.note("  "), InvalidError, "text is blank"),
+    "a blank note title": (lambda: tb.note("x", title=""), InvalidError, "title is blank"),
+    "a blank card title": (lambda: tb.card(" ", "x"), InvalidError, "title is blank"),
+    "a blank metric value": (lambda: tb.metric("", "users"), InvalidError, "value is blank"),
+    "a blank metric label": (lambda: tb.metric("1", ""), InvalidError, "label is blank"),
+    "a blank metric change": (lambda: tb.metric("1", "a", change=" "), InvalidError, "change is blank"),
+    "an empty row of metrics": (lambda: tb.metrics(), InvalidError, "at least one metric"),
+    "a tuple for a metric": (
+        lambda: tb.metrics(("1", "a")),  # type: ignore[arg-type]  # the point: a wrong type raises at once
+        TypeError,
+        "metric\\(value, label\\) items, not tuple",
+    ),
+    "a table without rows": (lambda: tb.table([]), InvalidError, "non-empty list"),
+    "a misspelt column names the closest": (
+        lambda: tb.table(ROWS, columns=["p59"]),
+        InvalidError,
+        "column 'p59' is not one of .*did you mean 'p95'",
+    ),
+    "rows with different keys": (
+        lambda: tb.table([{"a": 1}, {"b": 2}]),
+        InvalidError,
+        "row 1 has keys \\['b'\\]; row 0 has \\['a'\\]",
+    ),
+    "lists without columns": (lambda: tb.table([[1, 2]]), InvalidError, "columns= is required"),
+    "a row of the wrong length": (
+        lambda: tb.table([[1, 2], [3]], columns=["a", "b"]),
+        InvalidError,
+        "row 1 must be a list of 2 cells",
+    ),
+    "a figure that cannot draw itself": (
+        lambda: tb.figure("chart.png"),  # type: ignore[arg-type]  # the point: a wrong type raises at once
+        TypeError,
+        "draw\\(brand, mode, medium, width_pt, height_pt=None\\).*for an image file use image",
+    ),
+    "one column": (lambda: tb.columns("only"), InvalidError, "two items or more, not 1"),
+    "a page break in a column": (
+        lambda: tb.columns("a", tb.page_break()),
+        InvalidError,
+        "a page break cannot sit in a column",
+    ),
+    "a column that is not a block": (
+        lambda: tb.columns("a", 42),  # type: ignore[arg-type]  # the point: a wrong type raises at once
+        TypeError,
+        "expected a block .*not int",
+    ),
+}
+
+
+@pytest.mark.parametrize(("make", "error", "message"), REFUSED.values(), ids=REFUSED.keys())
+def test_a_mistake_raises_at_once_naming_it(make, error, message):
+    with pytest.raises(error, match=message):
+        make()
+
+
+@pytest.mark.parametrize(
+    ("name", "alt", "message"),
+    [
+        pytest.param("team.png", " ", "alt is blank", id="blank alt text"),
+        pytest.param("missing.png", "x", "image: no file at", id="a missing file"),
+        pytest.param("team.gif", "x", "image suffix '.gif' is not one of", id="a kind tabard does not take"),
+    ],
+)
+def test_an_image_is_checked_when_it_is_made(name, alt, message, tmp_path):
+    for existing in ("team.png", "team.gif"):
+        (tmp_path / existing).write_bytes(b"x")
+    with pytest.raises(InvalidError, match=message):
+        tb.image(tmp_path / name, alt=alt)

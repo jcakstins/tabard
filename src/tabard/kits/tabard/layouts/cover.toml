@@ -1,0 +1,38 @@
+# tabard's cover: an ink field (the primary: the paper's own colour in the dark mode), who and when along the top, the
+# title large at the foot under the red rule, the subtitle beside its last line's measure.
+format = 1
+description = "The deck's first slide on an ink field: the author and date along the top, its title large at the foot under a short red rule, the subtitle under it."
+background = "primary"
+number = false
+grid = [
+  "author date",
+  "title  title",
+  "subtitle subtitle",
+]
+rows = ["auto", 1, "auto"]
+gap = "section"
+
+[areas.author]
+takes = "deck"
+show = ["author"]
+color = "on-primary"
+align = "top-left"
+
+[areas.date]
+takes = "deck"
+show = ["date"]
+color = "on-primary"
+align = "top-right"
+
+[areas.title]
+size = "display"
+color = "on-primary"
+rule = "secondary"
+align = "bottom-left"
+
+[areas.subtitle]
+takes = "text"
+prompt = "What the deck is about, in a line"
+size = "heading"
+color = "on-primary"
+optional = true

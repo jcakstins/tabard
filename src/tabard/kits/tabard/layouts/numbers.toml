@@ -1,0 +1,23 @@
+# Numbers that make the slide's point, set large.
+format = 1
+description = "The slide's point over a row of numbers, set large, and where they come from."
+grid = ["title", "numbers", "source"]
+rows = ["auto", 1, "auto"]
+gap = "section"
+
+[areas.title]
+rule = "secondary"            # a short accent over the point: the line every slide starts from
+
+[areas.numbers]
+takes = "metrics"
+size = "display"
+rule = "secondary"
+rule-length = 1                # across the row: it ties the numbers together
+align = "left"
+
+[areas.source]
+takes = "text"
+prompt = "Where the numbers come from"
+size = "caption"
+color = "text-muted"
+optional = true

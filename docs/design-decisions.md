@@ -1,0 +1,1046 @@
+# Design decisions
+
+This project's own decisions and their reasons, one section each: what was chosen, why, and what it costs. The
+template's are in [template-decisions.md](template-decisions.md). This file is the project's: an update never changes it.
+
+## Typst runs in process, as the `typst` crate
+
+The Rust core (`crates/core`, module `typeset`) compiles Typst 0.15.1 with the `typst`, `typst-eval`, `typst-layout`,
+`typst-pdf`, `typst-render` and `typst-svg` crates; Python reaches it only through `tabard.engine`. Rust is here for what
+the core owns, not for speed: a Python binding of Typst recompiled a deck in about 2 ms too.
+
+- **An in-memory world.** Files come from a map (virtual path: bytes); a package import or a path on disk is not
+  found, and no temporary folder is written. The Python binding measured first failed on every call after the first
+  when compiling from bytes.
+- **Fonts from the brand only.** The world knows the font files it is given and nothing else: no system fonts, and
+  none built into Typst (`typst-kit` is not a dependency). An SVG naming an unknown `font-family` falls back to the
+  document's font, so with brand fonts only it can never turn into a built-in serif (a test reads the PDF's fonts).
+  With no document font set, such SVG text is dropped silently: templates always set one.
+- **No clock.** `today()` is none, so `datetime.today()` fails, and the same input gives the same PDF, PNG and SVG
+  bytes (a test compares two cold runs).
+- **Every warning returned**, as `path:line:column: message` with its hints; `measure` and `query` fail on one.
+- **Exact measuring.** `measure` shapes text with Typst's own shaping (rustybuzz: kerning, ligatures, fallback), through
+  a fixed template that reads the texts as JSON data, never as code. Advance widths summed from the font file were up to
+  8.2 % off in the spike (kerning).
+- **`query`** evaluates a Typst expression against the laid-out document, as `typst eval` does: `location()` finds
+  slide markers, and sizes a template measured into labelled `metadata` read back.
+- **PNG** at most 1200 ppi (`MAX_PPI`): above that, a page's pixel buffer nears what the renderer can allocate.
+
+Costs: 376 crates in the core's tree; the extension grows from 0.5 MB to 48 MB (macOS arm64, release, unstripped).
+Licences in that tree beyond the template's list, all permissive without copyleft (`deny.toml`): BSD-2-Clause,
+BSD-3-Clause, Zlib, 0BSD.
+
+### The gate with Typst (macOS arm64, 10 cores, 2026-12-03)
+
+| Run | Result |
+|---|---|
+| `poe check`, cold (empty build folder, release build of the extension included; measured at the first Typst commit, before the bindings linked Typst into the extension) | 480 s; exit 0 under a 4000 MB cap; largest process 2.7 GB |
+| `poe check`, warm | 34 s |
+| `poe gate-tests`, cold, `-n auto` | killed at the 4000 MB cap after 47 s: two proof modules build the Typst tree at once, each with every core |
+| `poe gate-tests`, cold, `-n 1` (warms `target/gate-proofs`) | 755 s, 307 passed; exit 0 under the cap |
+| `poe gate-tests`, warm, `-n auto` | 142 s, 307 passed; exit 0 under the cap; largest process 0.6 GB |
+| `poe check` after a Rust change (the 48 MB extension relinked in release) | 231 s; exit 0 under the cap |
+| `poe gate-tests`, `-n auto`, after a Rust change (the build proof's release build cold again) | 266 s, 307 passed; exit 0 under the cap |
+
+The proofs' build folders are keyed by `Cargo.lock` (the build proof's also by the Rust sources), so a dependency
+change makes them cold again; warm them with one serial run before `poe gate-tests`:
+`uv run python tools/run_capped.py -- pytest -q -n 1 -m 'gate or tooling'`.
+
+## Markdown is parsed by `pulldown-cmark`, in the core
+
+Agent text is CommonMark, parsed in Rust (module `markdown`) into a neutral tree of the kinds `tabard.engine.MdNode`
+names; no Python Markdown dependency. Beyond CommonMark only heading ids (`{#id}`) are on. What is not Markdown syntax
+is literal text, raw HTML included: engineering prose holds `Vec<u8>` and `Map<K, V>`, which CommonMark reads as HTML.
+A Markdown image fails (`MarkdownError`): an image needs alt text and a file, which the image block asks for. A
+thematic break is the kind `rule`.
+
+## Font facts come from Typst's own reading
+
+`font_info` reports what Typst reads from a font file (family, weight, style, variation axes), so the family a brand
+names is the one Typst selects; no fontTools. A variable font's weights are the hundreds its `wght` axis reaches.
+
+## Engine errors
+
+The core's refusals arrive as `TypesetError`, `FontError` and `MarkdownError` (`tabard.errors`), each a `TabardError`
+and a `ValueError`: the document, font file or text given was wrong.
+
+## Test fonts
+
+`tests/fonts/` holds two OFL families with their licences, used by no shipped brand (the made-up kits of the brand
+tests use them): Courier Prime (static and monospaced, so
+n letters are n advances wide: an exact oracle for measuring; Regular and Italic) and Lexend (variable `wght`, with
+kerning). The Rust and Python tests share the folder.
+
+## The built-in theme: tabard's own, light and dark
+
+Chosen (owner, 2026-12-03): one built-in theme, `tabard`, with a light and a dark mode; Figtree for text and IBM Plex
+Mono for code, from the Google Fonts repository, SIL Open Font License 1.1 (licences beside the files). Why: output
+should look designed with no kit at all, in either mode; both fonts are open, legible at small sizes and allowed inside
+an MIT package. Cost: about 830 KB of fonts in the wheel.
+
+Colours (owner, 2026-12-03): an ink primary and a red secondary used small (rules, hairlines, the highlighted path of
+a diagram), never a fill; fills are neutral grounds. Why: a red primary sat close to the negative status red and
+tinted every fill. Links stay `text`, underlined: the theme's element styles are every kit's defaults, and not every
+kit's secondary (its primary, when it gives none) reads as text.
+
+## Static Figtree; a variable font must default to regular
+
+The theme ships Figtree's static Regular, Italic, SemiBold, SemiBoldItalic and Bold, unmodified (`fonts/NOTICE`), not
+the variable file, and its element weights are those three (400, 600, 700). The brand check refuses a variable font
+whose default `wght` instance is not 400. Why: Typst draws text in an SVG image (charts, diagrams) set at the regular
+weight with a variable font's default instance; variable Figtree's is Light (300), so every figure's text came out
+Light (measured: SVG text at 400 made 20 % less ink than Typst's own text at 400). Native text was right; a static file
+has one instance, so both agree. Cost: five files instead of two, and no weights between the shipped ones.
+
+## Dark is never derived from light
+
+A kit's dark mode is its own `[colors.dark]`; without one the kit has light only and asking for dark fails. Why: a dark
+palette guessed from a light one (inverted lightness, shifted hues) rarely matches what a brand would choose, and a
+wrong dark mode is worse than none.
+
+## Every formatting value lives in the theme's file (owner, 2026-12-03)
+
+The built-in theme's `tabard.toml` gives every font, type size, space, layout option, element style and derivation
+parameter; a kit may leave any of them out, and the theme's value fills it. The types in `brand` that read these
+sections have no defaults in code, so a key missing from the theme fails at load. Why: a kit with a primary colour
+alone must be complete, tabard's opinion stays in one editable file, and `tabard brand init` can write that file with
+each key's docstring. This is not inheritance between kits: only the built-in theme fills gaps. The WCAG thresholds
+(4.5:1, 3:1) stay in code: they are the standard, not a look.
+
+## `brand` owns the look, the loader reports every problem
+
+Content (`blocks`, `diagram`, `charts`) and look (`brand`) are split: each element kind has a style type whose values
+name roles and type elements, resolved by `Brand.style` for a mode and a medium, so writers never pick a colour or a
+size. The loader reads the whole kit and names every problem in one `BrandError`. Why: an agent fixing a kit should
+see all its mistakes at once, not one per run. `Brand.replace` goes through the same loader, so a changed brand is
+checked exactly as a kit file is.
+
+## A kit file is found by walking up to the repository root
+
+With no `brand=` and no `TABARD_BRAND`, the nearest `tabard.toml` from the working directory up is the kit, stopping
+at a folder holding `.git`. Why: a project keeps its kit next to its scripts and every script in it uses it, with no
+configuration; stopping at the repository keeps a stray file elsewhere on the disk from changing a build.
+
+## Colour arithmetic: WCAG 2.x contrast, CIE76 distance, sRGB mixing
+
+Chosen: text contrast is the WCAG 2.x ratio (4.5:1, success criterion 1.4.3; 3:1 for status colours, 1.4.11), not
+APCA: it is the standard accessibility audits check against, with published reference pairs to test with. Series
+colours are told apart by CIE76 ΔE*ab in CIELAB (D65): a few lines of stdlib maths, with a threshold of 20 under the
+closest pair of Tableau 10 (25.9), Okabe-Ito (26.4) and matplotlib's tab10 (27.7), measured with colour-science; the
+built-in dark series' closest pair is 20.7. Derived colours mix in sRGB and turn hues in HLS (`colorsys`): no
+dependency. Cost: ΔE76 overstates differences among saturated blues and greens compared with CIEDE2000; colour-vision
+deficiency is not checked.
+
+## Derived colours move toward their target, never past it
+
+A derived ground or text colour starts at its share (`[derive]`) and, if that would fail a contrast check, steps the
+share down (`step`) until it holds; a derived status colour steps toward the ink until it reaches 4.5:1. Why: with
+fixed shares a valid background (a mid grey) could fail because of tabard's own tint. Black or white text reaches
+4.5:1 on any background, so a kit giving only a primary and a background always loads, and a failure always involves
+a colour the kit gave; the message says which.
+
+## A kit name resolves through entry points
+
+An installed kit registers a package under the `tabard.brands` entry point; the package's folder is the kit. Why: a
+company keeps its kit in a private repository and `pip install`s it next to tabard, with no tabard configuration and no
+code in the kit. A string naming an existing folder loads that folder first, so `brand="fernhill"` works for a folder
+in the working directory too. Two installed kits with one name are refused rather than one chosen silently.
+
+## A report is laid out by fixed templates reading data
+
+`pages` hands Typst two fixed templates (`report.typ`, `blocks.typ`) and one `document.json`: the content model, the
+brand's resolved styles and its spaces in points. Why: user text is placed as text and never evaluated (a test sets
+`#read("x")`, `$x$`, `Vec<u8>` and `]` in every field and finds them in the PDF as written), and every look comes from
+the theme file. Figures are drawn for the width of their place (`draw(..., width_pt)`), and on a slide where they fill
+the room under the title for its height too, and go in as SVG files. That height comes from a first, cheap layout of
+those slides' titles alone (Typst measures the room and each caption), so the figure is drawn once, for the place
+it really has, and no figure is laid out twice.
+
+- **Rows of boxes share a height, measured.** Cards and metric tiles in a row are measured at their column's width and
+  all set as tall as the tallest, so a box grows with its text and nothing is cut at its edge, by construction.
+- **Table columns as a browser sizes an auto table.** A column needs its longest word and wants its widest cell (plus
+  the cell inset): all wants that fit are scaled up to the full width; otherwise each gets its need plus a share of the
+  rest in proportion to what it still wants. The same numbers decide the lint: needs wider than the place are one
+  problem naming the table. Why: full-width tables without stretched short columns, and a lint that cannot disagree
+  with the layout.
+- **Page options are named arrangements** (`[page] title = plain | band | cover`, `running = quiet | full`, `logo`,
+  `paper`), their sizes from `[space]` and the element styles. They replaced free header and footer item lists and
+  `layout.cover`: two ways to place one thing (the logo could appear twice) became one, and the title band's colours
+  moved into `[cover]`, where they are contrast-checked like every element.
+- **A report opens on a cover by default** (the built-in theme's `[page] title = "cover"`): an ink page, the title at
+  display size at its foot under a short red rule (`[cover] rule`), as the deck's cover, so the two read as one set. A
+  cover draws its own art (`[[art.cover]]`) and the logo in the variant its ground needs, never the page art. In Word
+  it is a section of its own; its title sits at the foot of a cell the page's height, as LibreOffice ignores a
+  section's own bottom alignment. In HTML the art is a sheet of the paper's shape that scrolls with the page.
+- **The built-in theme gives its status fills.** Derived, a `-soft` fill mixes the page with a dark, text-safe status
+  colour and turned grey-brown; the theme sets light tints of each hue instead. Kits still derive theirs.
+- **PNG pages at 144 ppi** (`outputs.paged.PNG_PPI`): twice a point's 72, sharp on a high-density screen; PNG is for
+  looking at pages, never how a figure travels.
+
+## A deck is laid out like a report, one page per slide
+
+`pages/deck.typ` reads the same `document.json` and draws blocks with the same `blocks.typ`; each slide is one
+`page()` (16:9 is 960 by 540 points, PowerPoint's Widescreen), its sizes and spaces the brand's slide medium.
+
+- **Placement in a body is the deck's, not the agent's.** One item fills the body; one figure or image with only
+  Markdown sits beside the text; the rest stacks; `tb.columns` is the explicit form. Why: no layout method per slide
+  kind to learn; where a body is on the slide is its layout's.
+- **Overflow: per area, and off the page.** Each area whose box has a height of its own (it spans only rows that share
+  the height) keeps that height whatever it holds (an unbreakable block), so content too tall runs past it instead of
+  growing its row; a measure out of the flow gives what it needs against what it has, one problem per area. Markers at
+  a slide's start and end catch the content tall rows push onto another page.
+- **The accent is a mark, never text.** The chapter layout sets its number in `text-muted` under a hairline in
+  `secondary`: any primary must give a readable kit, and a pale primary as text would not.
+
+## Slides are laid out by layouts, files anyone writes
+
+A layout is a TOML file: a grid of named areas, what each takes and how it looks, art behind (docs/design.md,
+"Layouts"). tabard's own slides are such files, read the same way, so the mechanism is proven by what ships.
+
+- **Declarative, versioned.** Names, numbers and colours, nothing evaluated (no templating, no conditions): a shared
+  design cannot run code, and logic stays in Python, where it is tested. `format = 1` in every file lets the format
+  change without breaking shared designs: an unknown or newer one fails naming what this tabard reads.
+- **One slide method.** `cover`, `chapter` and `end` became pass-throughs to `slide(layout=...)` once layouts held their
+  look; the design-philosophy review counts a pass-through as interface without depth, and design.md calls one-off
+  slide methods an anti-goal. What they filled in (author, date, chapter number) are deck facts a layout shows.
+- **Names are the API.** `title` and `body` are areas by name (the title and items `slide` already takes); every other
+  area is filled by keyword, so `print(brand.layouts[name])` is the whole interface of a layout.
+- **Columns are shares, rows may be as tall as their content.** Each area's width is then known before Typst runs,
+  which tables and figures need; a title row takes the height its words need.
+- **Precedence by place, not by order.** A kit's own folders replace its packs', which replace tabard's: how a kit
+  restyles `cover`. The same name twice in one place is an error naming both files. Only the packs a kit names load:
+  an installed pack never changes another script's slides.
+- **Colours: roles by default, the layout's own by choice** (the owner's call). A hex is the same in every mode; text
+  is checked on what it sits on in each mode of the kit that loads the layout. Text over a photo is checked on the
+  veil mixed with black and with white (the worst photo); tabard's own layouts must read in every kit (a property test
+  feeds them any colours), which no veil light enough to show the photo does, so none sets text on a photo. Text over
+  a shape is checked by `lint()`, once the areas' boxes are known; a kit's SVG art is its own and not checked.
+- **`[page]` and `[layout]`.** The report's options moved from `[layout]` to `[page]` (`Brand.page`) so that
+  `Brand.layouts` (the designs) does not sit one letter from the options; `[layout]` says where layouts come from.
+- **The logo follows the ground, not the mode.** Its `on-light` or `on-dark` variant is chosen by whether white or
+  black reads better on the background under it, so a dark opener in a light deck gets the light-on-dark logo.
+
+## A kit's own art: behind every slide and page, at a strength the kit sets
+
+A kit with a mark behind all its content had to repeat one `[[art]]` in every layout and bake a faint colour into the
+SVG. `[art]` holds the kit's own art, read like a layout's.
+
+- **Two lists, by medium.** `[[art.slide]]` and `[[art.page]]`: art is cropped to its box, and one box cannot fit a
+  16:9 slide and a portrait page.
+- **Strength is `opacity`**, the kit's default in `[art]`, a piece's own beside it; the theme's is 1, so art drawn
+  before keeps its look. Typst draws no image translucent, so an SVG is drawn in a group of that opacity (group
+  opacity reaches PDF and PNG; an HTML page sets it in CSS).
+- **Art is SVG, named by its path in the kit**, as a logo is, through the same check (inside the kit after links, an
+  SVG that parses): one rule for every file a kit names. PDF art would take no opacity and shows in no `<img>`.
+- **Opting out is the layout's.** `kit-art = false` in a layout, not a list of names in the kit: the photo layouts
+  opt out, as art would show only in pieces beside a photo that runs off the slide.
+- **Checks.** Text over a shape is checked on the shape at its opacity over the background: by `lint()` on a slide, at
+  load for a page (any text may land anywhere on it). A missing variant is named once, by the first ground needing it.
+- **Diagrams are clear** (`[diagram] background = "none"`, the theme's), as charts are, so art shows through them.
+
+## HTML: one file, offline, both modes
+
+- **`save(path, mode=None)`.** Fixed outputs are light without a mode, as before. HTML without a mode carries every
+  mode the brand has and a switch, opening in the reader's `prefers-color-scheme`; with one it carries that mode only,
+  no switch. Why: an agent asked for "a dark deck" writes `mode="dark"` and must get dark, and a page asked for in one
+  mode is that mode, not a default (lead's decisions, 2026-12-03 and 2026-12-04).
+- **A slide opens in layers.** Typst's SVG pages are flat (no element per block), so the slideshow lays the deck out a
+  second time, layered: per slide its ground, then one page per piece (title, each item), every other piece `hide()`-den
+  in place. Same layout by construction; CSS stacks the layers and staggers them. Headings lose their `{#id}` labels
+  there (each would occur once per layer) and the slide's text copy carries the ids instead.
+- **Figures are inlined.** Typst exports an SVG image as a data URI picture, whose text cannot reach the page's fonts;
+  the writers replace it with the drawing itself, ids prefixed per figure, layer and mode, scripts and outside links
+  dropped. A slide's frame is `aria-hidden`; its visually hidden text copy (figures as their caption and text) is what
+  screen readers and search read.
+- **A deck's file carries each thing once.** Typst names each glyph outline for its shape and writes it into every page
+  that uses it: one per slide, layer and mode, most of the file. The slideshow moves them into one hidden `<svg>` the
+  pages share (1.95 MB to 0.66 MB for the example deck). A font file travels only for text the page shows: the body's
+  and headings' (notes, controls), the code font when a note holds code, a family a figure names. Slides are drawn as
+  outlines and need no font. Each file is cut down to the page's characters ("Fonts in HTML").
+- **SVG pages carry their figures inline too**, with the brand's font files their text names, so `save("x.svg")` shows
+  a diagram's labels in the brand's font, as text.
+- **The web page is the PDF at the reader's text size.** Every length is the page's value over the page's body size, in
+  `rem`: the body at the reader's default size, every ratio of the brand kept, the measure the page's width between its
+  margins; line height `calc(1cap + leading)`, Typst's leading model. Below the measure, rows stack and the margin
+  becomes the gap. No size constant in CSS: generated custom properties carry every resolved value as a bare number.
+- **Test oracle: html5lib**, strict (the WHATWG parsing algorithm), a development dependency with its type stubs.
+
+## The public API's types are a gate
+
+`poe api-types` runs `basedpyright --verifytypes tabard --ignoreexternal` and fails below 100 %; ruff's `DOC` rules and
+`D417` keep Returns, Raises and Args sections honest, `FBT` refuses positional booleans in `src/`. Why: agents learn
+the API from `help()` and an editor's completion, so a missing type or an undocumented return is an API defect.
+basedpyright, not pyright: its wheel ships Node.js (`nodejs-wheel-binaries`), while pyright's PyPI wrapper downloads
+the npm package when it first runs, and the gate runs offline. It finds the package through the active environment
+(`uv run` sets it); outside one it reports 0 %.
+
+## Diagrams are laid out by ELK, run in `mini-racer` (V8)
+
+`engine.layout_graph` runs elkjs 0.12.2 (the Eclipse Layout Kernel compiled to JavaScript) in mini-racer 0.14.1, the
+one runtime dependency besides the extension. Why: ELK's layered algorithm gives nested boxes, orthogonal links and
+placed link labels, which no Python package does; mini-racer is V8 in a wheel (ISC; V8 BSD) for every platform
+tabard targets, with no Node or browser. QuickJS laid out the same graphs 6–12 times slower and has no wheels for
+Python 3.13 or Linux arm64.
+
+- **Measured** (spike, macOS arm64): a 50-node graph in 3 nested boxes with 65 links, 44 labelled, lays out in about
+  0.4 s the first time and 0.2 s after; the runtime starts in about 0.2 s (`MiniRacer()` and the bundle) and takes
+  52 MB of memory. Two processes gave identical layouts.
+- **One runtime per process,** made by the first layout and closed at exit: an open runtime keeps Python 3.13 from
+  exiting.
+- **Two one-line shims:** `globalThis.global` (the bundle looks for `Map` on a global), and a `setTimeout` that runs
+  its callback as a microtask (mini-racer 0.14.1's own fails for a delay of 0, which ELK's fake worker uses).
+- **ELK sees ids and sizes only,** never an agent's text, and only known keys come back from its result (ELK adds
+  internal fields). A label is placed only when it has a `text`, so the diagram passes the label's id.
+- **The bundle ships unmodified, gzipped** (`vendor/elkjs/`, 0.48 MB; 1.65 MB uncompressed, over the commit hook's
+  file size limit), with its EPL-2.0 licence and a NOTICE naming the source at that version and the file's checksum.
+  EPL-2.0 is file-level copyleft: it covers the bundle, not tabard's own code.
+
+Costs: about 20 MB per wheel and 62 MB installed (the V8 library and its ICU data); glibc 2.27 or newer on Linux; one
+maintainer upstream.
+
+## Diagrams are drawn by tabard, from the brand
+
+ELK only places; `diagram` measures every text with `engine.measure` (so a node is exactly as wide as its label), and
+draws the SVG itself from `[diagram]`: rounded nodes with an icon tile, boxes with their title, orthogonal links with
+rounded corners and arrowheads, labels where ELK put them. Why: the look is the brand's, and the drawing is real text
+in the brand's fonts, never an engine's default style.
+
+- **Lengths in ems of the label size,** so the theme holds no point size and a diagram keeps its proportions in any
+  medium.
+- **Calm links:** ELK places nodes for straight links (network simplex), keeps the order the diagram lists them in, and
+  gives each link leaving a box its own way out. Its routes are drawn exactly orthogonal (it leaves fractions of a
+  point where a link crosses a box's border, which rounded corners turned into hooks), steps shorter than half the
+  space between links are straightened, and a label sits on its link on a patch of the ground behind it.
+- **Steps where there is room:** a link leaves a node straight for half a layer gap, and a step next to a node slides
+  to the middle of the widest free stretch, never into a node, a label, another link's line or across a box's side;
+  boxes give 1.8 em inside, so a link in a box runs well clear of its border. ELK alone stepped right at the node and
+  ran the link along the box's border (the owner's "lines a bit off").
+- **Fitting a slot:** laid out at its natural size, scaled down when wider than the slot, never up; when its smallest
+  text would fall below the brand's minimum, it still draws and reports one problem naming the diagram, so the
+  document's author decides (a wider slot, fewer nodes).
+- **The title is the accessible name** (`<title>`, `aria-label`), not drawn: a document's caption is what readers see.
+- **A standalone `.svg` carries its font** (`@font-face`, the files of the weights its text is set in, cut down to its
+  characters: "Fonts in HTML"), so it looks the same in a browser; the SVG a document draws does not, as Typst has the
+  fonts.
+
+## Icons are Lucide's, or the kit's, by their plain names
+
+A node's `icon` is any Lucide icon name (`server`, `database`, `credit-card`). Why: one consistent stroke style that
+reads at small sizes, ISC-licensed, no brand logos. `vendor/lucide/icon-nodes.json.gz` holds every icon as its SVG
+elements (lucide-static 1.87.0, unmodified, 0.1 MB gzipped), with the licence and a NOTICE.
+
+**A kit's own icons (owner, 2026-12-06).** A diagram may show the brand's own mark on a node, so a kit names SVG files
+in `[icons]`, by plain names as Lucide's are; no pack prefix.
+- **A section of its own, not `[logos]`.** Pages and layouts place logos by name, the first on every page; icons are
+  many and small, and in `[logos]` each would become a logo a layout may place. The value is `[logos]`'s form (one file
+  or the two variants, the same parser): a logo becomes an icon by naming its file again.
+- **The kit wins a clash.** The brand decides the look everywhere; and an error would break a kit that loaded
+  yesterday the day a Lucide update adds the same name. The view buttons and a node's badge stay Lucide's.
+- **Checked when drawn.** `add` cannot know the brand; `draw` does, and a name in neither set raises naming the
+  diagram, the node and the closest name of both, so a misspelt Lucide name is as plain to fix at `save` as it was at
+  `add`.
+- **The same filter as every page's SVG.** The still-drawing filter moved below the writers (`drawing.still`), so a
+  kit's icon is still before it enters the diagram, and a standalone `Diagram.save` file is as safe as a page. Its ids
+  are prefixed per level and node (one icon twice, or two icons that both say `id="a"`, never share one); its classes
+  and `data-` attributes go (the page's script reads those), and its title (a browser shows it over the node's tooltip).
+- **No `<style>`, a view box (load checks).** A style sheet's rules reach the whole SVG it is drawn in, so two icons'
+  `.cls-1` would colour each other; exporters write presentation attributes instead. The view box is what the icon is
+  fitted by.
+- **Glyph or full colour, from the file.** An icon whose fills and strokes are only `currentColor`, none or left out
+  is a glyph in the node's colour, as a Lucide icon is; any colour of its own (a logo) keeps its colours, and its
+  variant follows the icon tile's ground, as a logo's follows a page's. No key says which: the file does.
+- **A wordmark keeps its proportions.** A 3.5:1 logo fitted to the icon's square was 3 points tall; at the icon's height
+  it keeps its width and widens its tile and node.
+
+## Mermaid is drawn by Mermaid (owner, 2026-12-06; spike)
+
+`Diagram.from_mermaid` hands its source to Mermaid 12.4.1 and draws what Mermaid draws, of every kind, in the brand. It
+replaced tabard's own reader of a flowchart subset, which drew flowcharts with ELK as tabard nodes. Python-built
+diagrams stay tabard's own.
+
+- **One JavaScript engine.** Mermaid runs in mini-racer's V8, which charts and diagrams already use, in a runtime of its
+  own: no browser (Playwright and Chromium add 370 MB and a second-long start to each process). Mermaid 12 needs a
+  DOM: linkedom gives the document, and a shim (`js/mermaid-render.js`) answers layout (getBBox and the rest) with
+  Typst's widths of the brand's fonts, in passes as charts are measured, a line's box from its font's `hhea`. Against
+  Chromium with the same config the spike drew sequence and gantt pixel-identical, the rest within 0.7 to 6.5 % of
+  pixels and 1.3 % of size.
+- **TODO: Mermaid 13, when stable.** It renders without a DOM and takes an integrator's measurer: drop linkedom,
+  `js/mermaid-dom.js` and the DOM half of the shim. `mermaid.config` carries over (13 has no themeCSS: what it sets
+  needs theme variables or a pass afterwards), and so does the node table (13 gives each node a stable `data-id`).
+  Until then Mermaid is labelled experimental.
+- **The brand draws it.** `mermaid.config` maps `[diagram]` to Mermaid's theme `base`: its theme variables, spacing in
+  ems (16 of Mermaid's units an em, scaled to the diagram's size) and a style sheet where no variable reaches. Every
+  key it sets is in Mermaid's `secure` list, so a directive or front matter cannot restyle or loosen it; a source's
+  `classDef` and `style` still colour what they name.
+- **Every kind at the brand's sizes.** Ten kinds kept Mermaid's own (10 to 14 px, a title at 4ex): their text fell
+  below the minimum on an A4 page and a slide. Each now takes `[diagram]` and `[chart]` (a chart's labels and title)
+  through its config or theme variables, and through the style sheet where Mermaid sets a size in code: a treemap
+  writes its sizes into each text's own style, so its rule is important and the shim's cascade ranks important rules
+  over inline styles, as CSS does (usvg and Chromium agree). A chart fills its place, as a gantt does. Mermaid fixes
+  some geometry in its own units whatever the type size (a journey's faces and lines, a timeline's rows, a legend's
+  line spacing): a drawing that would have to shrink below the minimum is drawn once more with more units to the em,
+  which shrinks that geometry against the text. A C4 element's words are white in Mermaid's code, as an important
+  inline style no sheet can outrank: tabard sets them in the text colour after drawing. Lists in the config (a
+  journey's colours) only add to Mermaid's own, so colours go by theme variables.
+- **Accessible series.** A word over a series fill meets WCAG 2.x AA (4.5:1). The built-in theme's first series blue
+  is darkened from `#2A78D6` to `#2976D4` (the same hue, its lightness 0.502 to 0.495), the least that gives white
+  4.5:1; visible change: the first series colour of the built-in theme is a little darker everywhere it is used
+  (charts, diagrams, the palette). Each word takes the brand's on-primary or text, whichever reads better on the fill
+  beneath it, where Mermaid gives one label colour to all fills.
+- **ZenUML: possible, not bundled.** `@mermaid-js/mermaid-zenuml` 1.0.1 draws in this V8 with no browser: SVG text, no
+  `foreignObject`, once `location` and `localStorage` are stubbed (spike, 2026-12-07). It is a 3.3 MB bundle (React 19,
+  antlr4) with its own fonts, colours and 12 px text that Mermaid's theme does not reach, and it measures text on a
+  canvas, which V8 has not (an estimate). Bundling it is a decision of its own: the size of the data wheel doubles, and
+  the brand needs a style sheet of ZenUML's classes and a measurer.
+- **Flowcharts through Mermaid too: one path.** On the docs' and tests' 11 flowcharts, in an A4 column and on a slide,
+  Mermaid's text is as large as ELK's for 10 of 11 sources (a seven-way fan-out on a slide: 13.0 against 15.5 pt).
+  Mermaid draws every shape and syntax where the reader refused what it did not know: one reader of Mermaid, one
+  experimental surface, 200 lines fewer. The diagram's table still lists where each link leads (Mermaid's link ids). A
+  direction the source names is kept, as a diagram's `flow` is; text below the minimum is reported.
+- **Mermaid's ELK layout: tried, not shipped** (owner, 2026-12-07). `@mermaid-js/layout-elk` 1.0.2 runs in this V8 on
+  tabard's own elkjs, but it is a 995 KB bundle (229 KB xz) of Mermaid's renderer and d3 again. On a top-down flowchart
+  with loops it gave orthogonal routes but kept a stub arrow between two boxes; on one with many labelled links it
+  traded diagonal crossings for orthogonal runs with more hops: no clear gain. C4 and git graphs ignore `layout`.
+- **Levels and tooltips** reach the nodes found per kind by Mermaid's ids (`mermaid.NODES`): a flowchart's nodes, a
+  sequence's participants, states (a composite state is a box, as a subgraph is), classes, entities, gantt tasks,
+  mindmap nodes (by label), architecture services. Other kinds draw with none.
+- **The same bytes.** Mermaid numbers some ids on from one render to the next in a process (sequence, class): each
+  drawing's ids are numbered afresh. The clock, chance (a seeded `Math.random`, `handDrawnSeed`) and the config are
+  set for each render.
+- **Untrusted text.** Strict security, SVG labels (no foreign object), and `drawing.still` on Mermaid's output: no
+  script, event, link or foreign element. A `url()` to anything but the drawing itself, and `@import`, go from every
+  figure: a state diagram's `classDef fill:url(https://...)` reached an HTML page before. DOMPurify, which Mermaid
+  runs on labels, hands them back unchanged under linkedom (measured: an `<img onerror=...>` label is drawn as
+  written); a label is SVG text, never markup.
+- **One package, the bundles xz-compressed in it (owner, 2026-12-07; reverses the data wheel of 0.1.0).**
+  mermaid.min.js is 5.76 MB, linkedom 0.50 MB; `xz -9e` makes them 1.26 and 0.13 MB (gzip: 1.66 and 0.16), so the
+  wheel grows by about 1.4 MB. They live in `vendor/mermaid` beside their licences, and `engine` decompresses them
+  (stdlib `lzma`) once per process, with the first Mermaid diagram. 0.1.0 shipped them as a second distribution,
+  `tabard-mermaid`, pinned `==` by the extra: two wheels to attach and install, a version hook, a uv workspace, and an
+  install from source that had to name both. tabard is the one package; `[mermaid]` is the same V8 as `[diagrams]`,
+  kept as a name for what a user draws. The large-file hook excepts mermaid.min.js.xz, which cannot be smaller.
+
+## Charts are Vega-Lite, drawn by the vendored Vega in our V8 (owner, 2026-12-03; spike)
+
+A document takes Altair charts and Vega-Lite specs; tabard adds no chart helpers of its own. Why: agents already write
+Altair, and Vega-Lite covers the kinds a report needs (bars, lines, scatters, facets, layers) with interaction a live
+page can use. Altair is the agent's install, never a dependency: a chart is anything whose `to_dict()` gives a spec.
+
+- **Static output runs vega 6.4.0 and vega-lite 6.4.1** (`vendor/vega`, unmodified, 0.77 MB, BSD-3 with the
+  bundled d3, topojson, delaunator and robust-predicates licences in NOTICE) in the mini-racer V8 the diagrams use,
+  not vl-convert: that adds 30 to 33 MB per wheel, reads the machine's fonts and measures every weight of a variable
+  font as its default instance. One Vega serves the static drawing and the live page, so both look the same.
+- **Text widths are Typst's.** Vega asks for widths while it lays out, synchronously; mini-racer cannot call Python
+  then, so Vega reads a table and records what it lacks, Python measures those (`engine.measure`) and Vega draws again
+  until nothing is missing (a chart with labels to cut takes up to five passes, the rest two; `CHART_PASSES` caps it).
+  A width is capped at a label's limit, as Vega's own measuring does in effect, and never comes from Vega's estimate,
+  which would call back into the table.
+- **Dates are UTC everywhere.** `js/utc.js` makes Date's local methods UTC and reads a zone-less ISO date and time
+  as UTC, before Vega loads, in V8 and in each page: a chart draws the same in every time zone (pandas writes dates
+  without a zone), and the static and live drawings agree. Chosen over rewriting each temporal encoding to a `utc`
+  scale, which leaves zone-less data read as local time.
+- **What tabard decides:** the chart's size, its cell sizes (Altair's theme sets 300), its background (none: the
+  page's shows through) and its `$schema` (a link). The brand is the config under the chart's own; a `url` anywhere
+  in a spec is refused, as a document carries its data and loads nothing.
+- **Rows are counted before Vega runs.** V8 ends the whole process, Python with it, when a table outgrows it: a
+  `sequence`, an `impute`'s keys, a `density`'s steps or a `graticule` asked for 1e9 rows each ended it. So a spec's
+  rows and what its generators make are counted where it enters (`charts.ROWS`, 100 000 together), and an
+  expression's `sequence()`, which cannot be counted before it runs, is refused. Checked where the spec enters, not in
+  V8: a memory limit there does not catch a table that reaches V8's size limit before its heap is full. What counted
+  rows multiply into (an impute of 4 100 groups by 4 100 keys filled the heap in 37 s) is stopped by V8 at half its
+  heap (`engine.HEAP_SHARE`), an `InvalidError`, then a collection frees the runtime for the next chart or layout.
+- **Sizing:** Vega-Lite fits a single or layered chart to a width (and a height) itself; for a grid of charts it does
+  not, so tabard draws it at two cell widths and solves the straight line from cell to total width, which Vega-Lite's
+  layout follows. Two of Vega-Lite's notes are not problems: dropping a fit along an axis of steps, and an event
+  source with no window (a drawing has none).
+- **Ticks by the plot's length:** a value axis gets one tick per `[chart] tick-gap` (ems of the label size) of its
+  length: Vega-Lite's `width` and `height` signals for a single chart, the cell size for a grid. Vega alone counts one
+  per 40 units, which on a slide (1 unit is 1 point, labels 16 pt) gave 13 ticks at steps of 0.5; now about 6.
+
+## Live charts: the drawing carries its spec and its scripts
+
+A chart's SVG holds the spec it was drawn from in `<metadata>`, and its `Drawing` names the scripts that bring it to
+life (UTC dates, Vega, Vega-Lite, `js/chart-live.js`); pages collect them and each HTML writer inlines each once. Why:
+the slideshow draws a slide from Typst's SVG pages, where a figure survives only as its own SVG; a second protocol
+method (`interactive(...)`) could not reach it there, and writers would have to know charts. The live script redraws
+each chart inside its own SVG element, so it stays in its layer and its place.
+
+- **Pointer positions:** Vega reads a pointer in screen pixels, but a chart is shown scaled to its page or slide;
+  a capture listener moves each pointer event's coordinates into the chart's units before Vega sees it (measured: a
+  100 px drag pans the chart 99.5 px with it, 152 px without), so zoom and pan follow the pointer.
+- **In a slideshow** a slide's layers ignore the pointer and a live chart takes it, so a chart under a later layer
+  still answers.
+- **Keyboard route (owner's decision): the data, as a table.** Tooltips, legend picks and zoom stay pointer extras.
+  A figure may give its values (`Drawing.data`, a `DataTable`); a chart gives the rows its spec carries. Each HTML
+  writer puts them in a table captioned with the chart's title, visually hidden, reached by Tab and shown while
+  focused (in a slideshow, in the slide's text copy). Why: a keyboard route per mark would re-implement Vega's
+  interaction for every chart kind; the table gives every value to the keyboard and to screen readers, offline, from
+  data the chart already carries. Not yet: a layer's own data; touch drags; inputs a spec binds to (they are not
+  shown).
+
+## Live diagrams: every level drawn, the script only shows it (owner, 2026-12-06)
+
+- **New names, not `detail`.** `detail` is the line drawn under a node's label: hover text there would change every
+  diagram, and a sub-diagram would make it two types. `tooltip=` says where the text shows; `inside=` reads as what the
+  node holds.
+- **Python draws everything; the script shows, hides and moves it.** `draw` knows a medium, never an output, so its SVG
+  goes to PDF, PNG and Office too. Each level, a node's badge and the tooltips' look are in that SVG, hidden or as data,
+  so a figure kind's interactivity still never touches a writer and the slideshow gets it through Typst's pages (as a
+  chart's spec). Probed: a `display="none"` level is not in the PDF's text and not in the Office picture; without
+  `Drawing.data`, a slide's text copy (`svg_text`) would read the hidden levels.
+- **No new options.** Every diagram in HTML is live; a plain wheel is the page's, so a reader scrolling past never
+  zooms.
+- **View buttons (owner, 2026-12-06): zoom in, zoom out, fit, on every diagram.** Zoom first stopped at the level's
+  natural size, so a level drawn at 0.9 zoomed 1.1 times and the buttons did little; the SVG stays sharp, so a level
+  zooms to `ZOOM` (4) times its fitted view, or its natural size when larger (a small level still reads whole). Never
+  out past the fitted view: that only shows empty ground. Buttons are SVG drawn by Python, hidden, as a node's badge:
+  one drawing for every output, so PDF, PNG and Office lack them without a writer knowing, and print CSS hides them.
+  Fit keeps the current level: going up is the breadcrumb's.
+- **A frame of fixed bands (owner, 2026-12-06): breadcrumb, drawing, toolbar, note, caption.** Spacing the buttons
+  away from nodes failed twice: in a page's corner they covered the last node of a short, wide diagram, and in a
+  slide's corner the database node and an opened level's last node. So no band may be reached by the drawing, by
+  construction: each is an `<svg>` of its own, the drawing's clips, and none moves when the level, the zoom or (later)
+  a step changes, so the toolbar is always where the reader left it. The breadcrumb left the level for the same
+  reason: it zoomed and panned out of sight with the nodes. The bands are HTML's only (lead, 2026-12-06): `draw` cannot
+  tell outputs apart, and PDF, PNG and Office must not pay for an HTML control (the same choice as "readable on a
+  phone"); proved by rendering the browser check's documents and every example with main's code and with the change:
+  PDF, PNG and Office byte for byte the same, SVG pages the same once their hidden parts are dropped. The cost: on an
+  HTML slide the top level shows smaller by the bands' share of its place. The layout's numbers did not change: a level
+  a node opens still keeps its breadcrumb's room out of its place, and a slide's drawing is still as tall as its
+  tallest level, so the static outputs stay as they were.
+- **A static diagram is its top level; HTML's frame is HTML's (owner, 2026-12-06).** A slide's drawing was as tall as
+  its tallest level, then also kept the bands' room above the level: in the PDF a flat top level sat in the slide's
+  bottom third, and in HTML its view, padded to that height, showed it smaller than every level it opens. Now `draw`
+  returns the top level alone, every level's view its own, and declares the place a fixed live page should give the
+  frame (`data-frame`: the bands over the tallest level, at most the place). The slideshow's layout grows the figure
+  to it, so the caption sits under the frame there and under the level in the PDF; the script fits each level to the
+  drawing's box. This replaces "a slide's drawing is still as tall as its tallest level" above.
+- **Every level centred (lead, 2026-12-06).** An opened level on a slide sat low in a tall box; the view now always has
+  the box's proportions, grown about the level's middle, so every level is centred by construction and the zoom keeps
+  the point under the pointer with no letterboxing to correct for. A page's box is as tall as its tallest level needs
+  where it starts: it no longer grows with the zoom, so the toolbar under it stays put.
+- **The caption is the whole-figure note; `note=` is per level (owner, 2026-12-06).** The document's figure caption
+  already sits outside the drawing in every output (a `<figcaption>` after the frame; Typst's caption under a slide's
+  picture), so the whole diagram needs no second parameter. A note says what the level shown shows (later, a step):
+  HTML only, its own band between the toolbar and the caption, as tall as the longest note so the frame never moves;
+  static outputs keep the caption only. It is a row of the diagram's table too: a slide's text copy reads only that.
+  A band clips what leaves it, so its text's first baseline is a type size down, not a capital's height: an ascender
+  stands above a capital, and the browser check measures every band's lines inside it.
+- **Downloads, not a print button (owner, 2026-12-06).** The toolbar's download button offers the level shown as SVG
+  or PNG and the diagram's table as CSV; a report's tables get a quiet link. Made in the page (blobs, a `data:`
+  picture on a canvas for the PNG; a table's link carries its file), so the page's `default-src 'none'` stands:
+  `img-src data:` admits the PNG's picture and a download is no fetch. A text cell that starts as a formula (`= + - @`)
+  is made text with a quote mark (OWASP, CSV injection), a numeric column's left alone so -5 stays a number. A deck's
+  tables are drawn in its slides, so they get no link. The diagram carries its own CSV (`data-table`) rather than the
+  script reading the writer's table: a figure's interactivity never reaches into a writer.
+- **A plain wheel (owner, 2026-12-07).** A slide has no page to scroll, so a plain wheel zooms there; a page always
+  scrolls past a diagram. Zooming once the reader had clicked in it (2026-12-06) caught a trackpad's two fingers on a
+  Mac: the page stopped scrolling until a click outside. Pinch (which a trackpad sends as Ctrl and the wheel), Ctrl or
+  ⌘ with the wheel, and the buttons zoom; the first plain wheel over a drawing shows a hint saying so, once, for
+  `HINT` ms (a polite live region, so a screen reader says it once too).
+- **A visible band (owner, 2026-12-07).** A clear drawing on a page had no edge: a reader could not tell where it
+  began. `[diagram] live-ground` and `live-edge` give the band a ground and a hairline on screen only (CSS in the
+  script's sheet, under `@media screen`), so PDF, PNG, Office and print stay as they were; a link label's patch on the
+  ground is repainted with it. Roles, not colours, so each mode and kit picks its own; `link-label` must read on it.
+- **Readable on a phone (owner, 2026-12-06): start zoomed, pan, fit.** Reversed for the default (owner,
+  2026-12-07, "overview first"): a diagram that opened zoomed in, parts out of sight and blank above, could not be
+  understood. Every level now starts whole, fitted to the frame in width and height, on any screen; a hint says to
+  zoom in where its text reads below the floor. `embed(view="readable")` keeps what follows as an opt-in. A report's column on a phone shrank a 14 pt-label
+  diagram to 4 px labels beside 16 px body text. Chosen over a full-screen view (a second UI, a second focus trap) and a
+  downward layout (every output pays; a diagram's flow is the author's): the buttons and pan are there already. The
+  floor is the brand's own ratio, `[type.page] minimum` / `body` (7.5 / 10.5), no new key. Only where the column
+  shrinks the drawing below its drawn size: a desktop report still starts fitted. The drawing's box is as tall as the
+  level at that zoom, or the window (a 16:1 diagram at readable scale would otherwise show a strip of its nodes), set
+  once; a narrow level starts centred on its nodes (it first started at its padded left edge, its nodes cut at the
+  right); touch pans across only, so a finger still scrolls the page. Slides are not changed: a slide is one 16:9
+  picture, small on a phone as all its text is.
+- **Slideshow keys:** a slide's frame is `aria-hidden`, so its buttons take no focus and no key reaches the diagram:
+  arrows, Space and Enter turn slides as before, and the buttons answer the pointer.
+- **Keyboard (owner):** more than a chart's table: in a report a node that opens a level is a button, as it is cheap
+  here (a few listeners; a chart's marks would need Vega's interaction rebuilt). A slideshow's frame is `aria-hidden`
+  (its text copy speaks for it), and a focusable element under `aria-hidden` misleads a screen reader, so there the
+  table is the keyboard route and a level opens with a click.
+- **No appendix pages for print.** A figure draws into one slot; pages of levels would make `pages` know diagrams. The
+  caller holds the level's diagram and adds it as a figure.
+- **Cost, measured:** about 1.2 KB of SVG per node per mode (a 20-node diagram 23.6 KB, 2.4 KB gzipped); ELK about
+  0.7 s for 20 nodes, twice without a `flow`, per mode, and every output pays for every level (`draw` cannot tell PDF
+  from HTML). A level runs its parent's way when it has none, which halves its cost. No cap on depth or size until
+  evidence asks for one.
+- **The browser check runs Playwright's own headless Chromium**, installed by `playwright install`. Tried first: the
+  Playwright image in Docker; it holds the browsers but not the Python package (installing it there needs the network
+  and per-architecture hashes), and its headless shell does not listen outside its container for a host to connect.
+
+## Overlaps: measured in a browser for HTML, by the layout for print (owner, 2026-12-06)
+
+The owner saw zoom buttons cover a node before any check did. Two checks, one rule (`problems.shared`: two boxes share
+more than half a unit across and down):
+
+- **Print knows its boxes.** A link's label over a node or over another label is a problem of the level, so every
+  output's `lint()` names it. Found by a probe of 300 random diagrams: a loop's label running down sits 1.4 pt over its
+  node, and two loops' labels on one node overlap; none without loops. Cause: ELK sets a loop's label beside its loop,
+  and tabard moved it onto the loop as it does an inline label. A loop's label now stays where ELK sets it; a probe of
+  400 random diagrams, loops among them, finds none. The rule stays, the guard against a layout change. No rule for a
+  figure or its caption against the blocks beside it: Typst stacks a flow's blocks, a report's block boxes are not even
+  exposed, and a probe of slides with figures beside text, stacked with tables and in the `figure` layout found nothing
+  crossing but overflowing text, which is already a problem. Art under text is kit art's own check.
+- **HTML moves, so it is measured where it moves.** `tabard check FILE.html` opens the file in headless Chromium at a
+  desktop's and a phone's width and walks every level of every live diagram through the states a reader reaches (as
+  shown, menu open, zoomed in, panned, fitted, each tooltip). Boxes, not pixels: what overlaps, runs out of its band or
+  out of the window. Reduced motion always: every state settles at once, so the same file gives the same problems,
+  and that is a reader's setting worth checking anyway. An animation still running then is a problem itself: it
+  found that a slide's pieces rose for such a reader (the override lost to the rise rule's `:not()` in specificity;
+  the rise now exists only under `no-preference`), and a piece fading in had hidden the deck's diagrams from the
+  check. Every mode the file offers, each opened afresh as a reader whose system prefers it: the dark one has its
+  own drawings and colours (axe's contrast differs). A fragment that follows its host's theme turns dark when the
+  check puts the theme's selector on the root, as the host's switch does, never by showing its dark drawing
+  alone: the host's ground must go dark with it, or every themed host would fail axe's contrast rule. Its first run
+  found no fault of tabard's, but a real one of a page's: a host that stays white holding `mode="auto"` fragments
+  showed a dark-system reader the bands' light text on white. Each mode's frame now has that mode's page ground
+  (`background`), so a fragment reads on any host.
+- **Overlays are judged by what they belong to.** A tooltip and the download menu are meant to cover the page; each
+  must keep off what it describes or opens from, and inside the window, and is not compared with anything else.
+- **Clicks as a reader makes them, sent to the element.** Playwright's own clicks wait for a target nothing covers:
+  on a page where the toolbar covers a node that is 30 s per click before a timeout. A pointer down, up and a click
+  sent to the element never wait; pans and tooltips use the real pointer, as they must.
+- **Text is measured where it shows.** A line's font box overhangs its block (a heading's leading reached 2 px into the
+  breadcrumb under it) and a zoomed drawing's text runs past the window while its `<svg>` cuts it; both are cut to their
+  block and to every ancestor that clips before they are compared.
+- **An extra, and the command, not `tb.check`.** Playwright and its browser are about 370 MB (162 MB and 206 MB on
+  macOS arm64) for a check an agent runs after saving; `pip install 'tabard[check]'` and `playwright install
+  chromium-headless-shell` say so when missing.
+  A public name would need a docstring example the browserless test job could run; the command is the contract.
+- **One measuring script.** `js/check.js` holds what the check measures (an `<svg>`'s place, the frame's boxes);
+  `tools/check_html.py` measures with it, so the two never disagree on where a band is. That tool keeps the behaviour
+  (clicks, keys, zoom about the pointer), runs the check on a crowded report and deck that must come back clean and on
+  overlaps planted in a report and a deck (`PLANTS`) that must each be named, and fails when a broken overlap rule
+  lets them through.
+
+## Accessibility: axe-core in `tabard check` (2026-12-07)
+
+A docs site's own axe run (axe 4.14) found two faults in embedded diagrams that no check of tabard's had: a node's
+lines written with nothing between them, so its text read "Its boxuntrusted" and its name "Open Its box, untrusted"
+did not hold it (WCAG 2.5.3); and the hidden data table, made a scroll region by the host's rule `table { display:
+block; overflow: auto }` (Starlight's), which no key reaches. So `tabard check` runs axe-core too; its first run over
+the examples found a third, on every live chart: Vega names its container's role description `aria-roleDescription`,
+which only an HTML container folds to the ARIA name, and tabard's is an `<svg>`.
+
+- **On what a reader reaches.** The page once as first shown (each slide in a deck), each diagram's drawing, bands,
+  tooltip and menu in each state; the page's run leaves the diagrams to theirs, so a fault is named once.
+- **Serious and critical only.** `moderate` and `minor` are mostly the host page's (landmarks, heading order).
+- **The element in words, not axe's selector,** which holds attribute values that change with the window (a
+  drawing's height): a node by its first line, else its tag and its name or text. The same file gives the same
+  problems.
+- **A pinned dependency of `check`, not vendored.** `axe-playwright-python==0.1.10` ships axe-core 4.14.1's
+  `axe.min.js` (the same bytes as npm's); `browser` reads only that file, not its wrapper (whose import reads a file
+  without an encoding). Vendored, the file would add 654 KB installed (182 KB compressed) to every core wheel; as a
+  dependency of the extra it adds nothing to the core, a 190 KB wheel to `check`, and an update is one pin. Licences:
+  axe-core MPL-2.0 (used unmodified), the wrapper MIT.
+
+## matplotlib is the escape hatch, an optional extra
+
+`tb.chart()` sets matplotlib's style from `[chart]` and returns a figure and its axes; seaborn plots drawn after it are
+in the brand. matplotlib is the `tabard[matplotlib]` extra, imported only by `chart()` and when a figure is drawn:
+most documents need Vega-Lite only, and matplotlib with numpy is about 190 MB installed.
+
+- **Global style, as `seaborn.set_theme`:** matplotlib reads its settings when an artist is made, so a style set only
+  inside `chart()` would miss the titles and labels set after it.
+- **Modes by colour:** a figure's colours are fixed when it is drawn, so for the dark mode each colour of a light role
+  becomes that role's dark colour in the SVG (the first role that has it). A figure styled otherwise keeps its colours.
+- **Slides:** a figure is styled for a page, so on a slide it is laid out smaller by the slide's label size over the
+  page's and drawn at the slot's width: its text reaches the slide's sizes.
+- **Same bytes:** `svg.hashsalt`, no date, and each drawing lays out a copy of the figure (pickled) at its place's
+  size: constrained layout starts from where the last layout ended, which moved coordinates in the sixth decimal, and
+  setting each axes back to its first position takes it out of the layout. The caller's figure is never resized.
+  The owner needs a figure that looks the same, not the same bytes (2026-12-07): if a matplotlib release breaks the
+  bytes in a way a setting cannot fix, the test compares the rasterised pages within a tolerance instead.
+
+## Office files: native objects at Typst's boxes, our own OOXML (spike, 2026-12-04)
+
+A deck becomes a .pptx and a report a .docx with the theme kept and the content editable. A spike tried three routes in
+Apple's Office renderer (Quick Look) against tabard's PNG pages.
+
+- **Native objects, not slides as pictures:** text and tables placed at the boxes Typst measured land within a few
+  points of the PDF; a slide as one picture is shown as its PNG fallback by Quick Look, so nothing on it could be
+  edited, searched or translated. The PDF already is the faithful copy.
+- **Figures as pictures, text outlined:** Quick Look draws the PNG fallback, not the SVG, so the fallback must look
+  right alone; it is drawn from the same SVG. Our SVGs keep `<text>` in the brand's fonts, which a reader may lack:
+  `usvg` (in Typst's tree) outlines it, pixel for pixel. Native charts would need an embedded workbook and keep only
+  plain marks: later, if users ask to edit chart data.
+- **Our own writer, Python's standard library:** python-pptx and python-docx add about 36 MB (lxml, Pillow) and write
+  neither SVG pictures nor embedded fonts, the two hard parts. The probe wrote both formats in about 600 lines.
+- **Fonts named, not embedded:** a weight beyond regular and bold is selected by its face's legacy family name
+  ("Figtree SemiBold"). Embedding (EOT in PowerPoint, an obfuscated TTF in Word) could not be checked: Quick Look
+  ignores embedded fonts, and neither PowerPoint nor Word was at hand. It comes once an app confirms it.
+- **Checked in LibreOffice too (2026-12-04):** what Quick Look forgives, LibreOffice may not. Art is faded in its own
+  SVG and PNG, not by `a:alphaModFix`: LibreOffice ignores that in a Word header, Quick Look everywhere, and drew a
+  faint backdrop at full strength. A slide number's box has a digit to spare: LibreOffice measures digits a little
+  wider than Typst and broke "10" in a box exactly as wide. Tests read colours as an Office reader resolves them,
+  through each part's relationships: slide layouts that did not relate to their master looked right in Quick Look
+  and lost every theme colour in LibreOffice.
+- **Pages and Word over Quick Look (2026-12-05):** they are the apps a file is edited in, Quick Look a preview. A
+  page layout's areas were frames because Quick Look once dropped text boxes; Pages ignores a frame's place and set a
+  letter's address, date and subject in its text. They are now text boxes anchored to the page, which Quick Look,
+  LibreOffice and Word place at their boxes too. Quick Look left out the letter's fold marks for their size, not
+  their kind: it draws no picture under a point a side. Lines are at least, not exactly, Typst's pitch: an exact line
+  cut text a user set bigger.
+
+## The agent skill: one entry, the rest as its references (owner, 2026-12-04)
+
+`plugin/` is a Claude Code plugin (the repository root's `.claude-plugin/marketplace.json` lists it) holding one Agent
+Skill, `using-tabard`: the user calls `/tabard:using-tabard` or simply asks, and the skill reads the page the request
+needs from its `references/`.
+
+- **References, not more skills:** a skill hidden from the `/` menu is still one the model may pick, another way in;
+  one folder also works unchanged in every agent that reads Agent Skills (`.agents/skills/`).
+- **`plugin/`, not the root:** Claude Code copies a plugin's folder into its cache; the root would copy the Rust
+  workspace. No `version` in `plugin.json`: Claude Code then tracks the plugin's commit, so `pyproject.toml` stays the
+  one version.
+- **`uv` only:** the same commands on Windows, macOS and Linux, Python included, no shell scripts or hooks.
+- **Never `tabard` by name before it is the owner's on PyPI:** whoever registers the name would run code on every user
+  of the skill. Until then the skill installs a wheel file the owner gives (`--with <wheel>`).
+- **`scripts/inspect_material.py`** reads a company's PDF, PowerPoint and Word files for a kit (theme colours and
+  fonts, layout boxes, styles, page pictures). Its own PEP 723 header names its dependencies; the dev group has them
+  for its test: `pypdfium2` renders PDF pages (wheels on every platform, no system library), `defusedxml` parses the
+  files' XML without entity expansion (the files come from outside).
+- **Its examples run:** `examples/readme.py` runs every page's code blocks and `tabard` command lines, the skill's too.
+
+## Built-in themes are kits in the package, chosen by name
+
+Five built-in themes ship: `tabard` and four made-up ones: each is a kit folder under `src/tabard/kits/`, read by the same loader as a
+user's kit, so a theme is a kit's test too. A name resolves through the same lookup as an installed kit, which gives the
+did-you-mean for free. The fonts add about 2 MB to the wheel: OFL fonts, only the weights the themes use. Each theme's
+own layouts (`layouts/`) carry its look; the shared layouts stay in `src/tabard/layouts/`, read in every kit.
+
+## Reports are plain by default; a theme's plain look is its own keys (owner, 2026-12-04)
+
+Reports are printed, and a dark or tinted page wastes ink; most company reports open on a one-page summary, not a dark
+title page. So `tb.Report` is plain unless it asks for `plain=False`: white paper, the title in a light band on the first
+page, no page art, no ink-filled boxes. The switch sits on the report, not on `save`, because it changes the pages (no
+cover page): `lint` and every format agree. A theme says what plain means for it in `[plain]`, keys of its own file laid
+over it (the merge `Brand.replace` uses), so there are no constants and a kit author needs no new vocabulary; the
+built-in theme's `[plain]` fills what a kit leaves out, as every other section does. The plain look is built and checked
+when the kit loads (about 6 ms), so a `[plain]` that breaks a contrast rule fails there, naming it. Word gets no page
+colour for white paper: Word's own page is white, and a reader has nothing to switch off. Decks stay as they are:
+they are shown on screens.
+`tb.Document` (cards, postcards, badges, a certificate, a poster) is in the full look too (owner, 2026-12-05): each is a
+designed piece, not long text for an office printer, and a layout on `background` must draw the kit's paper colour, not
+white. `plain=True` asks for the plain look.
+
+`Report.summary` holds the first page: it is set first whenever it is called, the rest starts on the next page, and
+`lint` names a summary that runs over its page (marks before and after it, compared). A page-break block was the other
+way; it would need a rule for which break is the summary's, and a deck would have to refuse it.
+
+## A kit may hold raster pictures (owner, 2026-12-04)
+
+A kit author with a textured mark or a photo for a cover had to trace it or crop an SVG around it. Logos, art and
+`assets/` take PNG, JPEG and WebP as well as SVG; vector stays the advice. Every writer still draws a kit's picture as
+an SVG: a raster one is wrapped, at load-checked pixel size, in an SVG holding it (`brand.as_svg`), so opacity, cropping
+and the Office fallback PNG work as they do for SVG, with no second path per writer.
+
+## A font role may name an installed family (owner, 2026-12-04)
+
+A kit naming a family every office machine has (a system serif) had to copy its files in. A role may name the family
+instead: the core finds its files with fontdb (name tables only, a few milliseconds), and Typst still sees only those
+files, so a document is set in the brand's fonts alone. A value with a `/` or a suffix is a path, anything else a family.
+Only `.ttf` and `.otf` files count: a collection's first face is all `font_info` describes, and browsers do not load one
+from `@font-face`, so a family installed only as `.ttc` fails, naming it. The files are embedded as a kit's own are (PDF
+subsets, HTML and SVG data URIs); whether a family's licence allows that is the kit author's call, as for files in the
+kit. `TABARD_FONT_PATHS` replaces the system's folders, so tests and CI are hermetic.
+
+## An agent's way in: recipes, examples and previews from the command line (owner, 2026-12-05)
+
+A new agent made correct business cards in minutes, then lost its time reading source for three facts, guessing
+silently wrong, writing its own PDF checks and needing Docker to look at a .pptx. So the facts are printed, not read:
+
+- **`tabard help`** prints a recipe per kind of document from `src/tabard/recipes/` (in the wheel); the plugin's skill
+  holds the same files (`plugin/skills/using-tabard/recipes/`), byte for byte (a test), as the plugin cannot read the
+  package. A recipe's scripts run in the tests.
+- **`tabard example`** builds its script from the kit's own layouts, each area filled with its prompt and commented
+  with what it takes, so a kit's layouts get a script that runs as printed; a picture is the packaged sample, by its
+  path.
+- **`tabard preview`** draws a PDF with hayro (Typst's PDF reader, already built in: no new crate; its standard-14
+  fonts left out, since tabard and LibreOffice embed theirs). An Office file is printed to PDF by the first reader on
+  PATH: LibreOffice, else Quick Look on macOS (the first page only, said so), else LibreOffice in Docker when its
+  pinned image is already pulled; never a download.
+
+## Formats, documents of fixed pages, and print (owner, 2026-12-05)
+
+The owner wanted business cards, posters and the page sizes print shops and slide tools expect. A format is one string
+(a name or `"W x H mm|in"`, then `landscape` or `portrait`), so a kit's TOML and a call read alike; the catalogue cites
+its standard per family. A page layout without a flow is a document's page, so cards, badges and posters reuse the page
+layout format, its checks and `report.typ` instead of a second template. A layout drawn for one paper scales to another
+by the smaller of the two side ratios (a poster drawn on A4 fills A2; a card for Europe prints in the US), text never
+below the kit's minimum, which a small paper would otherwise break in a theme whose captions sit at it. Crop marks and
+sheets are a second Typst pass placing the first PDF's pages as PDF images: one way for any document, kept vector (a
+spike showed the text and fonts survive). Sheets abut on shared cuts: ten 85 by 55 mm cards fit A4 only so. The
+PowerPoint file of a document moves a box a leading on the side away from its text's alignment: LibreOffice sets a
+line's baseline 0.2 em above its exact pitch's foot, measured on three themes, so bottom-set text keeps its place.
+
+## A safe edge for print: two distances, one section (owner, 2026-12-05)
+
+Office and home printers leave the outer 3 to 6 mm of a sheet blank, so a plain report's title band, run edge to edge,
+printed with a white strip at each side; print shops want text a few millimetres inside the trim, as a cut may wander.
+Two uses, two distances: `[print] office = 5` (the middle of that range) and `trim = 3` (the safe zone print shops
+publish beside their 3 mm bleed). They sit in a section of their own: `[page]` holds named arrangements and `[space]`
+the rhythm, and these are facts of the printing. A report is the office printer's (`lint` holds its text to `office`,
+its plain look insets its band to it), a document's page the print shop's (`trim`). Only text and logos are checked:
+pictures and grounds run to the edge on purpose, and a bleed carries them past it. The full look keeps its band edge
+to edge (a screen has no edge to lose) and Word sets its band margin to margin already. `show_safe` is a preview in the
+PDF or PNG, refused with marks or a sheet, which go to the press.
+
+## A page layout has one unit: millimetres, for its art too (2026-12-05)
+
+A client's card had areas in millimetres and art in shares of the paper, so each rule was divided by 85 or 55 by hand,
+and on another paper the art stretched apart from the areas it framed. A page layout's art is now boxed as its areas
+are (millimetres, a negative left or top from the far edge, scaled with the layout), read by the file's `medium`; a
+slide layout's art and a kit's own `[art]` keep shares, as a slide's grid does and as they sit on any paper. A box
+cannot start past the left or top edge, which art in shares could; art at an edge runs into the bleed. A box still in
+shares would load and draw a speck at the corner, so one whose every value is within what shares allowed (-1 to 2)
+fails at load, naming it in millimetres on the layout's paper; a real mark that small in a corner is the price.
+`letter`'s fold and punch marks are DIN 5008's A4 places on every paper. An area may give its size in points: a card's name at 12 pt
+needed the whole type scale retuned, and the number is the kit's own value, checked against its minimum, not a tunable
+in code. A logo area names any logo of `[logos]`; the first stays the default.
+
+## Documentation site: Material for MkDocs, the guides' code run at build time (2026-12-06)
+
+The guides are the site's pages (`mkdocs.yml`), not copies: one fact, one page, readable on GitHub too. Material for
+MkDocs (the owner's choice, 2026-12-06: the look of the FastAPI, Pydantic and uv docs) and mkdocstrings, whose API reference is
+the docstrings themselves, so there is no hand-written `docs/api.md` and the `api-doc` gate stays unused: one source
+of truth. Both are development dependencies (the `dev` group, as every tool a poe task runs), never a
+runtime dependency; `uv.lock` pins them. The samples run in a MkDocs hook of our own (`tools/docs_hook.py`) rather than markdown-exec: a
+page's code stays plain ```python that GitHub shows and a reader copies as it runs, in one folder for the whole site
+as `examples/readme.py` runs it (a guide's kit serves the pages after it), and the hook shows what each block saved
+(PNG pages, live HTML in a frame, links to the PDF and Office files) with no display code in the sample. Outputs are
+made at every build, never committed. The strict build takes seconds, so it is a gate (`project-gates`). Every URL is
+relative (`use_directory_urls: false`, so the guides' raw `<img>` paths hold), so the site works from any host.
+Read the Docs or GitHub Pages can both build it, chosen when the repository goes public: Read the Docs with a
+`.readthedocs.yaml` that installs Rust and uv, Pages with a workflow that runs `poe docs` and uploads `site/`.
+The site makes no third-party request: it is set in the built-in theme's own font files, which the hook serves from
+`src/tabard/kits/tabard/fonts` (one copy, no Google Fonts), and its repository link fetches no GitHub counts.
+
+## A light core, extras by capability (owner, 2026-12-06)
+
+`pip install tabard` has no dependency: the Rust extension makes reports, decks and documents in every format, Office
+included. mini-racer (V8, about 64 MB installed, half of the old install) is needed only to lay out diagrams (ELK) and
+draw charts (Vega), so it is an extra, named twice by what it gives: `charts` and `diagrams` carry the same pin, and a
+user types the name of what they draw. `matplotlib` and `check` stay as they were. `all` is everything that draws
+(`charts`, `diagrams`, `matplotlib`), not `check`: a QA tool that needs a browser download of its own (about 220 MB).
+A feature without its extra raises `ExtraError` (also a `ModuleNotFoundError`) where it first needs it, naming the
+command that installs it (`errors.missing`, one message for every extra); `tabard brand check` leaves the diagram out of
+the specimen and says so. Vega, ELK and Lucide stay in the core wheel (under 1 MB): an extra cannot remove package data,
+only a second distribution can, which is not worth it at that size. Nor for Mermaid's files, xz-compressed: about
+1.4 MB more ("Mermaid is drawn by Mermaid"). The release build strips the
+extension's symbol table (`[profile.release] strip`): 11-13 MB less installed; a panic's backtrace loses names, and the
+core may not panic.
+
+## Fonts in HTML: cut down to the page, as WOFF2 (2026-12-07)
+
+Every HTML and SVG output carried each file of a family whole, base64 TTF: a small diagram embedded in another site was
+673 KB, 609 of them eight Figtree files. Now `webfonts` writes each `@font-face`, its file cut down to the characters the
+page can show and encoded as WOFF2 (`engine.web_font`).
+- **skera, not Typst's `subsetter`.** Typst's drops `cmap` and `OS/2`, which a browser needs (its README: for PDFs only).
+  skera, fontations' port of HarfBuzz's subsetter (MIT or Apache-2.0), keeps them, and keeps the layout tables
+  reaching from the kept glyphs (kerning, ligatures) and a variable font's axes; its hashing is seeded, so the same
+  page gives the same bytes. It brings its own versions of read-fonts, skrifa and write-fonts beside Typst's (a longer
+  build; `deny.toml` warns, does not fail). `ttf2woff2` (pure Rust, brotli) encodes it, its tables untransformed;
+  every browser in use reads WOFF2.
+- **A page's characters are its markup's, but its scripts'**: its text, what a live diagram shows later (its other
+  levels, notes and breadcrumb are SVG in the page, tooltips attributes), a chart's data, plus `webfonts.ALWAYS`, what a
+  script may write (ASCII, the dashes, quotes and d3-format's minus and micro). A vendored script holds every escape
+  of Unicode's identifiers: it is no reader's text.
+- **A drawing on its own** (an embed, a saved `.svg`) carries only the files a browser picks for the weights and styles
+  its text names (CSS font matching). **A page** keeps every file of the families it names: which weight its rules give
+  an element is the browser's to work out, and a missing one would be faked.
+- **The check:** `webfonts.missing_glyphs` reads what a page shows (its text and tooltips, with an HTML parser) and
+  each font it carries (its cmap, WOFF2 decoded by the core) and names a character none draws; `tabard check` reports
+  it, and the tests run it on every kind of output, with a planted character.
+- **A host that serves the fonts itself** (`embed(..., fonts="host")`) gets none: the text names the family. So does
+  a saved page (`save(..., fonts="host")`); its own policy then has `font-src 'self'` and `connect-src 'self'` in place
+  of `font-src data:`, or the host's files could never load, nor a download fetch them.
+
+## A logo in a margin's line (2026-12-07)
+
+A kit wanted its logo in the footer of every page, HTML too. A `logo` area takes an `edge` as text does; it is as tall
+as `[space.page] logo`, the height the corner logo in the same line already has, so a kit sets one value, not a key per
+place. Any area in a margin's line may sit at its middle (`center`), so a logo can centre: Typst draws the line in
+three columns and Word adds a centre tab only when something sits there, so every line without one is drawn as before.
+HTML has no pages: each text and logo in a margin's line shows once, a row at its start, middle and end; a footer's is
+the page's `<footer>` after the text, a header's a row before the title block, as the paper reads it (a second
+`<header>` there would be a second banner beside the title block's). A logo is passed to the writers by name, not as a
+file: each draws the variant its ground needs, so an HTML page's dark mode shows the on-dark logo.
+
+## A page's frame fits the window (2026-12-07)
+
+A short top level that opens a taller one sat centred in a frame as tall as the taller one: a user's containers
+diagram had 99 px of blank above its first node, and a level taller than the window put the toolbar out of sight.
+Four frames were measured in Chromium (desktop 1280 by 900, a 540 pt column, a phone) on that diagram, a chain opening
+a tower of five floors and one of sixteen. As tall as the top level only: the first view has no blank, but a taller
+level gets a slit (74 px, its text 2 px, or one floor of five at a time), so it was dropped. The top level at the top
+of the frame: the blank moves under it, which a report asked to undo for an opened level (629fd53 centres it), so it
+is left to the owner. Kept: today's frame, capped at the window less the bands unless the top level
+needs more; a level taller than that starts zoomed in to the readable size, from its top. It changes nothing for a
+frame the window holds; for the tower of sixteen it halves the first view's blank (714 to 394 px on a desktop) and
+keeps the toolbar in sight. The containers diagram's own blank went from 99 to 12 px with unlinked nodes laid out in
+rows, which shortened its tallest level.
+
+Then (owner, 2026-12-07, "overview first, no needless white space"): the frame is as tall as the **top level** needs,
+never taller than the window less its bands; every level starts whole in it, a taller one it opens narrower and
+smaller, with a hint to zoom in. This reverses "kept: today's frame" above: the slit dropped then was a taller level
+started at a readable zoom; with every level whole, the cost of the tallest level's frame was the blank under the top
+level on every first view (Murebot's system diagram: 350 px under it in a 614 px column, 213 px on a phone; now 7 and
+4 px, the frame 669 to 327 px). On a page a level sits at the top of the frame, never centred down (a slide keeps it
+centred between its title and its toolbar). The theme's diagram spacing was tightened to the Murebot showcase's (node, layer, link and box gaps, the
+margin): six docs diagrams in a 614 px column take 15 to 18 % less height; where the window sets the frame (a desktop)
+their smallest text shows 9 to 20 % larger, where the column does (a phone) the same size on a shorter drawing.
+
+## Scenes: a diagram told in the order it is written (owner, 2026-12-07)
+
+- **Blocks.** A scene is a `with` block, as a box is: what the block adds comes in at that scene. The order written is
+  the order told, and every part is told, as every part is added somewhere. A Mermaid source gets the same model as
+  markers (`%% scene: <note>`), comments to Mermaid.
+- **The name `scene`.** `step` is already the zoom's (`ZOOM_STEP`) and the type scale's (`[type.steps]`) word here.
+  The player's buttons keep the plain words (previous, next).
+- **The halo.** Every text keeps its colour, and so its contrast (WCAG 1.4.3), in every scene a reader pauses on. A
+  part's own outline traced wider under it marks any part, tabard's or Mermaid's, in a browser and in resvg alike.
+- **A scene changes at once (owner, 2026-12-07: no transition; replaced the same day by "Motion", below).** Reduced
+  motion needs no second path, a GIF needs one frame a scene, and HTML, a GIF and the printed page agree on what each
+  scene holds.
+- **Drawn whole; the script hides.** Typst and the Office pictures drop `display="none"`, so a level drawn whole prints
+  whole by construction: no writer knows of scenes, and a page without the script shows the whole too.
+- **A page shows the summary.** A page is read, not played: every static output shows each level whole, and a figure
+  still draws into one slot.
+- **The reader starts it.** Play begins on a press: a reader scrolling past sees a still diagram, and nothing starts on
+  its own for WCAG 2.2.2 (pause, stop, hide) to govern. The owner's player (2026-12-06): play and pause one button
+  (pause holds), Stop stops playing and goes back to scene 1, previous and next always shown and disabled while playing (never
+  hidden: no shift), a "3 / 7" counter, in the toolbar band.
+- **The first scene, in the whole view.** A level opens at scene 1 (the owner's "stop goes back to the first"), with
+  the view fitted to the whole level ("overview first"): each part shows where it will stay.
+- **Keys.** Space opens a node that opens a level, as a button's key does (WAI-ARIA), and plays elsewhere on the
+  drawing. Arrows panned a zoomed level; on a level with scenes ← → change the scene and Shift pans across, so a key
+  means one thing on a level. On a slide, a click arms the drawing's keys; this replaces "Slideshow keys" (no key
+  reached the diagram). The focus stays out of the frame, which is `aria-hidden` (axe: `aria-hidden-focus`).
+- **Mermaid, measured (12.4.1, `mermaid.read`'s drawing).** In a sequence only a message's line carries its mark
+  (`data-et="message"`); its text, its number and a second line are unmarked siblings, and a `loop` or `alt` frame
+  carries the id of its `end`. Parts are found by place, which follows the source: a sequence is drawn top to bottom,
+  so a scene is a cut where its part of the source, drawn on its own, ends. That cut is to be proven when it is built
+  (a note, an activation and a frame at a scene's edge). In a flowchart, links are `L_<from>_<to>_<n>`; chains
+  (`A --> B --> C`), `&` and a node first named in a link all come back from `mermaid.read`, so reading the source up
+  to each marker gives each scene's parts. A part of a source with a block still open does not parse ("Parse error on
+  line 10"); with `end` added, it reads.
+
+**GIF: the core's `gif` crate, one frame a scene (measured 2026-12-07, macOS arm64).** A diagram of eight nodes and
+eight links in seven scenes plus the whole, drawn by `Diagram.draw` for a 453.5 pt column, the scenes made by hiding
+parts, each frame drawn by `engine.picture` (8 frames: 0.05 s at 96 ppi, 0.08 s at 144) and encoded with `gif` 0.14.2
+(NeuQuant, speed 10):
+
+| frames encoded as | 96 ppi (605 × 138) | 144 ppi (907 × 207) |
+|---|---|---|
+| whole frames | 57.4 KB, 38 ms | 89.9 KB, 86 ms |
+| the changed rectangle | 50.6 KB, 29 ms | 78.8 KB, 62 ms |
+| the changed rectangle, unchanged pixels transparent (chosen) | 35.9 KB, 23 ms | 55.8 KB, 45 ms |
+| Pillow 13 (`optimize=True`), for reference | 50.9 KB, 67 ms | 70.5 KB, 97 ms |
+| ffmpeg `palettegen`, for reference | 32.0 KB | 51.7 KB |
+
+Every encoding wrote the same bytes twice. Decoded by Pillow, each frame is within 5 of its source in any channel (mean
+0.02): a diagram's few colours fit one frame's palette. NeuQuant's slowest setting (speed 1) was 4 to 9 times slower
+and no smaller. The chosen encoding is 8 to 12 % larger than ffmpeg's, with no binary to install; Pillow would be a
+runtime dependency for a larger file. `gif` (with `color_quant`) is already compiled into the core through Typst's
+image support (`cargo tree -e features -i gif`), so no crate joins `Cargo.lock` and GIF export needs no extra. What the
+encoder's own code adds to the wheel (the linker drops it today) is measured when it is built.
+
+- **Opaque frames.** The first run drew frames on a transparent ground: with each frame kept under the next, the whole
+  diagram of the first frame showed through every scene and the notes printed over each other. A frame is drawn on the
+  diagram's ground, so only the pixels it makes transparent on purpose show the frame under it.
+- **The whole first.** Microsoft's support page ("The animated graphic in my e-mail message doesn't work") says
+  Outlook shows only a GIF's first frame when animation is off, and a Microsoft Q&A answer adds that recent versions
+  follow Windows' own animation setting: a reader who asked for less motion, or a mail program that plays nothing,
+  gets the whole diagram, its summary. The loop then reads whole, scene 1 … scene N, whole.
+- **144 ppi.** 55.8 KB for seven scenes is small enough to post anywhere, and sharp on a high-density screen, as PNG
+  pages are (`PNG_PPI`).
+- **Approved (owner, 2026-12-07).** `scene` as the name; a level opens at scene 1 in the whole view; the GIF's whole
+  first, at 144 ppi; ← → change the scene and Shift or ↑ ↓ pan; scenes change at once; static outputs show the whole;
+  a sequence without markers is a still. The back-to-start button is labelled Stop: it stops playing and shows scene 1.
+
+**Built (2026-12-07).**
+
+- **The theme's values.** `[motion] scene = 3000` ms: a scene's note (up to a dozen words) read and its new part found;
+  `[diagram] control-off = "border-strong"`, lighter than `control`, an inactive control's (no contrast asked of it).
+  `WHOLE_HOLD = 2`.
+- **A sequence's cut, proven.** "Starts above where its part of the source ends" misfiled the case the design flagged:
+  Mermaid 12.4.1 draws an activation only once it ends, so a part of the source with one still open draws none, and an
+  activation opened at the very end of a scene starts exactly where that part ends. Each part of the source is now
+  drawn with its blocks ended and its active participants deactivated, and a part of the whole comes in the first scene
+  whose own drawing has a part of its kind (tag and class) starting where it does: what is drawn stays where it is as
+  more follows. Within `NEAR`, half an em: an activation that ends at once is drawn 6 units higher (the next part
+  starts 40 below). Pinned by tests: a note ending a scene and opening the next, a loop opening a scene, a cut inside a
+  loop, an activation opened in either scene.
+- **No halo under text.** Traced under a message's text, a halo put the text on the highlight colour (about 3 to 1
+  against `link-label`): a text has no halo, its line has.
+- **The encoder's weight.** Release wheels built from one tree with the core as on main and as here (macOS arm64):
+  the extension grows by 32 bytes (its segments are padded to whole pages) and the wheel by 3.7 KB compressed
+  (16 566 912 to 16 570 636 bytes for the extension), the encoder's own code: `gif` and NeuQuant were compiled in.
+- **The player's band on a page** is a row of two pictures, the player and the view's buttons, each at its own size,
+  that wraps where the column is narrow; on a slide, whose place is fixed, one picture across the drawing, in one row
+  or two as Python decides. A slide's drawing is armed by a click anywhere in its place (its picture takes a click on
+  the blank, where no shape is).
+
+**Motion (owner, 2026-12-07, after the first build: "a WOW factor").** This replaces "a scene changes at once".
+
+- **What moves.** A link a scene brings draws itself from its source to its target (its dash offset, over `[diagram]
+  draw`, 600 ms); a node or a box fades and grows in (`[diagram] enter`, 320 ms; from 96 %), both at `[motion]
+  easing`. While the scenes play, the shown scene's links carry dashes (`flow-dash` 0.5 em, as far apart) that move
+  towards their target (`flow-speed` 2.5 em a second); earlier scenes' links stay still.
+- **Still tabard's own.** What moves is a link's own stroke: its dash pattern runs along it. No object travels along a
+  link, nothing dims, and nothing moves on its own: the dashes run only while the reader plays the scenes.
+- **The reader starts it, and it stops.** A step draws what the scene brings and settles within `draw` (under WCAG
+  2.2.2's five seconds); the endless flow runs only while playing, so Pause (WCAG 2.2.2's mechanism) holds the frame,
+  as the owner's player asked. With reduced motion nothing draws, grows or flows (WCAG 2.3.3).
+- **The halo at the theme's weights.** Measured against the theme's hairline (`line` 0.08 em, a link 0.1 em, a
+  highlighted link 0.18 em), the first build's halo traced 0.3 em out on every side: a ring almost four times a
+  node's outline, and a link 0.7 em wide, seven times a link. A node's or a box's ring is now 0.1 em
+  (`[diagram] halo`), and a link's halo is the link itself drawn again in the highlight colour at its own width, under
+  its label: what flows.
+- **A GIF moves as the page does.** `[diagram] frame-rate` (24) frames a second: each frame is held whole
+  hundredths, rounded against the clock, so a scene's frames add up to its `[motion] scene` and average 24 a
+  second (40 and 50 ms). Each scene draws on and flows for its `[motion] scene`, a scene that brings no link holds its last frame. The
+  changed-rectangle encoding keeps the many frames small, as most of each frame is unchanged. The demo's diagrams
+  (macOS arm64, 144 ppi, three scenes and the whole, 15 s a loop):
+
+  | diagram | frames (scenes only, 24 a second) | size (light, dark) | saved in | one frame a scene, first pass |
+  |---|---|---|---|---|
+  | tabard's own, 1231 × 194 px | 203 (202 in the scenes: 8.45 s) | 196.5 KB, 190.3 KB | 0.8 to 2.3 s | 36.9 KB |
+  | a Mermaid sequence, 597 × 411 px | 185 (184 in the scenes: 7.65 s) | 180.5 KB, 179.3 KB | 1.3 to 2.8 s | 29.2 KB |
+**Principles and focus (owner, 2026-12-07: feedback after the first motion round).**
+
+- **Principles applied** (Raphael Salaja, "12 Principles of Animation", the owner's reference; the page says they were
+  written for characters and "most of them carry over", and it ranks none for interfaces):
+  - *Timing*: a few durations, reused: 400 ms for an entrance, 900 ms for a link's draw, 450 ms between two links'
+    starts, 1500 ms to hold once a scene is in. The page's 300 ms guide is for an interaction the reader makes; a scene
+    is one they wait for, so its draws are slower on purpose.
+  - *Slow in and slow out*: a link's draw is `cubic-bezier(0.65, 0, 0.35, 1)` (in and out, a line that starts and ends
+    gently); an entrance eases out (`[motion] easing`), as the page says for things entering.
+  - *Overlap and follow-through*: links draw one after another, 450 ms apart, so the next starts before the last ends,
+    and a node enters as the line into it reaches it: the line brings the node.
+  - *Staging*: one scene at a time; each part comes in when its turn comes, nothing else moves.
+  - *Restraint*: no squash, no shake, no sound, nothing moves once a scene is in except the dashes while it plays.
+- **Principles not applied**: anticipation (the page says it "starts to feel like a gimmick" on every step; the line
+  reaching its node is the cue instead, so no wind-up is added), squash and stretch and exaggeration (decoration in a
+  diagram), arcs (links are orthogonal), solid drawing (no depth to show), secondary action (no second action), pose to
+  pose and straight ahead (the scenes are the poses), appeal (not measured).
+- **Focus** (WCAG 2.4.7, 2.4.11, 1.4.11). The black square outline is gone: an outline comes from the keyboard's focus
+  only (`:focus-visible`), never a click. The drawing with the keyboard's focus takes the kit's tint (`focus-ground`,
+  `info-soft`) and the kit's radius, and a thin ring of `focus` (`info`) in the box-shadow; a focused node or button has
+  its outline ring in `focus`, rounded by its own corners. Measured: `info` against the page is 5.6:1 (light) and 7.7:1
+  (dark), against the tint 5.3:1 and 6.4:1, both above the 3:1 WCAG 1.4.11 asks; `tests/test_diagram.py` pins it, and
+  `tools/check_html.py` checks a keyboard focus shows the ring and a click shows none.
+
+## The title block is the report's choice; the plain look changes the pages only (owner, 2026-12-07)
+
+A quick report wants its title and then the content, as a paper opens (title, byline, abstract, body); a report to
+share wants a cover. So `tb.Report(..., title_block="cover" | "band" | "plain")` chooses, over the kit's `[page] title`
+(its house default; the built-in theme's is `cover`), in the words the kit uses. `plain=` changes the pages only (white
+paper, no page art): before, `[plain]` also set `page.title` and `cover.*`, so a kit's "band" in the plain look could be
+white on white, and the two arguments gave combinations that looked alike. A band and a cover are drawn in `[cover]`'s
+colours in either look; the kit check refuses `page.title` and `cover.*` under `[plain]`, naming the fix. The summary
+ends its page only after a cover: without one it is the abstract, and the report runs on under it, so a short report is
+one page; `tb.page_break()` gives it a page of its own. Supersedes the plain look's title band of 2026-12-04.

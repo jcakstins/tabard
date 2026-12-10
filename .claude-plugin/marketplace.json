@@ -1,0 +1,12 @@
+{
+  "name": "tabard",
+  "owner": { "name": "jcakstins" },
+  "description": "tabard for AI agents: your brand on every report and deck, from one entry, /tabard:using-tabard.",
+  "plugins": [
+    {
+      "name": "tabard",
+      "source": "./plugin",
+      "description": "Your brand on every page, slide, chart and diagram, from a few lines of Python; brand kits included."
+    }
+  ]
+}

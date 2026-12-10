@@ -1,0 +1,36 @@
+# card-front.toml: a business card's front, drawn for the 85 by 55 mm card (it scales to the US 3.5 by 2 in): the logo
+# small at the top, the name and the role under it, a short rule in the accent colour, the contact lines at the foot.
+# tb.Document("Cards").page(layout="card-front", name=..., role=..., contact=...), then a "card-back" page.
+format = 1
+medium = "page"
+description = "A business card's front: the logo, a name and a role, a short rule, the contact lines at the foot."
+paper = "business-card"
+
+[[art]]                    # a short rule under the role, in the kit's accent
+shape = "rect"
+color = "secondary"
+box = [6, 32.5, 10, 0.6]
+
+[areas.logo]               # the kit's first logo, when it has one
+takes = "logo"
+box = [6, 6, 30, 7]
+
+[areas.name]               # who the card is for
+takes = "text"
+box = [6, 16, -6, 9]
+size = "heading"
+font = "heading"
+
+[areas.role]               # what they do
+takes = "text"
+box = [6, 25, -6, 6]
+size = "caption"
+color = "text-muted"
+optional = true
+
+[areas.contact]            # a line each: a phone, an email, a web address (end a line with two spaces)
+takes = "text"
+box = [6, -20, -6, 14]
+size = "label"
+align = "bottom-left"
+optional = true

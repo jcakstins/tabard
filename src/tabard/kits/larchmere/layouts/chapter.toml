@@ -1,0 +1,21 @@
+# Larchmere's chapter opener: the chapter's number set large in the margin column, its title beside it in the wide one,
+# both on one line at the foot.
+format = 1
+description = "Where a new part of the talk begins: its number large in the margin, its title large beside it, at the foot."
+grid = ["chapter title"]
+columns = [1, 2.4]
+gap = "section"
+number = false
+
+[areas.chapter]
+takes = "deck"
+show = ["chapter"]
+font = "heading"
+size = "title"
+color = "primary"
+rule = "primary"
+align = "bottom-left"
+
+[areas.title]
+size = "title"
+align = "bottom-left"

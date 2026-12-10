@@ -1,0 +1,24 @@
+# Larchmere's last slide, in its cover's look: what to leave the audience with, large in the wide column, a line under
+# it.
+format = 1
+description = "The last slide, in the cover's look: what to leave the audience with, large in the wide column under a short rule, and a line under it."
+grid = [
+  ". title",
+  ". subtitle",
+]
+columns = [1, 2.4]
+rows = [1, "auto"]
+gap = "section"
+number = false
+
+[areas.title]
+size = "display"
+rule = "primary"
+align = "bottom-left"
+
+[areas.subtitle]
+takes = "text"
+prompt = "How to reach you, or what comes next"
+size = "heading"
+color = "text-muted"
+optional = true

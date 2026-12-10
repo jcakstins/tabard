@@ -1,0 +1,23 @@
+# A chart, table or diagram that makes the slide's point, with what to read from it set apart beside it.
+format = 1
+description = "The slide's point as its title, a figure (a chart, a table, a diagram) under it, and beside it the one thing to take from it."
+grid = [
+  "title title",
+  "body  aside",
+]
+columns = [2, 1]
+rows = ["auto", 1]
+gap = "section"
+
+[areas.title]
+rule = "secondary"            # a short accent over the point: the line every slide starts from
+
+[areas.body]
+align = "left"
+
+[areas.aside]
+takes = "text"
+prompt = "What to see in the figure"
+font = "heading"
+rule = "secondary"
+align = "top-left"

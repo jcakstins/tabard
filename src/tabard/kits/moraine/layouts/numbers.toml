@@ -1,0 +1,23 @@
+# Moraine's numbers: a readout band across the slide, edge to edge, the numbers in the mono.
+format = 1
+description = "The slide's point over a band of numbers in the mono that runs from edge to edge, and where they come from."
+grid = ["title", "numbers", "source"]
+rows = ["auto", 1, "auto"]
+gap = "section"
+
+[areas.title]
+
+[areas.numbers]
+takes = "metrics"
+size = "display"
+font = "heading"
+fill = "sunken"
+bleed = true
+align = "left"
+
+[areas.source]
+takes = "text"
+prompt = "Where the numbers come from"
+size = "caption"
+color = "text-muted"
+optional = true

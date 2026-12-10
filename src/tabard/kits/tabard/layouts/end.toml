@@ -1,0 +1,21 @@
+# tabard's last slide, in the cover's ink: what to leave the audience with, large, and a line under it.
+format = 1
+description = "The last slide, on the cover's ink field: what to leave the audience with, large under a short red rule, and a line under it (a contact, a next step)."
+background = "primary"
+number = false
+grid = ["title", "subtitle"]
+rows = [1, "auto"]
+gap = "section"
+
+[areas.title]
+size = "display"
+color = "on-primary"
+rule = "secondary"
+align = "bottom-left"
+
+[areas.subtitle]
+takes = "text"
+prompt = "How to reach you, or what comes next"
+size = "heading"
+color = "on-primary"
+optional = true

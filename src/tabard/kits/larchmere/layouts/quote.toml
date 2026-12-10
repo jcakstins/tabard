@@ -1,0 +1,26 @@
+# Larchmere's quote: the words set large in the serif, the left third left empty, as a magazine sets a pull quote.
+format = 1
+description = "Someone's words set large beside an empty column, who said it under a hairline."
+grid = [
+  ". quote",
+  ". who",
+  ". .",
+]
+columns = [1, 2]
+rows = [3, "auto", 2]
+gap = "section"
+number = false
+
+[areas.quote]
+takes = "text"
+prompt = "The words, as they were said"
+font = "heading"
+size = "heading"
+align = "bottom-left"
+
+[areas.who]
+takes = "text"
+prompt = "Who said it, and their role"
+size = "caption"
+color = "text-muted"
+rule = "primary"

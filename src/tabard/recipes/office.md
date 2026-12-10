@@ -1,0 +1,25 @@
+# Office files: PowerPoint and Word
+
+Make and check the document first (`save()` returned nothing, the PNGs look right), then save the Office file from the same
+script. A deck or a document saves as `.pptx`, a report as `.docx`.
+
+```python
+import tabard as tb
+
+d = tb.Deck("Quarterly update", author="Operations")
+d.slide("Quarterly update", layout="cover", subtitle="October to December")
+d.slide("Orders shipped on time rose to 97 %", tb.metrics(tb.metric("97 %", "on time", change="+4 pt")))
+print(d.save("update.pdf") or "no problems")
+d.save("update.pptx")  # the brand as the theme, the kit's layouts as slide layouts
+
+r = tb.Report("Quarterly update", author="Operations")
+r.add("## Deliveries", "Orders shipped on time rose to **97 %**.")
+print(r.save("update.docx") or "no problems")  # the brand as the theme and styles
+```
+
+- Text, lists and tables are native and editable; charts, diagrams and photos are pictures. One mode per file
+  (`mode="dark"`).
+- Fonts are named, not embedded: a machine without the kit's fonts shows a substitute. Send the font
+  files, or the PDF when the exact look matters. A `.pptx` has no bleed, crop marks or sheets.
+- Office breaks lines and pages itself, a little differently from the PDF. Look at the file without Office:
+  `tabard preview update.pptx` (LibreOffice when installed, else Quick Look on a Mac: page 1 only).

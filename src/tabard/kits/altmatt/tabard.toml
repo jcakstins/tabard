@@ -1,0 +1,125 @@
+# Altmatt, a built-in theme: Swiss. One grotesque (Chivo) in regular and bold, white paper, black type, one vermilion;
+# square corners, flush-left titles, grey tiles, colour only for the accent. Its slides sit on a four-column grid that
+# vermilion fields make visible (a band down every slide's left edge, the cover's band, the chapters' full field); its
+# full-look reports (plain=False) open on a vermilion cover page. Light only. Fonts: Chivo, SIL Open Font License 1.1
+# (fonts/OFL-Chivo.txt).
+name = "Altmatt"
+
+[colors.light]
+background = "#FFFFFF"
+surface = "#FFFFFF"
+sunken = "#F1F1F1"
+border = "#D4D4D4"
+border-strong = "#111111"
+text = "#111111"
+text-muted = "#595959"
+primary = "#E5361A"
+secondary = "#E5361A"
+series = ["#E5361A", "#111111", "#9A9A9A", "#2F5BD3"]
+
+[fonts]
+heading = ["fonts/Chivo-Regular.ttf", "fonts/Chivo-Bold.ttf"]
+body = ["fonts/Chivo-Regular.ttf", "fonts/Chivo-Bold.ttf"]
+
+[type]
+ratio = 1.25
+
+[type.steps]
+title = 5
+
+[type.page]
+base = 10
+
+[type.slide]
+base = 20
+
+[type.slide.steps]
+title = 6
+
+[space.page]
+margin = 20
+gap = 4
+section = 10
+pad = 4
+cell = 2
+radius = 0
+rule = 0.35
+
+[space.slide]
+margin = 12
+gap = 6
+section = 10
+pad = 7
+cell = 7                     # clears a large number's comma above its label
+radius = 0
+rule = 0.5
+
+[page]
+title = "cover"
+
+[art]
+[[art.slide]]                # the vermilion band down every slide's left edge
+shape = "rect"
+color = "primary"
+box = [0, 0, 0.0125, 1]
+
+[text]
+heading-weight = 700
+strong-weight = 700
+line-spacing = 0.6
+heading-line-spacing = 0.2
+rule = "text"
+
+[quote]                      # a pull quote: bold, ruled in vermilion
+color = "text"
+size = "heading"
+font = "heading"
+weight = 700
+style = "normal"
+rule = "primary"
+
+[table]
+header = "background"
+header-weight = 700
+
+[metric]
+background = "sunken"
+border = "sunken"
+value-weight = 700
+label-size = "body"
+
+[card]
+background = "sunken"
+border = "sunken"
+title-weight = 700
+
+[cover]                      # the report's cover page: a vermilion field, the title black and large
+background = "primary"
+title = "on-primary"
+text = "on-primary"
+title-size = "display"
+title-weight = 700
+rule = "none"                # no hairline over the title: the cover has its own signature
+
+[chart]
+axis = "text"
+bar-radius = 0
+aspect = 0.34
+line = 0.22
+
+[diagram]
+node = "background"
+node-border = "text"
+icon = "text"
+icon-fill = "sunken"
+highlight = "primary"
+highlight-fill = "background"
+box = "sunken"
+box-border = "sunken"
+link = "text"
+radius = 0
+box-radius = 0
+weight = 700
+
+[layout]
+paths = ["layouts"]

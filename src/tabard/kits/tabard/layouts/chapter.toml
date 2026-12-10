@@ -1,0 +1,21 @@
+# tabard's chapter opener, in the cover's ink: the chapter's number set large under the red rule, its title beside it.
+format = 1
+description = "Where a new part of the talk begins, on the cover's ink field: its number set large under a short red rule, its title under it."
+background = "primary"
+number = false
+grid = ["chapter", "title"]
+rows = [1, "auto"]
+gap = "gap"
+
+[areas.chapter]
+takes = "deck"
+show = ["chapter"]
+font = "heading"
+size = "display"
+color = "on-primary"
+rule = "secondary"
+align = "bottom-left"
+
+[areas.title]
+size = "title"
+color = "on-primary"

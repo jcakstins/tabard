@@ -1,0 +1,36 @@
+# letter-next.toml: the pages of a letter after its first: a small header (the logo, who it is to, the date, the page
+# number) over the text.
+format = 1
+medium = "page"
+description = "A letter's later pages: the logo, the recipient, the date and the page number over the text."
+
+[areas.logo]
+takes = "logo"
+box = [25, 12, 30, 8]
+
+[areas.address]            # the address's first line: who the letter is to
+takes = "text"
+box = [60, 13, 70, 6]
+size = "label"
+color = "text-muted"
+lines = 1
+optional = true
+
+[areas.date]
+takes = "report"
+show = ["date"]
+box = [130, 13, 35, 6]
+size = "label"
+color = "text-muted"
+
+[areas.page]
+takes = "report"
+show = ["page"]
+box = [165, 13, -20, 6]
+align = "top-right"
+size = "label"
+color = "text-muted"
+
+[areas.body]               # its foot is the first page's (Word keeps one set of margins)
+takes = "flow"
+box = [25, 30, -20, -40]

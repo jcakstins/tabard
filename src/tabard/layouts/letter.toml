@@ -1,0 +1,93 @@
+# letter.toml: a business letter's first page, on the geometry of DIN 5008 form B (A4; the foot follows the paper's
+# edge on US Letter): the letterhead, the address where a window envelope shows it, the date and reference beside it,
+# the subject, the text from there, the sender's details across the foot, fold and punch marks in the left margin.
+# tb.Report("Subject", date="4 December 2026", layout="letter"), then r.place(address=...) and r.add(...)
+format = 1
+medium = "page"
+description = "A business letter: the letterhead, the address in a window envelope's place, the date, the subject, the text, the sender's details at the foot."
+next = "letter-next"
+
+[[art]]                    # the fold marks at 105 and 210 mm, a third of the paper apart, short and quiet
+shape = "rect"
+color = "border-strong"
+box = [5, 105, 4, 0.25]
+[[art]]
+shape = "rect"
+color = "border-strong"
+box = [5, 210, 4, 0.25]
+[[art]]                    # the punch mark at the middle, longer
+shape = "rect"
+color = "border-strong"
+box = [5, 148.375, 6, 0.25]
+[[art]]                    # a hairline over the sender's details, 28 mm above the foot as they follow it
+shape = "rect"
+color = "border"
+box = [25, -28, -20, 0.25]
+
+[areas.logo]               # the kit's first logo, when it has one
+takes = "logo"
+box = [25, 12, 60, 16]
+
+[areas.sender]             # who sends it: a name and an address, a line each (Markdown: end a line with two spaces)
+takes = "text"
+box = [110, 12, -20, 30]
+align = "top-right"
+size = "caption"
+color = "text-muted"
+optional = true
+
+[areas.return_address]     # the sender on one line, over the address: what a window envelope shows to return it
+takes = "text"
+box = [25, 44, 85, 5]
+size = "label"
+color = "text-muted"
+optional = true
+
+[areas.address]            # the recipient, a line each, where a DL window envelope shows it
+takes = "text"
+box = [25, 50, 85, 40]
+
+[areas.date]               # the report's date, level with the address
+takes = "report"
+show = ["date"]
+box = [125, 50, -20, 6]
+align = "top-right"
+
+[areas.reference]          # references under the date: "Our ref: ..."
+takes = "text"
+box = [125, 57, -20, 30]
+align = "top-right"
+size = "caption"
+color = "text-muted"
+optional = true
+
+[areas.subject]            # the report's title is the letter's subject: bold, no heading's look
+takes = "report"
+show = ["title"]
+box = [25, 98, -20, 12]
+weight = 700
+
+[areas.body]               # what the report adds: the salutation, the text, the closing and the signature; it ends
+takes = "flow"             # 12 mm over the hairline at the foot, so its last line never reaches it
+box = [25, 116, -20, -40]
+
+[areas.company]            # the sender's details across the foot, three columns: who and where,
+takes = "text"
+box = [25, -26, 50, 18]
+size = "label"
+color = "text-muted"
+optional = true
+
+[areas.registration]       # the registration and tax numbers,
+takes = "text"
+box = [77, -26, 54, 18]
+size = "label"
+color = "text-muted"
+optional = true
+
+[areas.bank]               # the bank
+takes = "text"
+box = [133, -26, -20, 18]
+size = "label"
+color = "text-muted"
+optional = true

@@ -1,0 +1,21 @@
+# Altmatt's last slide, as its chapters: a vermilion field, what to leave the audience with set large in black, and a
+# line under it.
+format = 1
+description = "The last slide on a vermilion field: what to leave the audience with, large in black, and a line under it."
+background = "primary"
+number = false
+grid = ["title", "subtitle"]
+rows = [1, "auto"]
+gap = "section"
+
+[areas.title]
+size = "title"
+color = "#000000"             # black reads on the vermilion (4.9:1); white does not
+align = "bottom-left"
+
+[areas.subtitle]
+takes = "text"
+prompt = "How to reach you, or what comes next"
+size = "heading"
+color = "#000000"
+optional = true

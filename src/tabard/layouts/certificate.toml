@@ -1,0 +1,96 @@
+# certificate.toml: a certificate, drawn for A4 across (297 by 210 mm; it scales to US Letter): a hairline frame, the
+# logo, the document's title, who it is presented to set large over a short accent rule, what for, and the date and the
+# signer over their lines. tb.Document("Certificate of completion", date=...) then page(recipient=..., reason=...).
+format = 1
+medium = "page"
+description = "A certificate: a frame, the logo, the title, the recipient set large, what for, the date and signer."
+paper = "a4 landscape"
+
+[[art]]                    # the frame: hairlines 12 mm in from each edge
+shape = "rect"
+color = "border-strong"
+box = [12, 12, -12, 0.4]
+[[art]]
+shape = "rect"
+color = "border-strong"
+box = [12, -12.4, -12, 0.4]
+[[art]]
+shape = "rect"
+color = "border-strong"
+box = [12, 12, 0.4, -12]
+[[art]]
+shape = "rect"
+color = "border-strong"
+box = [-12.4, 12, 0.4, -12]
+[[art]]                    # a short rule in the accent under the recipient, 40 mm wide, centred, 104 mm down
+shape = "rect"
+color = "secondary"
+box = [128.5, 104, 40, 0.6]
+[[art]]                    # the lines the date and the signature sit on, 161 mm down
+shape = "rect"
+color = "border-strong"
+box = [40, 161, 80, 0.3]
+[[art]]
+shape = "rect"
+color = "border-strong"
+box = [177, 161, 80, 0.3]
+
+[areas.logo]
+takes = "logo"
+box = [118.5, 24, 60, 14]
+align = "center"
+
+[areas.title]              # the document's title: "Certificate of completion"
+takes = "report"
+show = ["title"]
+box = [30, 40, -30, 18]
+size = "title"
+font = "heading"
+align = "top"
+
+[areas.presented]
+takes = "text"
+text = "Presented to"
+box = [30, 66, -30, 8]
+color = "text-muted"
+align = "top"
+
+[areas.recipient]
+takes = "text"
+box = [30, 74, -30, 22]
+size = "display"
+font = "heading"
+align = "bottom"
+
+[areas.reason]             # what for, in a sentence or two
+takes = "text"
+box = [50, 110, -50, 30]
+align = "top"
+
+[areas.date]               # the document's date, over its line
+takes = "report"
+show = ["date"]
+box = [40, 150, 80, 9]
+align = "bottom"
+
+[areas.date_label]
+takes = "text"
+text = "Date"
+box = [40, 163, 80, 6]
+size = "caption"
+color = "text-muted"
+align = "top"
+
+[areas.signer]             # who signs, over the line for the signature
+takes = "text"
+box = [177, 150, 80, 9]
+align = "bottom"
+optional = true
+
+[areas.signer_label]
+takes = "text"
+text = "Signed"
+box = [177, 163, 80, 6]
+size = "caption"
+color = "text-muted"
+align = "top"

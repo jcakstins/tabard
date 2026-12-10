@@ -1,0 +1,35 @@
+# The deck's first slide: who and when along the top, the title set large at the foot, the subtitle under a short rule.
+format = 1
+description = "The deck's first slide: the author and date along the top, its title set large below, a subtitle under it."
+grid = [
+  "author date",
+  "title  title",
+  "subtitle subtitle",
+]
+rows = ["auto", 1, "auto"]
+gap = "section"
+number = false
+
+[areas.author]
+takes = "deck"
+show = ["author"]
+color = "text-muted"
+align = "top-left"
+
+[areas.date]
+takes = "deck"
+show = ["date"]
+color = "text-muted"
+align = "top-right"
+
+[areas.title]
+size = "display"
+align = "bottom-left"
+
+[areas.subtitle]
+takes = "text"
+prompt = "What the deck is about, in a line"
+size = "heading"
+color = "text-muted"
+rule = "secondary"
+optional = true

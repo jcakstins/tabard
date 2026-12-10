@@ -1,0 +1,24 @@
+# report-full.toml: a report's later pages, `[page] running = "full"`: the content within the kit's margins, the title
+# in the top margin, the author and the page number in the bottom one.
+format = 1
+medium = "page"
+description = "A report's later pages: the title above the content, the author and the page number below."
+
+[areas.title]              # in [running]'s look, as the others
+takes = "report"
+show = ["title"]
+edge = "top"
+
+[areas.body]               # no box: the kit's margins
+takes = "flow"
+
+[areas.author]
+takes = "report"
+show = ["author"]
+edge = "bottom"
+
+[areas.page]
+takes = "report"
+show = ["page"]
+edge = "bottom"
+align = "right"

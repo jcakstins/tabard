@@ -1,0 +1,28 @@
+Two JavaScript bundles that tabard runs in V8 (mini-racer, the `[mermaid]` extra) to draw Mermaid diagrams without a
+browser. Each is compressed with `xz -9e -T1` (XZ Utils 5.8.4) so tabard ships it small; tabard decompresses it in
+memory, once per process, when it draws the first Mermaid diagram.
+
+mermaid.min.js.xz is dist/mermaid.min.js of mermaid 12.4.1, unmodified.
+
+    sha256 of mermaid.min.js (uncompressed): 9b5293fd4b93ee841010d1089147c585d2a29a7f9605070d2a0d8d3c32f90820
+    from: https://registry.npmjs.org/mermaid/-/mermaid-12.4.1.tgz (package/dist/mermaid.min.js)
+    source: https://github.com/mermaid-js/mermaid/tree/mermaid%4012.4.1
+    licence: MIT (LICENSE, beside this file)
+
+linkedom.js.xz is linkedom 0.18.15 (a DOM in plain JavaScript) and its dependencies bundled by
+esbuild 0.28.2 into one script that sets `globalThis.linkedom = { parseHTML }`. Rebuilt by:
+
+    npm install --ignore-scripts linkedom@0.18.15 esbuild@0.28.2        # an empty folder
+    # entry.js:  import { parseHTML } from "linkedom"; globalThis.linkedom = { parseHTML };
+    esbuild entry.js --bundle --format=iife --platform=browser --minify --legal-comments=inline --outfile=linkedom.js
+
+    sha256 of linkedom.js (uncompressed): b85d026677bd585ab6f0a1441142e12da0173dcb99b79dac65d00d844fb28c83
+    source: https://github.com/WebReflection/linkedom/tree/v0.18.15
+    licence: ISC; its dependencies ISC, MIT, BSD-2-Clause and Apache-2.0 (cssomnom)
+
+The bundles hold the code of other packages, each under its own licence. THIRD-PARTY-LICENCES.txt, beside this file,
+gives every package npm installs with mermaid 12.4.1 (`npm install --omit=dev`) and with linkedom 0.18.15, and the text
+of each licence: MIT, ISC, BSD-2-Clause, BSD-3-Clause, Apache-2.0 (chevrotain; cssomnom; DOMPurify, which is
+`MPL-2.0 OR Apache-2.0` and is taken under Apache-2.0), EPL-2.0 (elkjs, which is `EPL-2.0 OR GPL-3.0-or-later` and is
+taken under EPL-2.0; its source: https://github.com/kieler/elkjs) and the Unlicense (robust-predicates). Not every
+package npm installs reaches the browser bundle (some serve Node only); all are listed.

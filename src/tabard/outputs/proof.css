@@ -1,0 +1,53 @@
+/* A document's pages to look at on a screen (outputs/proof.py), as a printer's proof: each page drawn as vector SVG,
+   one under another on the brand's sunken ground, up to twice its printed size and never wider than the window; what
+   each page says, for screen readers and search, out of sight. Every colour, size and space is one of the brand's
+   custom properties (outputs/html.py, `stylesheet`): numbers without a unit, given theirs here. */
+
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  background: var(--color-sunken);
+  color: var(--text-color);
+  font-family: var(--font-body);
+  font-size: calc(var(--text-size) * var(--rem));
+}
+
+/* The glyph outlines every page draws from: carried once, shown nowhere, taking no room. */
+.shared { position: absolute; }
+
+.proof {
+  display: grid;
+  justify-items: center;
+  gap: calc(var(--space-section) * var(--rem));
+  padding: calc(var(--space-section) * 2 * var(--rem)) calc(var(--space-gap) * var(--rem));
+}
+
+/* twice the printed size (a point is 4/3 of a CSS pixel), at most the window's width */
+.page { width: min(100%, calc(var(--page-width) * 8px / 3)); }
+.page svg { display: block; width: 100%; height: auto; box-shadow: 0 1px 6px rgb(0 0 0 / 0.18); }
+
+.copy {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* --- the light and dark switch --- */
+.mode-switch {
+  position: fixed;
+  top: calc(var(--space-gap) * var(--rem));
+  right: calc(var(--space-gap) * var(--rem));
+  padding: calc(var(--space-cell) * var(--rem)) calc(var(--space-pad) * var(--rem));
+  border: calc(var(--space-rule) * var(--rem)) solid var(--color-border);
+  border-radius: calc(var(--space-radius) * var(--rem));
+  background: var(--color-surface);
+  color: var(--running-text);
+  font: inherit;
+  font-size: calc(var(--running-size) * var(--rem));
+  cursor: pointer;
+}
+.mode-switch:hover { border-color: var(--color-border-strong); color: var(--text-color); }

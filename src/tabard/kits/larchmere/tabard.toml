@@ -1,0 +1,119 @@
+# Larchmere, a built-in theme: editorial, a quarterly's pages. One serif for everything (Spectral), pale rose paper,
+# brown-black ink, an oxblood accent kept to rules and the first data colour; wide margins, loose leading, regular-
+# weight headings, boxes without fills. Its slides keep a magazine's margin column and running head; its reports set
+# quotes large, and in their full look (plain=False) open on a cover page. Light only. Fonts: Spectral, SIL Open Font
+# License 1.1 (fonts/OFL-Spectral.txt).
+name = "Larchmere"
+
+[colors.light]
+background = "#F5EEEC"
+surface = "#FAF6F4"
+sunken = "#ECE2DF"
+border = "#DCCFCB"
+border-strong = "#A8958F"
+text = "#2A2120"
+text-muted = "#6A5B57"
+primary = "#7A2C24"
+secondary = "#7A2C24"
+series = ["#7A2C24", "#B58A3C", "#5F7352", "#4E6A82", "#8E6C8C"]
+
+[fonts]
+heading = ["fonts/Spectral-Regular.ttf", "fonts/Spectral-Italic.ttf", "fonts/Spectral-SemiBold.ttf"]
+body = ["fonts/Spectral-Regular.ttf", "fonts/Spectral-Italic.ttf", "fonts/Spectral-SemiBold.ttf"]
+
+[type]
+ratio = 1.333
+
+[type.steps]
+display = 5
+
+[type.page]
+base = 10.5
+
+[type.slide]
+base = 20
+
+[space.page]
+margin = 26
+gap = 4.5
+section = 12
+pad = 6
+cell = 2
+radius = 0
+rule = 0.25
+
+[space.slide]
+margin = 18
+gap = 7
+section = 14
+pad = 9
+cell = 5.5                   # clears a large number's comma above its label
+radius = 0
+rule = 0.35
+
+[page]
+title = "cover"
+running = "full"
+
+[[art.cover]]          # the oxblood hairline the deck's cover sets above its title
+shape = "rect"
+color = "primary"
+box = [0.08, 0.1, 0.1, 0.0045]
+
+[text]
+heading-weight = 400
+strong-weight = 600
+line-spacing = 0.8
+heading-line-spacing = 0.3
+
+[quote]                      # a pull quote: set large in the italic, an oxblood rule beside it
+color = "text"
+size = "heading"
+font = "heading"
+weight = 400
+style = "italic"
+rule = "primary"
+
+[table]
+header = "background"
+header-weight = 600
+border = "border-strong"
+
+[metric]
+background = "background"
+border = "background"
+value-weight = 400
+label-size = "body"
+
+[card]
+background = "background"
+border = "border"
+
+[cover]                      # the report's cover page and title band: a deeper parchment, the title large at its foot
+background = "sunken"
+title = "text"
+text = "text-muted"
+title-size = "display"
+title-weight = 400
+rule = "none"                # no hairline over the title: the cover has its own signature
+
+[chart]
+gridlines = false
+ramp-end = "primary"
+bar-radius = 0
+aspect = 0.33
+line = 0.16                  # fine lines, as an engraving's
+
+[diagram]
+node = "background"
+icon = "primary"
+icon-fill = "background"
+highlight = "primary"
+highlight-fill = "background"
+box = "background"
+radius = 0
+box-radius = 0
+weight = 400
+
+[layout]
+paths = ["layouts"]

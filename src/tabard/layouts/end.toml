@@ -1,0 +1,17 @@
+# The deck's last slide, in its cover's look.
+format = 1
+description = "The last slide, in the cover's look: what to leave the audience with, and a line under it (a contact, a next step)."
+grid = ["title", "subtitle"]
+gap = "section"
+number = false
+
+[areas.title]
+size = "title"
+align = "bottom-left"
+
+[areas.subtitle]
+takes = "text"
+prompt = "How to reach you, or what comes next"
+size = "heading"
+color = "text-muted"
+optional = true

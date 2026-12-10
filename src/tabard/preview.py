@@ -1,0 +1,128 @@
+"""PNG pages of a PDF, PowerPoint or Word file, to look at without Office (`tabard preview`).
+
+A PDF (tabard's or any program's) is drawn by the core (`engine.preview`). A .pptx or .docx is first printed to PDF by
+the first Office reader found on PATH: LibreOffice (`soffice`), else, on macOS, Quick Look draws its first page only,
+else LibreOffice in Docker when its image (`IMAGE`) is already pulled (nothing is downloaded); with none, an
+`InvalidError` says what to install. Nothing reaches the network.
+
+Dependency direction: under `cli`. It imports `engine` (the drawing), `outputs.paged` (the PNG resolution) and `errors`.
+"""
+
+import shutil
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+from . import engine
+from .errors import InvalidError
+from .outputs.paged import PNG_PPI
+
+IMAGE = "gotenberg/gotenberg:8.17.3"
+"""LibreOffice 24.8 in Docker, pinned: the image tabard's Office files are checked with (`tools/check_office.py`)."""
+
+OFFICE = (".pptx", ".docx")
+"""The Office files a reader prints to PDF first."""
+
+INSTALL = (
+    "no Office reader found to draw it: install LibreOffice (https://www.libreoffice.org; on macOS put "
+    "/Applications/LibreOffice.app/Contents/MacOS on PATH) so `soffice` runs, or pull the Docker image "
+    f"`docker pull {IMAGE}`; or look at the PDF tabard saves of the same document"
+)
+
+
+def preview(file: Path, out: Path | None = None, *, ppi: float = PNG_PPI) -> tuple[list[Path], str | None]:
+    """Draw each page of `file` (.pdf, .pptx or .docx) as `<name>-1.png`, `<name>-2.png`, ... in `out` (default: the
+    file's folder), at `ppi` pixels per inch.
+
+    Returns:
+        The PNGs written, in page order, and a note on what they do not show (Quick Look's first page only), or None.
+
+    Raises:
+        InvalidError: the file does not exist, is not a PDF, PowerPoint or Word file, cannot be read, or no Office
+            reader is found for it.
+    """
+    if not file.is_file():
+        raise InvalidError(f"{file} is not a file")
+    suffix = file.suffix.lower()
+    if suffix not in (".pdf", *OFFICE):
+        raise InvalidError(f"{file}: preview draws .pdf, .pptx and .docx files, not {suffix or 'a file without one'}")
+    folder = file.parent if out is None else out
+    folder.mkdir(parents=True, exist_ok=True)
+    note = None
+    if suffix == ".pdf":
+        pages = engine.preview(file.read_bytes(), ppi)
+    else:
+        # in the output folder, not the system's temporary one: Docker Desktop shares the user's folders only
+        with tempfile.TemporaryDirectory(dir=folder, prefix=".tabard-preview-") as scratch:
+            pages, note = _office(file, Path(scratch), ppi)
+    written = []
+    for number, png in enumerate(pages, start=1):
+        path = folder / f"{file.stem}-{number}.png"
+        path.write_bytes(png)
+        written.append(path)
+    return written, note
+
+
+def _office(file: Path, scratch: Path, ppi: float) -> tuple[list[bytes], str | None]:
+    """The pages of the Office file `file` as PNGs, by the first reader found, working in `scratch`.
+
+    Returns:
+        The PNGs and a note on what they do not show, or None.
+
+    Raises:
+        InvalidError: no reader is found, or the one found writes nothing.
+    """
+    copy = scratch / file.name
+    shutil.copyfile(file, copy)
+    printed = scratch / f"{file.stem}.pdf"
+    soffice = shutil.which("soffice") or shutil.which("libreoffice")
+    if soffice is not None:
+        # S603: LibreOffice with our own folder and the user's file as one argument each, no shell
+        _run([soffice, "--headless", "--convert-to", "pdf", "--outdir", str(scratch), str(copy)], "LibreOffice")
+        return _printed(printed, "LibreOffice", ppi), None
+    qlmanage = shutil.which("qlmanage") if sys.platform == "darwin" else None
+    if qlmanage is not None:
+        _run([qlmanage, "-t", "-s", "1600", "-o", str(scratch), str(copy)], "Quick Look")
+        drawn = scratch / f"{copy.name}.png"
+        if not drawn.is_file():
+            raise InvalidError(f"{file}: Quick Look drew nothing; {INSTALL}")
+        note = "Quick Look draws the first page only, as macOS sees it: install LibreOffice to see every page"
+        return [drawn.read_bytes()], note
+    docker = shutil.which("docker")
+    if docker is not None and _run([docker, "image", "inspect", IMAGE], "Docker", check=False):
+        mount = ["--rm", "--network", "none", "-v", f"{scratch}:/work", "-e", "HOME=/tmp", "--entrypoint", "soffice"]
+        command = ["--headless", "--convert-to", "pdf", "--outdir", "/work", f"/work/{copy.name}"]
+        _run([docker, "run", *mount, IMAGE, *command], "LibreOffice in Docker")
+        note = "LibreOffice in Docker has none of the kit's fonts: it shows substitutes"
+        return _printed(printed, "LibreOffice in Docker", ppi), note
+    raise InvalidError(f"{file}: {INSTALL}")
+
+
+def _run(command: list[str], reader: str, *, check: bool = True) -> bool:
+    """Run `command` (a reader's, without a shell) and say whether it succeeded.
+
+    Returns:
+        True when it exited with 0.
+
+    Raises:
+        InvalidError: `check` and it failed, with what it printed.
+    """
+    done = subprocess.run(command, capture_output=True, encoding="utf-8", errors="replace", check=False)  # noqa: S603  (an argument list of a tool found on PATH and file paths, no shell)
+    if check and done.returncode:
+        raise InvalidError(f"{reader} failed ({done.returncode}): {(done.stderr or done.stdout).strip()}")
+    return done.returncode == 0
+
+
+def _printed(pdf: Path, reader: str, ppi: float) -> list[bytes]:
+    """The pages of the PDF a reader printed, as PNGs.
+
+    Returns:
+        The PNGs.
+
+    Raises:
+        InvalidError: it printed none (a reader writes nothing for a file it cannot open).
+    """
+    if not pdf.is_file():
+        raise InvalidError(f"{reader} could not open the file: it printed no PDF")
+    return engine.preview(pdf.read_bytes(), ppi)

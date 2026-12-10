@@ -1,0 +1,41 @@
+# Steps in time, side by side on one line: each a short text under its stretch of the line.
+format = 1
+description = "The slide's point over three or four steps in time, side by side, each a short text (its date first) under its stretch of a line."
+grid = [
+  "title title  title title",
+  "first second third fourth",
+]
+rows = ["auto", 1]
+gap = "section"
+
+[areas.title]
+rule = "secondary"            # a short accent over the point: the line every slide starts from
+
+[areas.first]
+takes = "text"
+prompt = "2024: where it started"
+rule = "border-strong"
+rule-length = 1               # across the step: the steps' rules read as one line
+align = "left"
+
+[areas.second]
+takes = "text"
+prompt = "2025: what changed"
+rule = "border-strong"
+rule-length = 1
+align = "left"
+
+[areas.third]
+takes = "text"
+prompt = "2026: where it stands"
+rule = "border-strong"
+rule-length = 1
+align = "left"
+
+[areas.fourth]
+takes = "text"
+prompt = "Next: where it goes"
+rule = "border-strong"
+rule-length = 1
+align = "left"
+optional = true

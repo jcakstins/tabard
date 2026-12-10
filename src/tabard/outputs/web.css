@@ -1,0 +1,237 @@
+/* A report as a web page: the PDF's type scale, spaces and measure, set for a screen. Every colour, size, weight and
+   space is one of the brand's custom properties (outputs/html.py, `stylesheet`), a number in points (or a share, or a
+   weight) given its unit here: `* var(--rem)` turns points into the reader's own text size, kept in proportion. */
+
+* { box-sizing: border-box; }
+
+html { background: var(--color-background); }
+
+body {
+  margin: 0;
+  color: var(--text-color);
+  font-family: var(--font-body);
+  font-size: calc(var(--text-size) * var(--rem));
+  line-height: calc(1cap + var(--text-line-spacing) * 1em);
+  font-kerning: normal;
+  text-rendering: optimizeLegibility;
+}
+
+.measure {
+  max-width: calc((var(--measure) + 2 * var(--space-margin)) * var(--rem));
+  margin-inline: auto;
+  padding-inline: calc(var(--space-margin) * var(--rem));
+}
+
+main { padding-block: calc(var(--space-section) * var(--rem)) calc(var(--space-margin) * var(--rem)); }
+
+/* One rhythm: the gap between blocks and paragraphs, the section's space above a heading. */
+:where(main, .summary, .note, .card, .column, li, blockquote, .metric) > * { margin-block: 0; }
+:where(main, .summary, .note, .card, .column, li, blockquote) > * + * { margin-top: calc(var(--space-gap) * var(--rem)); }
+
+/* --- the title block --- */
+.title-block { padding-block: calc(var(--space-margin) * var(--rem)) 0; }
+.title-block:is([data-title="band"], [data-title="cover"]) {
+  padding-bottom: calc(var(--space-section) * var(--rem));
+  background: var(--cover-background);
+  color: var(--cover-text);
+}
+/* a cover: the first screen in the cover's colours, the title block at its foot, as on the first page */
+.title-block[data-title="cover"] { min-height: 100svh; display: flex; flex-direction: column; justify-content: flex-end; }
+/* the measure as wide as the content's: a flex item with auto margins would shrink to its title */
+.title-block[data-title="cover"] > .measure { width: 100%; }
+.title-block h1 {
+  margin: 0;
+  font-family: var(--font-heading);
+  font-size: calc(var(--cover-title-size) * var(--rem));
+  font-weight: var(--cover-title-weight);
+  line-height: calc(1cap + var(--text-heading-line-spacing) * 1em);
+  color: var(--text-heading);
+}
+.title-block:is([data-title="band"], [data-title="cover"]) h1 { color: var(--cover-title); }
+/* the rule over the title ([cover] rule): a hairline its share of the block's width */
+.title-block[data-rule] h1::before {
+  content: "";
+  display: block;
+  width: calc(var(--cover-rule-length) * 100%);
+  border-top: calc(var(--space-rule) * var(--rem)) solid var(--cover-rule);
+  margin-bottom: calc(var(--space-cell) * var(--rem));
+}
+.title-block .subtitle {
+  margin: calc(var(--space-gap) * var(--rem)) 0 0;
+  font-size: calc(var(--cover-subtitle-size) * var(--rem));
+  line-height: calc(1cap + var(--text-heading-line-spacing) * 1em);
+  color: var(--text-muted);
+}
+.title-block .meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: calc(var(--space-gap) * var(--rem));
+  margin: calc(var(--space-section) * var(--rem)) 0 0;
+  font-size: calc(var(--cover-size) * var(--rem));
+  color: var(--text-muted);
+}
+.title-block:is([data-title="band"], [data-title="cover"]) :is(.subtitle, .meta) { color: var(--cover-text); }
+/* The kit's art (outputs/web.py, `_art`): a sheet of the paper's shape per mode, behind what holds it and scrolling
+   with it. The page's sheet repeats down the page, one a paper's height at the window's width, as behind each page;
+   under a cover it is hidden. A cover's own sheet covers the cover, its foot at the cover's, as the title block is. */
+body { position: relative; }
+.art {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background-size: 100% auto;
+  background-repeat: repeat-y;
+}
+.title-block[data-title="cover"] { position: relative; z-index: 0; }
+.title-block > .art { background-size: cover; background-repeat: no-repeat; background-position: bottom; }
+
+/* the summary is the first page when printed; the report proper starts on the next */
+@media print { .summary { break-after: page; } }
+
+.logo { display: block; height: calc(var(--space-logo) * var(--rem)); margin-bottom: calc(var(--space-gap) * var(--rem)); }
+.logo[data-place$="right"] { margin-left: auto; }
+
+/* a margin's line: its areas at the row's start, middle and end, as on paper; the text's own margin sets it apart */
+.running {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  gap: calc(var(--space-gap) * var(--rem));
+  padding-block: calc(var(--space-gap) * var(--rem));
+}
+.running > div { display: flex; align-items: center; gap: calc(var(--space-gap) * var(--rem)); }
+.running > [data-align="center"] { justify-content: center; }
+.running > [data-align="right"] { justify-content: flex-end; }
+.running .area > * { margin-block: 0; }
+.running img { display: block; }
+
+/* --- prose --- */
+h2, h3, h4, h5, h6 {
+  font-family: var(--font-heading);
+  font-weight: var(--text-heading-weight);
+  line-height: calc(1cap + var(--text-heading-line-spacing) * 1em);
+  color: var(--text-heading);
+}
+:is(main, .summary) > :is(h2, h3, h4, h5, h6):not(:first-child) { margin-top: calc(var(--space-section) * var(--rem)); }
+h2 { font-size: calc(var(--heading-0) * var(--rem)); }
+h3 { font-size: calc(var(--heading-1) * var(--rem)); }
+h4 { font-size: calc(var(--heading-2) * var(--rem)); }
+h5 { font-size: calc(var(--heading-3) * var(--rem)); }
+h6 { font-size: calc(var(--heading-4) * var(--rem)); }
+strong { font-weight: var(--text-strong-weight); }
+a { color: var(--text-link); text-decoration: underline; }
+ul, ol { padding-inline-start: calc(var(--space-pad) * var(--rem)); }
+li + li { margin-top: calc(var(--text-line-spacing) * 1em); }
+blockquote {
+  padding-inline-start: calc(var(--space-pad) * var(--rem));
+  margin-inline: 0;
+  border-inline-start: calc(var(--space-rule) * var(--rem)) solid var(--quote-rule);
+  font-family: var(--quote-font);
+  font-size: calc(var(--quote-size) * var(--rem));
+  font-style: var(--quote-style);
+  font-weight: var(--quote-weight);
+  color: var(--quote-color);
+}
+hr { border: 0; border-top: calc(var(--space-rule) * var(--rem)) solid var(--text-rule); }
+code { font-family: var(--font-mono); font-size: calc(var(--code-size) * var(--rem)); color: var(--code-color); }
+pre {
+  overflow-x: auto;
+  padding: calc(var(--space-pad) * var(--rem));
+  border-radius: calc(var(--space-radius) * var(--rem));
+  background: var(--code-background);
+}
+
+/* --- boxes: notes, cards, metric tiles; rows of them --- */
+.row { display: grid; grid-template-columns: repeat(var(--count), minmax(0, 1fr)); gap: calc(var(--space-gap) * var(--rem)); }
+.note, .card, .metric {
+  padding: calc(var(--space-pad) * var(--rem));
+  border: calc(var(--space-rule) * var(--rem)) solid var(--box-border);
+  border-radius: calc(var(--space-radius) * var(--rem));
+}
+.note { --box-border: var(--note-kind); background: var(--note-kind-fill); color: var(--note-text); font-size: calc(var(--note-size) * var(--rem)); }
+.note[data-kind="info"] { --note-kind: var(--note-info); --note-kind-fill: var(--note-info-fill); }
+.note[data-kind="success"] { --note-kind: var(--note-success); --note-kind-fill: var(--note-success-fill); }
+.note[data-kind="warning"] { --note-kind: var(--note-warning); --note-kind-fill: var(--note-warning-fill); }
+.note[data-kind="danger"] { --note-kind: var(--note-danger); --note-kind-fill: var(--note-danger-fill); }
+.note :is(.note-kind, .note-title) { font-size: calc(var(--note-title-size) * var(--rem)); font-weight: var(--note-title-weight); }
+.note > :is(.note-kind, .note-title) + * { margin-top: calc(var(--text-title-gap) * 1em); }
+.card { --box-border: var(--card-border); background: var(--card-background); color: var(--card-text); font-size: calc(var(--card-size) * var(--rem)); }
+.card-title {
+  font-family: var(--font-heading);
+  font-size: calc(var(--card-title-size) * var(--rem));
+  font-weight: var(--card-title-weight);
+  color: var(--card-title);
+}
+.card > .card-title + * { margin-top: calc(var(--text-title-gap) * 1em); }
+.metric { --box-border: var(--metric-border); background: var(--metric-background); }
+.metric-value {
+  font-family: var(--font-heading);
+  font-size: calc(var(--metric-value-size) * var(--rem));
+  font-weight: var(--metric-value-weight);
+  line-height: calc(1cap + var(--text-heading-line-spacing) * 1em);
+  color: var(--metric-value);
+}
+.metric-label, .metric-change { font-size: calc(var(--metric-label-size) * var(--rem)); color: var(--metric-label); }
+.metric-label { margin-top: calc(var(--space-cell) * var(--rem)); }
+.metric-change { color: var(--metric-change); }
+
+/* --- tables, figures, images --- */
+.table { overflow-x: auto; }
+/* A live chart's values (outputs/html.py, `data_table`): read by screen readers, reached by Tab, seen only when
+   focused, under the chart. */
+.chart-data:not(:focus-within) {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.chart-data { overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; font-size: calc(var(--table-size) * var(--rem)); color: var(--table-text); }
+th, td { padding: calc(var(--space-cell) * var(--rem)); text-align: left; vertical-align: top; }
+th { background: var(--table-header); color: var(--table-header-text); font-weight: var(--table-header-weight); }
+tbody tr { border-top: calc(var(--space-rule) * var(--rem)) solid var(--table-border); }
+.number { text-align: right; font-variant-numeric: tabular-nums; }
+caption, figcaption {
+  caption-side: bottom;
+  margin-top: calc(var(--space-cell) * var(--rem));
+  font-size: calc(var(--text-caption-size) * var(--rem));
+  text-align: left;
+  color: var(--text-muted);
+}
+/* A table's CSV (outputs/html.py, `download`): a quiet link under it, at its right; never printed. */
+.download {
+  display: block;
+  margin-top: calc(var(--space-cell) * var(--rem));
+  font-size: calc(var(--text-caption-size) * var(--rem));
+  text-align: right;
+  color: var(--text-muted);
+}
+@media print { .download { display: none; } }
+/* A live diagram's breadcrumb and note (js/diagram-live.js): the page's text, at a caption's size, never scaled with
+   the drawing. */
+div[data-live] {
+  margin-block: calc(var(--space-cell) * var(--rem));
+  font-size: calc(var(--text-caption-size) * var(--rem));
+}
+figure { margin: 0; }
+.drawing, figure img { display: block; width: 100%; height: auto; }
+
+/* --- the light and dark switch --- */
+.mode-switch {
+  position: fixed;
+  z-index: 1; /* over a cover, which stacks its art under its text (z-index 0) */
+  top: calc(var(--space-gap) * var(--rem));
+  right: calc(var(--space-gap) * var(--rem));
+  padding: calc(var(--space-cell) * var(--rem)) calc(var(--space-pad) * var(--rem));
+  border: calc(var(--space-rule) * var(--rem)) solid var(--color-border);
+  border-radius: calc(var(--space-radius) * var(--rem));
+  background: var(--color-surface);
+  color: var(--running-text);
+  font: inherit;
+  font-size: calc(var(--running-size) * var(--rem));
+  cursor: pointer;
+}
+.mode-switch:hover { border-color: var(--color-border-strong); color: var(--text-color); }

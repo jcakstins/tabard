@@ -1,0 +1,17 @@
+# Where a new part of the talk begins; its deck numbers the chapters.
+format = 1
+description = "Where a new part of the talk begins: its number over its title, large."
+grid = ["chapter", "title"]
+gap = "gap"
+
+[areas.chapter]
+takes = "deck"
+show = ["chapter"]
+font = "heading"
+size = "heading"
+color = "text-muted"
+rule = "secondary"
+align = "bottom-left"
+
+[areas.title]
+size = "title"

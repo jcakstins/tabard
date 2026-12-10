@@ -1,0 +1,136 @@
+# Moraine, a built-in theme: technical, an instrument panel. A grotesk for text (Space Grotesk) and its monospaced
+# sibling for headings and numbers (Space Mono); cool greys, one teal; tight space, striped tables. Its slides carry a
+# ridge (a made-up terrain, drawn for the theme) in the top margin and open on the ink ground under
+# the whole terrain; numbers sit in a readout band, a figure's reading in a mono panel; its full-look reports
+# (plain=False) open on an ink cover page. Light and dark. Fonts: Space Grotesk and Space Mono, SIL Open Font
+# License 1.1 (fonts/OFL-*.txt).
+name = "Moraine"
+
+[colors.light]
+background = "#F3F5F8"
+surface = "#FFFFFF"
+sunken = "#E7EBF0"
+border = "#D2D9E2"
+border-strong = "#97A3B3"
+text = "#131A23"
+text-muted = "#4C5868"
+primary = "#0B6E69"
+secondary = "#0B6E69"
+series = ["#0B6E69", "#3D7FC4", "#C2761A", "#7C5CC6", "#B8465A"]
+
+[colors.dark]
+background = "#0E1319"
+surface = "#151C24"
+sunken = "#1B232D"
+border = "#27313D"
+border-strong = "#435062"
+text = "#DCE3EB"
+text-muted = "#93A0B0"
+primary = "#3CC3B7"
+on-primary = "#0E1319"
+secondary = "#3CC3B7"
+series = ["#3CC3B7", "#62A4EA", "#E2A346", "#A28CEA", "#E47B8E"]
+
+[fonts]
+heading = "fonts/SpaceMono-Bold.ttf"
+body = ["fonts/SpaceGrotesk-Regular.ttf", "fonts/SpaceGrotesk-Bold.ttf"]
+
+[type]
+ratio = 1.25
+
+[type.page]
+base = 9.5
+
+[type.slide]
+base = 20
+
+[type.slide.steps]
+title = 5
+
+[space.page]
+margin = 16
+gap = 3
+section = 7
+pad = 3.5
+cell = 1.5
+radius = 1
+rule = 0.2
+
+[space.slide]
+margin = 12
+gap = 5
+section = 9
+pad = 6
+cell = 2.5
+radius = 1.5
+rule = 0.35
+
+[page]
+title = "cover"
+running = "full"
+
+[art]
+[[art.cover]]          # the terrain's contour lines over the report's ink cover page, as on the deck's
+asset = "assets/contours.svg"
+box = [0, 0, 1, 1]
+opacity = 0.4
+
+[[art.slide]]                # the terrain's ridge, seen from the side, in the top margin of every slide
+asset = "assets/ridge.svg"
+box = [0.5, 0, 0.5, 0.063]
+opacity = 0.7
+
+[text]
+heading-weight = 700
+strong-weight = 700
+line-spacing = 0.6
+heading-line-spacing = 0.3
+
+[quote]                      # a quote read off an instrument: the mono, ruled in teal
+color = "text"
+size = "heading"
+font = "heading"
+weight = 700
+style = "normal"
+rule = "primary"
+
+[table]
+header = "text"
+header-text = "surface"
+header-weight = 700
+stripes = true
+
+[metric]
+value-weight = 700
+label-size = "body"
+
+[card]
+title-weight = 700
+
+[cover]                      # the report's cover page: the ink, the title in the mono
+background = "text"
+title = "surface"
+text = "surface"
+title-size = "display"
+title-weight = 700
+rule = "none"                # no hairline over the title: the cover has its own signature
+
+[chart]
+ticks = true
+ramp-end = "primary"
+bar-radius = 0
+aspect = 0.32
+line = 0.22
+
+[diagram]
+icon = "primary"
+highlight = "primary"
+radius = 0.25
+box-radius = 0.25
+
+[plain]                      # on paper: the theme's plain look and a light table head, no ink rows
+table.header = "sunken"
+table.header-text = "text"
+
+[layout]
+paths = ["layouts"]

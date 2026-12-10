@@ -1,0 +1,10 @@
+# The README banner's kit: tabard's own theme and its paper, with one layout of its own (.tabard/layouts/banner.toml).
+name = "tabard"
+
+[colors.light]
+primary = "#141922"
+background = "#F3F4F7"
+
+[colors.dark]
+primary = "#E7EAF0"
+background = "#0D1015"

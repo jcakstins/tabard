@@ -1,0 +1,40 @@
+vega.min.js is build/vega.min.js of vega 6.4.0 and vega-lite.min.js is build/vega-lite.min.js of vega-lite 6.4.1, both
+unmodified. tabard runs them in V8 (mini-racer) to draw charts as SVG, and inlines the same two files in the HTML it
+writes, so a static chart and a live one come from one Vega.
+
+    sha256 of vega.min.js:       8f6a3587cf8d4f42c7e08120e3eb05d067e746d554e39d2dcf52acc0bd5ba28f
+    from: https://registry.npmjs.org/vega/-/vega-6.4.0.tgz (build/vega.min.js)
+    sha256 of vega-lite.min.js:  6d5035fdd429b4bc6f91f3754426c3f516f3dbd8e08b105cfc2496bed4ebd254
+    from: https://registry.npmjs.org/vega-lite/-/vega-lite-6.4.1.tgz (build/vega-lite.min.js)
+
+Source code:
+    vega 6.4.0:       https://github.com/vega/vega/tree/v6.4.0
+    vega-lite 6.4.1:  https://github.com/vega/vega-lite/tree/v6.4.1
+
+Licences:
+
+vega and vega-lite: BSD-3-Clause (LICENSE, beside this file). vega: Copyright (c) 2015-2023, University of Washington
+Interactive Data Lab. vega-lite: Copyright (c) 2015, University of Washington Interactive Data Lab. vega-lite.min.js
+holds vega-lite and the vega-util, vega-event-selector and vega-expression code it uses (same holder, same licence).
+
+vega.min.js also holds these packages, under these licences:
+
+    d3-array, d3-color, d3-delaunay, d3-dispatch, d3-dsv, d3-force, d3-format, d3-geo, d3-geo-projection,
+    d3-hierarchy, d3-interpolate, d3-path, d3-quadtree, d3-scale, d3-scale-chromatic, d3-shape, d3-time,
+    d3-time-format, d3-timer: ISC (releases from 2021 on; earlier ones BSD-3-Clause, the terms of LICENSE beside
+    this file), Copyright Mike Bostock
+    internmap: ISC, Copyright Mike Bostock
+    topojson-client: ISC, Copyright Mike Bostock
+    delaunator: ISC, Copyright (c) 2021, Mapbox
+    robust-predicates: Unlicense (public domain), Vladimir Agafonkin
+
+The ISC licence, as each of those packages states it:
+
+    Permission to use, copy, modify, and/or distribute this software for any purpose with or without fee is hereby
+    granted, provided that the above copyright notice and this permission notice appear in all copies.
+
+    THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL WARRANTIES WITH REGARD TO THIS SOFTWARE INCLUDING ALL
+    IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR ANY SPECIAL, DIRECT,
+    INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS, WHETHER IN
+    AN ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF OR IN CONNECTION WITH THE USE OR
+    PERFORMANCE OF THIS SOFTWARE.

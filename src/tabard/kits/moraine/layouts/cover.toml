@@ -1,0 +1,40 @@
+# Moraine's cover, dark in every mode: contour lines of a made-up terrain on the right, the title in the mono, the
+# subtitle in teal, who and when at the foot.
+format = 1
+description = "The deck's first slide on the ink ground in every mode: contour lines at the right, its title in the mono, a teal subtitle, the author and date at the foot."
+background = "#0E1319"
+number = false
+kit-art = false               # the strip would sit on the whole terrain
+grid = [
+  "title    .",
+  "subtitle .",
+  "byline   .",
+]
+columns = [3, 2]
+rows = [1, "auto", "auto"]
+gap = "section"
+
+[[art]]
+asset = "assets/contours.svg"
+box = [0, 0, 1, 1]
+opacity = 0.45
+
+[areas.title]
+size = "display"
+color = "#DCE3EB"
+align = "bottom-left"
+
+[areas.subtitle]
+takes = "text"
+prompt = "What the deck is about, in a line"
+size = "heading"
+color = "#3CC3B7"
+optional = true
+
+[areas.byline]
+takes = "deck"
+show = ["author", "date"]
+size = "caption"
+color = "#93A0B0"
+rule = "#3CC3B7"
+align = "bottom-left"

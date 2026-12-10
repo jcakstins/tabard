@@ -1,0 +1,52 @@
+# badge.toml: a name badge for a lanyard, drawn for A6 upright (105 by 148 mm), centred: the event in a band of the
+# kit's primary colour across the top (into the bleed), the name large in the middle, the role and the organisation
+# under it, the logo, and the ticket's kind in a strip across the foot.
+format = 1
+medium = "page"
+description = "A name badge: the event in a band, the name large, role and organisation, the logo, the ticket's kind."
+paper = "a6"
+
+[areas.event]              # the event's name, on the kit's colour
+takes = "text"
+box = [0, 0, 105, 30]
+fill = "primary"
+color = "on-primary"
+size = "heading"
+font = "heading"
+align = "bottom"
+optional = true
+
+[areas.name]               # read from a few steps away
+takes = "text"
+box = [8, 42, -8, 32]
+size = "title"
+font = "heading"
+align = "bottom"
+
+[areas.role]
+takes = "text"
+box = [8, 77, -8, 8]
+color = "text-muted"
+align = "top"
+optional = true
+
+[areas.organisation]
+takes = "text"
+box = [8, 86, -8, 8]
+weight = 600
+align = "top"
+optional = true
+
+[areas.logo]
+takes = "logo"
+box = [27.5, -34, 50, 14]
+align = "center"
+
+[areas.ticket]             # what kind of ticket: Speaker, Staff, Guest
+takes = "text"
+box = [0, -14, 105, 14]
+fill = "sunken"
+size = "caption"
+weight = 600
+align = "center"
+optional = true

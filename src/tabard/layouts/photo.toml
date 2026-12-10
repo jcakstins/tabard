@@ -1,0 +1,16 @@
+# A photo that is the slide. Its title sits under it, on the page: text over a photo reads in every kit only on a veil
+# too dark to show the photo, so tabard's own layout keeps them apart (a kit's own may set text over a veiled photo).
+format = 1
+description = "A photo across the slide, running off its top and sides, the slide's point under it."
+grid = ["photo", "title"]
+rows = [1, "auto"]
+gap = "section"
+number = false
+kit-art = false               # a photo runs off the slide: the kit's art would show in pieces beside it
+
+[areas.photo]
+takes = "image"
+bleed = true
+
+[areas.title]
+size = "heading"

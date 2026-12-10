@@ -1,0 +1,372 @@
+# tabard's own theme, built in: used when nothing names another brand, and the source of every font, [type], [space],
+# [page] and element style a kit leaves out (docs/design.md, "Brand kits"). Cool paper, an ink primary, a red
+# secondary kept small (thin accents, links, rules: never a fill, and apart from the negative status red, which a note
+# also names in a word), light and dark. Fonts: Figtree (text, static weights: fonts/NOTICE) and IBM Plex Mono (code),
+# SIL Open Font License 1.1, licences in fonts/. Element styles name roles and type elements, never a hex or a size;
+# text stays on roles readable in any kit. Its slide layouts are tabard's own (src/tabard/layouts).
+name = "tabard"
+
+[colors.light]
+background = "#F3F4F7"
+surface = "#FFFFFF"
+sunken = "#E9ECF1"
+border = "#D9DDE5"
+border-strong = "#B4BBC8"
+text = "#141922"
+text-muted = "#535D6E"
+primary = "#141922"
+on-primary = "#FFFFFF"
+secondary = "#C23A2B"
+positive = "#1A7A4E"
+caution = "#7A5300"
+info = "#1F5FB8"
+negative = "#B91C1C"
+positive-soft = "#E6F3EC"  # light tints of each status hue: a mix with the dark text-safe colour turns muddy
+caution-soft = "#FBF1DC"
+info-soft = "#E7EEFA"
+negative-soft = "#FDECEC"
+series = ["#2976D4", "#1BAF7A", "#EDA100", "#6250D6", "#E87BA4"]  # each holds a label at 4.5:1 in white or text
+
+[colors.dark]
+background = "#0D1015"
+surface = "#151920"
+sunken = "#1D222B"
+border = "#2A313D"
+border-strong = "#3D4655"
+text = "#E7EAF0"
+text-muted = "#9EA7B7"
+primary = "#E7EAF0"
+on-primary = "#0D1015"
+secondary = "#EF7A62"
+positive = "#4CC88C"
+caution = "#EAB152"
+info = "#6AA8F0"
+negative = "#F87171"
+positive-soft = "#11261C"
+caution-soft = "#2A2314"
+info-soft = "#13223A"
+negative-soft = "#2C1717"
+series = ["#3987E5", "#199E70", "#C98500", "#9085E9", "#D55181"]
+
+[fonts]
+heading = [
+    "fonts/Figtree-Regular.ttf",
+    "fonts/Figtree-Italic.ttf",
+    "fonts/Figtree-SemiBold.ttf",
+    "fonts/Figtree-SemiBoldItalic.ttf",
+    "fonts/Figtree-Bold.ttf",
+]
+body = [
+    "fonts/Figtree-Regular.ttf",
+    "fonts/Figtree-Italic.ttf",
+    "fonts/Figtree-SemiBold.ttf",
+    "fonts/Figtree-SemiBoldItalic.ttf",
+    "fonts/Figtree-Bold.ttf",
+]
+mono = [
+    "fonts/IBMPlexMono-Regular.ttf",
+    "fonts/IBMPlexMono-Italic.ttf",
+    "fonts/IBMPlexMono-Bold.ttf",
+    "fonts/IBMPlexMono-BoldItalic.ttf",
+]
+
+[type]
+ratio = 1.25             # each step of the scale is this many times the one below
+
+[type.steps]             # each element's size in steps from the base (body = 0)
+display = 6              # the largest: a cover's title, numbers set to be seen across a room
+title = 4
+heading = 2
+body = 0
+caption = -1
+label = -1
+table = -1
+
+[type.page]              # points, on a report page
+base = 10.5
+minimum = 7.5            # nothing is set smaller; what cannot fit is a lint problem
+
+[type.page.steps]        # where a page's steps differ from [type.steps]: nowhere
+
+[type.slide]             # points, on a 16:9 slide
+base = 22                # read across a room: titles near PowerPoint's 36 to 44, body text near its 24
+minimum = 14
+
+[type.slide.steps]       # where a slide's steps differ from [type.steps]
+table = 0                # a table read across a room at the body's size
+
+[space.page]             # millimetres: one rhythm for everything on a page
+margin = 22              # page edge to content
+gap = 4                  # between blocks and paragraphs, and between items side by side
+section = 10             # above a heading
+pad = 5                  # inside a box: a note, a card, a metric, a code block
+cell = 2                 # small space: inside a table cell, under a title, between a figure or table and its caption
+radius = 2               # the corners of every box
+rule = 0.25              # the width of every line
+logo = 7                 # the height of the logo
+
+[space.slide]
+margin = 14
+gap = 6
+section = 12
+pad = 8
+cell = 3
+radius = 3
+rule = 0.4
+logo = 7                 # half the margin, so the logo sits in it with room around
+
+[page]
+paper = "a4"             # a report's paper, a format: a4, us-letter, a5, "a4 landscape", "170x240 mm" (tb.FORMATS)
+title = "cover"          # a report's title block: plain (on the paper), band (across the page, in [cover]'s colours) or
+                         # cover (a first page of its own in [cover]'s colours), in either look; a report's
+                         # title_block= overrides it. The first page is page layout report-<title>, a file of that
+                         # name in a kit's layouts its own
+running = "quiet"        # beside the content from page 2 on: quiet (the page number) or full (the title above; the
+                         # author and the page number below): page layout report-<running>
+logo = "none"            # where the first logo sits on every page and slide: top-left, top-right, bottom-left,
+                         # bottom-right, none (a slide layout may place it elsewhere)
+figure-shrink = 0.75     # a report's figure that misses the foot of a page is drawn shorter to fill the room left when
+                         # that is at least this share of its height (text kept at its size); else it moves whole
+lead-in = 3              # a paragraph of at most this many lines that leads into what follows (ends with a colon, or
+                         # comes just before a table, figure or image) moves with it to the next page; 0: none
+
+[art]                    # the kit's own art: SVGs (paths in this folder, as [logos]) and shapes, behind the content
+opacity = 1              # how strongly art is drawn, 0 (not at all) to 1, where a piece sets no opacity: the kit's and
+                         # its layouts' [[art]]
+under-content = 0        # the most opacity slide art may have under a slide's content (lint names each place it is
+                         # stronger): 0, clear of content; 1, anywhere
+slide = []               # behind every slide, under its layout's art: [[art.slide]] tables, as a layout's [[art]]
+                         # (asset or shape and color, box in shares of the slide, opacity); a layout opts out with
+                         # kit-art = false
+page = []                # behind every page of a report but a cover: [[art.page]] tables, box in shares of the paper
+# behind a report's cover page (`[page] title = "cover"`), in place of page: [[art.cover]] tables, as page
+cover = []
+
+[print]                  # what a page to print keeps to: how far in from its edge print is safe, in millimetres
+office = 5               # a home or office printer prints no nearer (they leave 3 to 6 mm blank): a plain report's
+                         # title band stops here, and `lint` names a report's text or logo outside it
+trim = 3                 # a print shop wants text and logos this far inside the trim (the usual safe zone): `lint`
+                         # names a document's text or logo outside it
+guide = "negative"       # the colour role of the line `save(..., show_safe=True)` draws at the safe edge
+minimum = 0              # the smallest text a page layout's area may print at, in points (`lint` names one set
+                         # smaller); 0: no rule beyond [type.page] minimum
+avoid-white = false      # true: `lint` names pure white (#FFFFFF) on a page layout (paper, text, fill, art)
+avoid-black = false      # true: `lint` names pure black (#000000) on a page layout, for a shop that wants rich black
+
+[derive]                 # how the colours a mode leaves out are made from those it gives
+background-light = "#FFFFFF"   # a light mode's background when it gives none: white paper
+background-dark = "#121212"    # a dark mode's: the dark grey of Material Design's dark theme
+text-tint = 0.12         # text: the ink (black or white, whichever reads better) moved this share toward primary
+muted-share = 0.3        # text-muted: text moved this share toward background
+surface-lift = 0.04      # surface: background moved this share toward white
+sunken-share = 0.05      # sunken: background moved this share toward the ink
+soft-share = 0.12        # primary-soft and each status -soft: background moved this share toward the colour
+border-share = 0.12      # border: background moved this share toward text
+border-strong-share = 0.28
+positive-hue = 150       # degrees on the colour wheel: green
+caution-hue = 40         # amber
+info-hue = 215           # blue
+negative-hue = 0         # red
+status-lightness = 0.38  # where a derived status colour starts; it then moves toward the ink until it reads (4.5:1)
+status-saturation = 0.65
+series-length = 5        # a derived series: primary, then hues evenly spaced round the wheel from it
+series-lightness = 0.45  # on a light page; 1 minus it on a dark one
+series-saturation = 0.55
+series-distance = 20     # the least CIE76 ΔE between two series colours: under the closest pair of Tableau 10 (25.9),
+                         # Okabe-Ito (26.4) and matplotlib's tab10 (27.7), nine times the just-noticeable 2.3
+step = 0.01              # how much a share changes at a time while a colour is fitted to the contrast it needs
+
+[text]
+color = "text"
+heading = "text"
+link = "text"            # underlined; text, as every kit takes this default and not every secondary reads as text
+muted = "text-muted"     # captions, quotes, the meta lines of a title block
+rule = "secondary"       # a horizontal rule: a thin accent
+size = "body"
+heading-size = "heading"
+caption-size = "caption"
+heading-weight = 600     # 100 (thin) to 900 (black); 400 is regular, 700 bold; the fonts above draw 400, 600, 700
+strong-weight = 600
+line-spacing = 0.7       # the space between two lines of a paragraph, as a share of the text size
+heading-line-spacing = 0.35   # the same for a heading or a title
+title-gap = 1            # under a box's title (a card's, a note's), in ems of its text: more than line-spacing
+
+[quote]                  # Markdown's `> ...`: quiet here; a kit sets it large and ruled for pull quotes
+color = "text-muted"
+size = "body"
+font = "body"
+weight = 400
+style = "italic"         # normal or italic
+rule = "secondary"       # a line down its left side in a role, or none
+
+[code]
+color = "text"
+background = "sunken"
+size = "caption"
+
+[table]
+header = "sunken"
+header-text = "text"
+header-weight = 600
+text = "text"
+stripes = false
+stripe = "sunken"
+border = "border"
+size = "table"
+split-rows = 2           # a table too long for a page splits leaving at least this many rows on each page
+
+[note]                   # each kind's colour (the note's outline); its fill is that role's -soft
+info = "info"
+success = "positive"
+warning = "caution"
+danger = "negative"
+text = "text"
+size = "body"
+title-size = "body"
+title-weight = 600
+
+[metric]                 # a tile: one number at a glance
+background = "surface"
+border = "border"
+value = "text"
+label = "text-muted"
+change = "text-muted"
+value-size = "heading"
+value-weight = 600
+label-size = "body"      # read with the number, not as its footnote
+
+[card]
+background = "surface"
+border = "border"
+title = "text"
+text = "text"
+title-size = "body"
+title-weight = 600
+size = "body"
+
+[cover]                  # a report's title block: its sizes, its rule, its colours when [page] title is band or cover
+background = "text"     # ink, readable under surface text in any kit; the red secondary never fills
+title = "surface"
+text = "surface"
+rule = "secondary"       # the short red hairline over the title, as on the deck's cover (a role, or none)
+rule-length = 0.12       # the rule's length as a share of the title block's width, as [slide] rule-length
+title-size = "display"   # the cover's title as large as the deck's
+subtitle-size = "heading"
+size = "body"            # the author and the date
+title-weight = 700
+
+[running]                # the running text [page] running places: title, author, page number; a slide's number
+text = "text-muted"
+size = "label"
+
+[diagram]                # lengths in ems of `size`, the label size
+background = "none"      # clear: the slide or the page, and its art, show through (or a role: a ground of its own)
+node = "surface"
+node-border = "border"
+text = "text"
+detail = "text-muted"
+icon = "primary"
+icon-fill = "sunken"     # fills stay neutral: colour marks (outlines, icons, links), it never fills
+highlight = "secondary"
+highlight-fill = "surface"
+box = "sunken"
+box-border = "border"
+box-label = "text-muted"
+link = "border-strong"
+link-label = "text-muted"
+tooltip = "surface"      # a node's or a link's tooltip, in HTML
+control = "text-muted"   # the icons of the zoom and fit buttons, in HTML (on `node`, outlined in `node-border`)
+control-off = "border-strong"  # a button's icon while it does nothing (previous and next while scenes play)
+focus = "info"           # what has the keyboard's focus, in HTML: a thin rounded ring (3:1 or more on what is round it)
+focus-ground = "info-soft"  # ... and a focused drawing's soft tint
+live-ground = "sunken"   # a live drawing's band in HTML, on screen only: a ground a shade off the page's (or none)
+live-edge = "border"     # its hairline (or none)
+size = "label"
+detail-size = "caption"
+link-size = "caption"
+box-size = "caption"
+weight = 600
+detail-weight = 400
+padding = 0.8
+tile = 2.2
+icon-size = 1.3
+gap = 0.7
+leading = 0.5
+radius = 0.6
+line = 0.08
+node-width = 7
+box-padding = 1.2
+box-radius = 0.8
+link-line = 0.1
+highlight-line = 0.18
+bend = 0.6
+arrow = 0.7
+arrow-width = 0.55
+dash = 0.4
+node-gap = 1.4
+layer-gap = 2.6
+label-layer-gap = 1.3     # with link labels: either side of a label, half the layer gap
+link-gap = 0.8
+label-gap = 0.3
+margin = 0.5
+halo = 0.1               # what a scene brings: its outline traced this much wider, in `highlight`, under it (a link:
+                         # drawn in `highlight` at its own width)
+enter = 400              # milliseconds a node a scene brings takes to fade and grow in (`[motion] easing`: out)
+draw = 900               # milliseconds a link a scene brings takes to draw from its source to its target, after them
+draw-stagger = 450       # milliseconds between the starts of two links of a scene: one after another, overlapping
+draw-easing = [0.65, 0, 0.35, 1]  # a link's pace as it draws: cubic-bezier, slow in and slow out
+flow-dash = 0.5          # a playing scene's links carry dashes this long, as long apart, moving towards their target ...
+flow-speed = 2.5         # ... this many ems a second
+frame-rate = 24          # frames a second of a GIF of a diagram's scenes
+
+[chart]                 # Vega-Lite charts and tb.chart(); lengths in ems of `size`, the label size
+text = "text"            # the chart's title, text marks
+label = "text-muted"     # axis and legend labels and titles
+axis = "border-strong"   # axis lines, ticks
+grid = "border"
+gridlines = true         # across the value axes only, never across categories
+ticks = false
+label-angle = 0          # degrees the category labels across the chart turn: 0 upright, so they read
+tooltip = "surface"      # a live chart's tooltip, in HTML
+ramp-start = "sunken"    # colour for a quantity runs from this role (the smallest value) ...
+ramp-end = "info"        # ... to this one (the largest)
+size = "label"
+title-size = "body"
+title-weight = 600
+weight = 400
+aspect = 0.45            # height as a share of width where neither the place nor the chart sets one
+line = 0.2
+point = 0.7
+bar-radius = 0.2
+step = 2.4
+rule = 0.08
+legend = "top"           # over the plot, read before the data and near it: right, top, bottom or left
+tick-gap = 4             # the room a value axis gives each labelled tick: about 5 or 6 on a slide's chart
+axis-title-gap = 1       # between an axis's labels and its title: more than a line's 0.7, so it reads as a title
+padding = 0.4
+
+[slide]                  # what every slide layout shares; the layouts decide the rest, [running] the slide number
+title-size = "heading"   # a slide's title, where its layout sets no size
+body-position = 0.4      # where content set in an area's middle sits in the room it leaves: 0 top, 0.5 middle, 1 bottom
+figure-share = 0.667     # the share of the width a figure takes beside text: two thirds, the text the rest
+rule-length = 0.12       # an area's rule (the hairline over it) as a share of the area's width, where the layout sets
+                         # none: a short accent (1 spans the area)
+logo-clear = 6           # millimetres between the logo and the content, at least: the gap between blocks
+
+[motion]                 # an HTML slideshow: each piece of a slide (each area, a body item by item) fades in, rises;
+                         # nothing moves for a reader whose system asks for reduced motion
+duration = 520           # milliseconds one piece takes
+stagger = 90             # milliseconds between the starts of two pieces
+rise = 4                 # millimetres on the slide a piece rises
+easing = [0.16, 1, 0.3, 1]   # cubic-bezier(x1, y1, x2, y2): a quick start that settles slowly
+scene = 1500             # milliseconds a diagram's scene holds once what it brings is in, while it plays (in HTML
+                         # and a GIF): the last line reaching its node is the cue that the next comes
+
+[plain]                  # the plain look, for paper: a report's unless it asks for plain=False. Keys of this file,
+                         # laid over the kit; a kit's own [plain] adds to them. The page only: white paper, no art.
+                         # Not the title block ([page] title, [cover]): the same in both looks
+colors.light.background = "#FFFFFF"
+art.page = []
+
+[layout]                 # the theme's own slide layouts (not filled into other kits: a kit names its own)
+paths = ["layouts"]

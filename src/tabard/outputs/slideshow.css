@@ -1,0 +1,101 @@
+/* A deck to present from: one slide at a time, as large as the window allows, its layers stacked; the speaker's notes
+   under it when asked for; the controls below. Every colour, size, space and duration is one of the brand's custom
+   properties (outputs/html.py, `stylesheet`): numbers without a unit, given theirs here. */
+
+* { box-sizing: border-box; }
+
+html, body { height: 100%; margin: 0; }
+
+body {
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) auto;
+  overflow: hidden;
+  background: var(--color-background);
+  color: var(--text-color);
+  font-family: var(--font-body);
+  font-size: calc(var(--text-size) * var(--rem));
+  line-height: calc(1cap + var(--text-line-spacing) * 1em);
+}
+
+.deck { min-height: 0; }
+
+/* The glyph outlines every slide draws from: carried once, shown nowhere, taking no room. */
+.shared { position: absolute; }
+
+.slide { display: none; height: 100%; grid-template-rows: minmax(0, 1fr) auto; }
+.slide.current { display: grid; }
+
+/* The slide keeps its shape and fills the room it has. */
+.stage { container-type: size; display: grid; place-items: center; min-height: 0; }
+.frame {
+  position: relative;
+  width: min(100cqw, 100cqh * var(--slide-width) / var(--slide-height));
+  aspect-ratio: var(--slide-width) / var(--slide-height);
+}
+.layer { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+/* A live chart (drawn again by its drawing's own script) takes the pointer through the layers above it. */
+.layer [data-live] { pointer-events: auto; }
+
+/* A slide opening: each piece fades in and rises, one after another; the ground stays. Only where the reader allows
+   motion: an override for reduced motion lost to this rule's `:not()`, which counts in its specificity. */
+@media (prefers-reduced-motion: no-preference) {
+  .slide.current .layer:not(.ground) {
+    animation: tabard-rise calc(var(--motion-duration) * 1ms) cubic-bezier(var(--motion-easing)) both;
+    animation-delay: calc((var(--piece) - 1) * var(--motion-stagger) * 1ms);
+  }
+}
+@keyframes tabard-rise { from { opacity: 0; transform: translateY(var(--rise)); } }
+
+/* What a slide says, for screen readers and search: in the page, out of sight. */
+.copy:not(:focus-within) {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+/* A live chart's values in the copy (outputs/html.py, `data_table`) take Tab: the copy then shows under the slide. */
+.slide.current .copy:focus-within {
+  max-height: 40dvh;
+  overflow: auto;
+  padding: calc(var(--space-gap) * var(--rem)) calc(var(--space-margin) * var(--rem));
+  background: var(--color-surface);
+  border-top: calc(var(--space-rule) * var(--rem)) solid var(--color-border);
+}
+
+.notes {
+  display: none;
+  max-height: 40dvh;
+  overflow: auto;
+  padding: calc(var(--space-gap) * var(--rem)) calc(var(--space-margin) * var(--rem));
+  background: var(--color-surface);
+  border-top: calc(var(--space-rule) * var(--rem)) solid var(--color-border);
+}
+:root[data-notes] .notes { display: block; }
+.notes > :first-child { margin-top: 0; }
+.notes > :last-child { margin-bottom: 0; }
+.notes p, .notes ul, .notes ol { margin: 0 0 calc(var(--space-gap) * var(--rem)); }
+
+.controls {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+  gap: calc(var(--space-gap) * var(--rem));
+  padding: calc(var(--space-cell) * var(--rem)) calc(var(--space-gap) * var(--rem));
+  color: var(--running-text);
+  font-size: calc(var(--running-size) * var(--rem));
+  font-variant-numeric: tabular-nums;
+}
+.controls button {
+  padding: calc(var(--space-cell) * var(--rem)) calc(var(--space-gap) * var(--rem));
+  border: calc(var(--space-rule) * var(--rem)) solid transparent;
+  border-radius: calc(var(--space-radius) * var(--rem));
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+.controls button:hover { border-color: var(--color-border-strong); color: var(--text-color); }
+.controls button[aria-pressed="true"] { background: var(--color-sunken); color: var(--text-color); }
