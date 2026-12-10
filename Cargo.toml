@@ -47,7 +47,7 @@ hayro = { version = "0.7.1", default-features = false }
 skera = "0.10"
 read-fonts = { version = "0.47", default-features = false, features = ["std"] }
 ttf2woff2 = { version = "0.14", default-features = false }
-brotli-decompressor = "5"
+brotli-decompressor = "6"
 
 # Warnings, not errors, so a newer compiler's new lint never breaks a user's install; the gate (`poe check`) runs clippy
 # and rustdoc with `-D warnings`, so every one fails it.
