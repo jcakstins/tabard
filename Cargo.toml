@@ -40,7 +40,7 @@ gif = "0.14.2"
 # `tabard preview`: any PDF's pages as PNGs (docs/design-decisions.md, "Preview"). Typst's own version (its PDF images),
 # so no new crate; without its default features (the standard 14 fonts and CMaps, a new crate): tabard's and
 # LibreOffice's PDFs embed their fonts.
-hayro = { version = "0.7.1", default-features = false }
+hayro = { version = "0.9.0", default-features = false }
 # An HTML page's fonts: subset to the characters it shows (skera, fontations' port of HarfBuzz's subsetter, which keeps
 # cmap and layout; Typst's subsetter drops both), as WOFF2 (docs/design-decisions.md, "Fonts in HTML"); brotli reads
 # a WOFF2's cmap back for the check. read-fonts is skera's version (its types are its API).
