@@ -67,7 +67,7 @@ all = [
 
 # maturin builds the Rust extension `tabard._native._core` (crates/python) and packs it with the Python code of src/
 [build-system]
-requires = ["maturin>=1.15,<2"]
+requires = ["maturin>=1.16.0,<2"]
 build-backend = "maturin"
 
 [tool.maturin]
