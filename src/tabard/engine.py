@@ -20,7 +20,7 @@ what the extras `charts`, `diagrams` and `mermaid` install).
     font_characters(data)                 -> the characters a font (OpenType or WOFF2 bytes) maps to a glyph
     has_v8()                              -> whether V8 is installed: layouts and charts need it
     layout_graph(graph)                   -> the graph with positions and routes
-    render_chart(spec, fonts)             -> Rendered: .svg, .warnings (a Vega-Lite chart, text widths from Typst)
+    render_chart(spec, fonts)             -> Rendered: .svg, .warnings, .reach (a Vega-Lite chart, its text Typst-wide)
     chart_scripts()                       -> the JavaScript a page runs to draw the same charts live
     render_mermaid(source, config, fonts, icons, boxed) -> Mermaid: .svg, .kind, .smallest, .words, .marks (Mermaid
                                              itself, its text widths from Typst)
@@ -421,6 +421,9 @@ class Rendered:
 
     svg: str
     warnings: tuple[str, ...]
+    reach: tuple[float, float]
+    """How far right and down Vega drew, in the SVG's units: past its size where a mark is placed in pixels beyond the
+    size the spec sets, which the SVG cuts."""
 
 
 @functools.cache
@@ -468,7 +471,8 @@ def render_chart(spec: Mapping[str, Any], fonts: Sequence[Path]) -> Rendered:
         if result["errors"]:
             raise InvalidError(f"the chart cannot be drawn: {'; '.join(result['errors'])}")
         if not result["missed"]:
-            return Rendered(result["svg"], tuple(result["warnings"]))
+            right, down = result["reach"]
+            return Rendered(result["svg"], tuple(result["warnings"]), (right, down))
         measured = measure([tuple(text) for text in result["missed"]], fonts)
         runtime.eval(f"tabardChart.learn({json.dumps([width for width, _ in measured])})")
     raise InvalidError(f"the chart still met new text to measure after {CHART_PASSES} passes")

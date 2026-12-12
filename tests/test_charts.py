@@ -19,6 +19,7 @@ import pytest
 import seaborn as sns
 
 import tabard as tb
+from tabard.problems import BELOW_MINIMUM
 
 SVG = "{http://www.w3.org/2000/svg}"
 ROWS = [
@@ -86,6 +87,36 @@ def test_a_chart_is_drawn_as_wide_as_its_place_with_its_text_legible(make, mediu
 def test_a_chart_fills_the_height_its_place_gives(height):
     drawing = drawn(CHARTS["a mark"](), medium="slide", width=880, height=height)
     assert ElementTree.fromstring(drawing.svg).get("height") == f"{height:.2f}pt"  # noqa: S314  (our own output)
+
+
+def rows_in_pixels(count: int, step: float) -> dict[str, Any]:
+    """A table drawn as a chart, as a user drew one: a text and a rule per row, each placed `step` pixels below the
+    last (a y without a scale), the spec as tall as its rows."""
+    rows = [{"y": index * step, "t": f"Row {index}"} for index in range(count)]
+    pixels = {"field": "y", "type": "quantitative", "scale": None, "axis": None}
+    return {
+        "height": count * step,
+        "data": {"values": rows},
+        "layer": [
+            {"mark": {"type": "rule"}, "encoding": {"y": pixels}},
+            {
+                "mark": {"type": "text", "align": "left", "baseline": "top"},
+                "encoding": {"y": pixels, "text": {"field": "t"}},
+            },
+        ],
+    }
+
+
+def test_a_chart_placing_its_marks_in_pixels_is_drawn_whole_in_a_shorter_place():
+    # the original case: a 40-row table, 800 px tall, given a place 300 pt tall; Vega fits the chart's size to the
+    # place but leaves marks placed in pixels where they are
+    drawing = drawn(rows_in_pixels(40, 20), width=440, height=300)
+    root = ElementTree.fromstring(drawing.svg)  # noqa: S314  (our own output)
+    *_, tall = map(float, root.get("viewBox", "").split())
+    [last] = [attributes for text, attributes in texts(drawing.svg) if text == "Row 39"]
+    assert float(root.get("height", "").removesuffix("pt")) <= 300
+    assert tall >= 39 * 20 + float(last["font-size"].removesuffix("px")), "the last row is cut off"
+    assert [problem.what for problem in drawing.problems] == [BELOW_MINIMUM]
 
 
 def on_time() -> alt.Chart:

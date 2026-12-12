@@ -32,8 +32,9 @@
     learn(measured) {
       [...missed.keys()].forEach((key, index) => widths.set(key, measured[index]));
     },
-    // Draw `spec` (Vega-Lite JSON) with the widths known for the font files `key` names: the SVG, the texts the table
-    // lacked, and what Vega-Lite and Vega reported.
+    // Draw `spec` (Vega-Lite JSON) with the widths known for the font files `key` names: the SVG, how far right and
+    // down Vega drew in it (past its size where a mark is placed in pixels beyond it), the texts the table lacked, and
+    // what Vega-Lite and Vega reported.
     async render(spec, key) {
       fonts = key;
       missed = new Map();
@@ -53,17 +54,21 @@
         debug() {},
       };
       let svg = "";
+      let reach = [0, 0];
       try {
         const compiled = vegaLite.compile(JSON.parse(spec), { logger }).spec;
         const view = new vega.View(vega.parse(compiled), { renderer: "none", logger });
         await view.runAsync();
         vega.resetSVGDefIds(); // ids count from 1 in every drawing: the same spec, the same bytes
         svg = await view.toSVG();
+        // the SVG sets the scene at its padding and origin
+        const [[x, y], padding, bounds] = [view.origin(), view.padding(), view.scenegraph().root.bounds];
+        reach = [padding.left + x + bounds.x2, padding.top + y + bounds.y2];
         view.finalize();
       } catch (error) {
         errors.push(String(error && error.message ? error.message : error));
       }
-      return JSON.stringify({ svg, missed: [...missed.values()], warnings, errors });
+      return JSON.stringify({ svg, reach, missed: [...missed.values()], warnings, errors });
     },
   };
 })();

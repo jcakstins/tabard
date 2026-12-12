@@ -39,7 +39,7 @@ from . import engine, webfonts
 from .brand import ROLES, Brand, ChartStyle
 from .drawing import DataTable, Drawing, Figure
 from .errors import ExtraError, InvalidError, missing
-from .problems import BELOW_MINIMUM, UNCOVERED, Problem, too_small
+from .problems import BELOW_MINIMUM, EDGE, UNCOVERED, Problem, too_small
 
 if TYPE_CHECKING:
     from matplotlib.axes import Axes
@@ -295,7 +295,13 @@ class VegaLite:
             spec = {**own, "config": _merged(ticks, config), "width": width_pt, "autosize": fit}
             spec |= {} if height is None else {"height": height}
             rendered = engine.render_chart(spec, fonts)
-            rendered = engine.Rendered(rendered.svg, tuple(w for w in rendered.warnings if w != FIT_X_NOTE))
+            natural = _natural(rendered.svg)
+            if any(reach > size + EDGE for reach, size in zip(rendered.reach, natural, strict=True)):
+                # a mark placed in pixels (a scale of null) stays put when Vega fits the chart to the size tabard
+                # sets, and the SVG cuts it: drawn again as large as it reaches, its place scales it whole
+                spec |= {"width": max(rendered.reach[0], natural[0]), "height": max(rendered.reach[1], natural[1])}
+                rendered = engine.render_chart(spec, fonts)
+            rendered = replace(rendered, warnings=tuple(w for w in rendered.warnings if w != FIT_X_NOTE))
         else:
             spec, rendered = _cells(own, config, style, width_pt, height_pt, fonts)
         drawing = _drawing(spec, rendered, (width_pt, height_pt), brand.size("minimum", medium), where)
