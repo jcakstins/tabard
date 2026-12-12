@@ -3245,7 +3245,7 @@ dev = [
 [package.metadata]
 requires-dist = [
     { name = "axe-playwright-python", marker = "extra == 'check'", specifier = "==0.1.10" },
-    { name = "matplotlib", marker = "extra == 'matplotlib'", specifier = ">=3.10.7" },
+    { name = "matplotlib", marker = "extra == 'matplotlib'", specifier = ">=3.10.9" },
     { name = "mini-racer", marker = "extra == 'charts'", specifier = ">=0.14.1" },
     { name = "mini-racer", marker = "extra == 'diagrams'", specifier = ">=0.14.1" },
     { name = "mini-racer", marker = "extra == 'mermaid'", specifier = ">=0.14.1" },
@@ -3268,7 +3268,7 @@ dev = [
     { name = "html5lib", specifier = ">=1.1" },
     { name = "hypothesis", specifier = ">=6.170.8" },
     { name = "import-linter", specifier = ">=2.15" },
-    { name = "matplotlib", specifier = ">=3.10.7" },
+    { name = "matplotlib", specifier = ">=3.10.9" },
     { name = "mkdocs", specifier = ">=1.6.1" },
     { name = "mkdocs-material", specifier = ">=9.8.2" },
     { name = "mkdocstrings", extras = ["python"], specifier = ">=1.0.8" },
