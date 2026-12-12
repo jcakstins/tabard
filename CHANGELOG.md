@@ -3,6 +3,16 @@
 All notable changes to this project are documented here, in the [Keep a Changelog](https://keepachangelog.com/) format.
 The release workflow writes each release's section from the Conventional Commits since the last one.
 
+## [Unreleased]
+
+### Fixed
+
+- charts: Draw a chart whose marks are placed in pixels (a `y` with `scale: null`, a table drawn as a chart) whole in a shorter place — its rows below the height tabard fitted it to were cut, without a problem; it now scales whole, its text below the minimum a problem
+- charts: Say when a chart's text is set whole in another font — a text holding a character its font lacks and another of the brand's fonts has ("◆ In place" in Figtree, ◆ in JetBrains Mono) came out wholly in that font in PDF and PNG
+- mermaid: Keep a word wider than a flowchart's node whole on a line of its own ("recommendation", not "recommendati" / "on"); the node grows to hold it
+- browser: Report a sequence's lifeline through a message's label in `tabard check` — a `<line>` its style sheet fills was taken for a shape and never checked
+- docs: Run a release's wheel through uv by naming it as tabard's (`--with "tabard[all] @ file://…"`): uv 0.13 skips an absolute wheel path with extras without a word
+
 ## [0.4.0] - 2026-12-09
 
 The first public release: the repository opens at this version. The sections under it describe the releases before

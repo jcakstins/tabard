@@ -10,6 +10,13 @@ gh release download v0.4.0 -R jcakstins/tabard -D wheels
 pip install "$(ls wheels/tabard-0.4.0-*$(uname -m).whl)[all]"
 ```
 
+Or run a script with it, uninstalled, through uv. Name the wheel as tabard's: uv 0.13 skips an absolute path with
+extras (`--with "/…/tabard-….whl[all]"`) without a word, and Python then finds no `tabard`.
+
+```bash
+uv run --with "tabard[all] @ file://$PWD/$(ls wheels/tabard-0.4.0-*$(uname -m).whl)" python report.py
+```
+
 Or from source at a release's tag (needs Rust):
 
 ```bash
