@@ -1,6 +1,7 @@
 """`tabard preview`: PNG pages of a PDF, drawn by tabard, and of an Office file, printed to PDF by the reader found on
 PATH. The readers are the true external boundary: each is a stand-in script on a PATH of the test's own."""
 
+import os
 import stat
 import struct
 import sys
@@ -48,8 +49,13 @@ def readers(tmp_path, monkeypatch, cards):
 
     def install(*names: str) -> None:
         for name in names:
+            code = STAND_IN.format(pdf=str(cards), name=name)
+            if os.name == "nt":  # Windows runs no shebang script: a batch file on PATH runs the Python one
+                (folder / f"{name}.py").write_text(code, encoding="utf-8")
+                (folder / f"{name}.cmd").write_text(f'@"{sys.executable}" "%~dp0{name}.py" %*\n', encoding="utf-8")
+                continue
             script = folder / name
-            script.write_text(f"#!{sys.executable}\n{STAND_IN.format(pdf=str(cards), name=name)}", encoding="utf-8")
+            script.write_text(f"#!{sys.executable}\n{code}", encoding="utf-8")
             script.chmod(script.stat().st_mode | stat.S_IEXEC)
 
     return install
