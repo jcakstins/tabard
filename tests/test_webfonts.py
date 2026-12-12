@@ -175,9 +175,10 @@ def test_the_same_content_gives_the_same_bytes_in_one_process_and_in_another(mak
     folders = [tmp_path / name for name in "abc"]
     for folder in folders:
         folder.mkdir()
+    # UTF-8 bytes, whatever the child's stdout encoding is (cp1252 on Windows)
     script = (
         "import pathlib, sys; sys.path.insert(0, sys.argv[1]); import test_webfonts; "
-        f"sys.stdout.write(test_webfonts.{make.__name__}(pathlib.Path(sys.argv[2])))"
+        f"sys.stdout.buffer.write(test_webfonts.{make.__name__}(pathlib.Path(sys.argv[2])).encode('utf-8'))"
     )
     other = subprocess.run(
         [sys.executable, "-c", script, str(Path(__file__).parent), str(folders[2])],
