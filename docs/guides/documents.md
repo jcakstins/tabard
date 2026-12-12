@@ -66,7 +66,7 @@ size may be the kit's own number in points, and a logo area may name any logo of
 # kits/fernhill/.tabard/layouts/card-front.toml
 format = 1
 medium = "page"
-description = "Fernhill's card: the stacked logo, the name at 12 pt, a short rule, the contact lines."
+description = "Fernhill's card: the logo, the name at 12 pt, a short rule, the contact lines."
 paper = "business-card"
 
 [[art]]                    # a rule under the role: 6 mm in, 33 mm down, 12 by 0.5 mm
@@ -75,8 +75,7 @@ color = "secondary"
 box = [6, 33, 12, 0.5]
 
 [areas.logo]
-takes = "logo"
-logo = "stacked"           # a name of [logos]: its on-light or on-dark file, as the ground needs
+takes = "logo"             # the kit's first logo; `logo = "<name>"` picks another of its [logos]
 box = [6, 6, 30, 10]
 
 [areas.name]
