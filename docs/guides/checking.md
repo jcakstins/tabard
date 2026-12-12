@@ -44,7 +44,7 @@ tabard check out/report.html out/deck.html
 From a release's wheel, uninstalled (the wheel named as tabard's, as in [Getting started](getting-started.md)):
 
 ```text
-uv run --with "tabard[check] @ file://$PWD/wheels/tabard-0.4.0-cp312-abi3-macosx_11_0_arm64.whl" tabard check out/report.html
+uv run --with "tabard[check] @ file://$PWD/$(ls wheels/tabard-0.4.0-*$(uname -m).whl)" tabard check out/report.html
 ```
 
 It opens the file at a desktop's width (1280 by 800) and a phone's (390 by 844, three device pixels to a pixel), with
