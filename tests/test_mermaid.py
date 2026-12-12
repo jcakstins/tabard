@@ -284,14 +284,28 @@ def test_a_flowchart_wraps_a_word_wider_than_its_nodes_whole(source):
     """The original case: "recommendation", wider than the brand's `node-width`, which Mermaid broke between its
     letters ("recommendati" / "on"), stays whole on a line of its own and inside its node."""
     drawing = tb.Diagram.from_mermaid(source).draw(BRAND, "light", "page", WIDE)
-    lines = [
-        "".join(line.itertext())
-        for line in parsed(drawing.svg).iter(f"{SVG}tspan")
-        if "text-outer-tspan" in line.get("class", "")
-    ]
+    lines = wrapped(drawing.svg)
     assert "recommendation" in lines
     assert {word for line in lines for word in line.split()} <= set(source.replace('"', " ").split())
     assert drawing.problems == ()
+
+
+def test_a_flowchart_breaks_a_label_without_spaces_between_its_characters():
+    """Chinese and Japanese break a line between any two characters: a label with no space still wraps."""
+    label = "群れの中で一番強い者が最後まで勝ち残るという古い考え方"
+    source = f'flowchart LR\n  a["{label}"] --> b["終わり"]'
+    lines = wrapped(tb.Diagram.from_mermaid(source).draw(BRAND, "light", "page", WIDE).svg)
+    assert len(lines) > 2
+    assert "".join(lines) == label + "終わり"
+
+
+def wrapped(svg: str) -> list[str]:
+    """The lines Mermaid wrapped its labels into, in order."""
+    return [
+        "".join(line.itertext())
+        for line in parsed(svg).iter(f"{SVG}tspan")
+        if "text-outer-tspan" in line.get("class", "")
+    ]
 
 
 def test_a_sequence_wraps_words_written_with_entities_whole():

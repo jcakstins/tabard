@@ -23,9 +23,12 @@
   // --- a word is never broken between its letters: Mermaid splits a word wider than its wrapping width into the
   // letters that fit ("recommendati" / "on", its only use of Intl.Segmenter); one segment a word sets it whole on a
   // line of its own, as a browser does, and its node grows to hold it ---
+  // Chinese and Japanese break between any two characters, so each of theirs stays a segment of its own
   Intl.Segmenter = class {
     segment(text) {
-      return [{ segment: text }];
+      return [...text.matchAll(/[\p{Ideo}\p{sc=Hira}\p{sc=Kana}]|[^\p{Ideo}\p{sc=Hira}\p{sc=Kana}]+/gu)].map(
+        ([segment]) => ({ segment }),
+      );
     }
   };
 
