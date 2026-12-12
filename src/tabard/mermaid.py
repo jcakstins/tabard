@@ -46,6 +46,9 @@ __all__ = [
     "scenes",
 ]
 
+PATCH = "message-patch"
+"""The class of the patch of ground the shim sets under a sequence's message label (a lifeline runs under its letters):
+the label's own ground, which a scene's halo leaves out with the text."""
 EM = 16.0
 """The type size tabard sets Mermaid's text in, in Mermaid's units (its classic default, 16 px): one em. The drawing is
 scaled so one em is the brand's diagram size (`style.size` points), and every amount of `[diagram]` (in ems) maps to
@@ -412,8 +415,13 @@ def _themed(
         # a radar sets its title in its top margin, over the top axis's name: the margin holds a line of the title more
         "radar": {"marginTop": RADAR + title * LINE},
         "themeCSS": _css(brand, mode, medium, unit),
-        # for the shim (not Mermaid): the inks a word may take over a fill that Mermaid gives one colour for all
-        "tabardInks": {"ground": ground, "inks": [brand.color("on-primary", mode), brand.color("text", mode)]},
+        # for the shim (not Mermaid): the inks a word may take over a fill that Mermaid gives one colour for all, and
+        # the class of a message label's patch of `ground`
+        "tabardInks": {
+            "ground": ground,
+            "inks": [brand.color("on-primary", mode), brand.color("text", mode)],
+            "patch": PATCH,
+        },
     }
     if wide is not None and tall is not None:  # a chart fills its place (else Mermaid's own size)
         themed["gantt"]["useWidth"] = wide  # else Mermaid reads its container, which V8 has not

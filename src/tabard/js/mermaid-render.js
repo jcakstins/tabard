@@ -824,15 +824,23 @@
     }
     if (inks) legible(root, inks);
     // a sequence's message label on a patch of the ground, its own box, as a link's label is (`_css`): a lifeline it
-    // crosses runs under its letters, not through them
-    for (const text of inks ? root.querySelectorAll("text.messageText") : []) {
-      if (!text.textContent.trim()) continue;
-      const box = bbox(text);
+    // crosses runs under its letters, not through them. One patch under all its lines (each a text, one after the
+    // other), before the first.
+    const label = "text.messageText";
+    for (const first of inks ? root.querySelectorAll(label) : []) {
+      if (first.previousElementSibling?.matches(label)) continue;
+      const lines = [first];
+      while (lines.at(-1).nextElementSibling?.matches(label)) lines.push(lines.at(-1).nextElementSibling);
+      const boxes = lines.filter((line) => line.textContent.trim()).map(bbox);
+      if (!boxes.length) continue;
+      const [x, y] = [Math.min(...boxes.map((b) => b.x)), Math.min(...boxes.map((b) => b.y))];
+      const width = Math.max(...boxes.map((b) => b.x + b.width)) - x;
+      const height = Math.max(...boxes.map((b) => b.y + b.height)) - y;
       const patch = root.ownerDocument.createElementNS("http://www.w3.org/2000/svg", "rect");
-      for (const [name, value] of Object.entries({ class: "message-patch", x: box.x, y: box.y, width: box.width, height: box.height, fill: inks.ground })) {
+      for (const [name, value] of Object.entries({ class: inks.patch, x, y, width, height, fill: inks.ground })) {
         patch.setAttribute(name, String(value));
       }
-      text.parentNode.insertBefore(patch, text);
+      first.parentNode.insertBefore(patch, first);
     }
     for (const rect of root.querySelectorAll("rect")) {
       const set = own(rect);

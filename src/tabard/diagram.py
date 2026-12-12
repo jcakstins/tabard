@@ -2290,10 +2290,11 @@ class _Mermaid:
             scene = int(part.attrib.pop("data-scene"))
             part.set("data-scenes", told.listed(scene))
             # a link, or a message, is drawn again over itself; any other part has its outline traced under it; a
-            # link's label, as a text alone, has no halo of its own
+            # link's label, as a text alone, and a message label's patch (the ground it is read on) have no halo
             line = part.get("data-et") == "message" or (part.get("data-id") or "").startswith("L_")
             halo = told.traced(part, scene, style.size / drawn.scale, line=line)
-            if "edgeLabel" not in (part.get("class") or "").split() and any(each.tag in TRACED for each in halo.iter()):
+            alone = {"edgeLabel", mermaid.PATCH} & set((part.get("class") or "").split())
+            if not alone and any(each.tag in TRACED for each in halo.iter()):
                 parent = parents[part]
                 parent.insert(list(parent).index(part) + line, halo)
         side = style.icon_size * style.size / drawn.scale  # the badge, in the node's own units

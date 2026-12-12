@@ -45,6 +45,7 @@ import tabard as tb
 from tabard import cli, engine
 from tabard.brand import ColorRole
 from tabard.browser import SCRIPT, check
+from tabard.mermaid import PATCH
 from tabard.problems import (
     LABEL_ON_LABEL,
     LABEL_ON_NODE,
@@ -706,7 +707,7 @@ SELF_MESSAGE = (
 )
 """A sequence with a message to itself, its label Mermaid 12 sets across the participant's own lifeline (a line
 `<line>` its style sheet fills): on its patch, clean; with the patch clear (`CLEARED`), `tabard check` must say so."""
-CLEARED = ('class="message-patch"', 'class="message-patch" fill-opacity="0"')
+CLEARED = (f'class="{PATCH}"', f'class="{PATCH}" fill-opacity="0"')
 """A message label's patch made clear in saved HTML: the lifeline under it shows through its letters."""
 PLANTS: dict[str, tuple[str, tuple[str, str], str]] = {
     "a node a later scene brings, grown over the rest (seen only where its scene shows)": (
