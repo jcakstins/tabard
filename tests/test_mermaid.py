@@ -272,6 +272,28 @@ def test_a_sequence_box_draws_its_title_in_the_colour_its_source_names(line, col
     assert colour is None or f'fill="{colour}"' in svg
 
 
+@pytest.mark.parametrize(
+    "source",
+    [
+        'flowchart LR\n  a["The owner gets a card with a recommendation"] --> b["Owner decides"]',
+        'flowchart TB\n  a["Lead sends a recommendation"] --> b{"Owner agrees with the recommendation?"}',
+    ],
+    ids=["node", "diamond"],
+)
+def test_a_flowchart_wraps_a_word_wider_than_its_nodes_whole(source):
+    """The original case: "recommendation", wider than the brand's `node-width`, which Mermaid broke between its
+    letters ("recommendati" / "on"), stays whole on a line of its own and inside its node."""
+    drawing = tb.Diagram.from_mermaid(source).draw(BRAND, "light", "page", WIDE)
+    lines = [
+        "".join(line.itertext())
+        for line in parsed(drawing.svg).iter(f"{SVG}tspan")
+        if "text-outer-tspan" in line.get("class", "")
+    ]
+    assert "recommendation" in lines
+    assert {word for line in lines for word in line.split()} <= set(source.replace('"', " ").split())
+    assert drawing.problems == ()
+
+
 def test_a_sequence_wraps_words_written_with_entities_whole():
     """Mermaid writes `#lt;` and `#59;` as `<` and `;`: a word holding them is measured as shown, wrapped whole."""
     source = lanes(6) + "\n  p0->>p1: start #lt;name#gt; #lt;model#gt; #lt;effort#gt;#59; done"

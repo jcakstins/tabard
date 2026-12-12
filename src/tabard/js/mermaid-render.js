@@ -20,6 +20,15 @@
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
   };
 
+  // --- a word is never broken between its letters: Mermaid splits a word wider than its wrapping width into the
+  // letters that fit ("recommendati" / "on", its only use of Intl.Segmenter); one segment a word sets it whole on a
+  // line of its own, as a browser does, and its node grows to hold it ---
+  Intl.Segmenter = class {
+    segment(text) {
+      return [{ segment: text }];
+    }
+  };
+
   const { window, document } = linkedom.parseHTML("<!doctype html><html><head></head><body></body></html>");
   globalThis.window = window;
   globalThis.document = document;
