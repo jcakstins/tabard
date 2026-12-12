@@ -64,7 +64,8 @@ next patch (nothing was uploaded to PyPI, and a version is never published twice
 - pypi.org, *Publishing*: add a pending publisher for the project `tabard`: owner `jcakstins`, repository `tabard`,
   workflow `release.yml`, environment `pypi`. The first upload creates the project.
 - GitHub, *Settings > Environments*: `pypi`, with the owner as required reviewer and deployments limited to the branch
-  `main`.
-- GitHub, *Settings > Rules*: the ruleset on `main` requires the status check `ci-ok` (the one job that waits for all
-  the others, so adding a job never changes the ruleset) and allows no force-push or deletion; admins and the GitHub
-  Actions app may bypass it, so the release job can push its commit.
+  `main` and the tags `v*`.
+- GitHub, *Settings > Rules*: the ruleset on `main` requires a pull request and the status check `ci-ok` (the one job
+  that waits for all the others, so adding a job never changes the ruleset) and allows no force-push or deletion;
+  repository admins may bypass it. The release job pushes its commit straight to `main`, so the credential it pushes
+  with must be one the ruleset lets through.
