@@ -59,10 +59,11 @@ A layout drawn for one paper (`paper`) fits another by scaling: its boxes, its a
 much as both sides of the paper allow, text never below the kit's minimum. One without `paper` is drawn as it is on any.
 
 A kit's own card is a file of the same name in its layouts folder. Its art is boxed in millimetres as its areas are, a
-size may be the kit's own number in points, and a logo area may name any logo of `[logos]`:
+size may be the kit's own number in points, and a logo area may name any logo of `[logos]`. This one replaces tabard's
+`card-front`:
 
 ```toml
-# kits/fernhill/.tabard/layouts/card-front.toml: replaces tabard's own
+# kits/fernhill/.tabard/layouts/card-front.toml
 format = 1
 medium = "page"
 description = "Fernhill's card: the stacked logo, the name at 12 pt, a short rule, the contact lines."

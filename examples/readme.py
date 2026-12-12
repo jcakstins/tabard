@@ -76,6 +76,8 @@ PICTURES = {  # a file the samples save: its name in `out`
 }
 EDGE = (255, 255, 255, 64)  # faint white: a frame only a dark page shows
 SHOWN = 400  # the README shows a picture about this many pixels wide: its frame is one of them
+TOML_PATH = re.compile(r"# (\S+\.toml)\b")
+"""A ```toml block's first line naming the file it is (what follows the path is a note to the reader)."""
 COMMAND = re.compile(r"^(?:uvx --from TABARD )?tabard\b(.*)$", flags=re.MULTILINE)
 """A command line of a page: the arguments after `tabard`."""
 
@@ -106,7 +108,9 @@ with tempfile.TemporaryDirectory() as folder, contextlib.chdir(folder):
                 failed += [f"{page.name}: tabard{line}" for line in COMMAND.findall(code) if run(line) != 0]
                 continue
             if kind == "toml":
-                path = Path(code.splitlines()[0].removeprefix("# "))
+                named = TOML_PATH.match(code)
+                assert named, f"{page.name}: a ```toml block starts with `# <path>.toml`"
+                path = Path(named.group(1))
                 path.parent.mkdir(parents=True, exist_ok=True)
                 path.write_text(code, encoding="utf-8")
                 continue
