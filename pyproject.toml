@@ -265,6 +265,9 @@ filterwarnings = [
     # pypdfium2 (the agent skill's PDF renderer, tests/test_inspect_material.py) reads its own ASCII version file
     # without an encoding when imported; only that read is let through
     "ignore:'encoding' argument not specified:EncodingWarning:pypdfium2_raw\\.version",
+    # mini-racer (0.14.1, the newest) declares packed ctypes structures without `_layout_`, which Python 3.14 warns about
+    # when it is imported (an error from 3.19); only those declarations are let through
+    "ignore:Due to '_pack_', the '\\w+' Structure will use memory layout compatible with MSVC:DeprecationWarning:py_mini_racer\\.",
 ]
 
 [tool.ruff]
