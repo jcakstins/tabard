@@ -19,7 +19,7 @@ r.add(
     tb.note("Saturday has no cover yet.", kind="warning", title="Watch"),
 )
 print(r.save("report.pdf") or "no problems")
-r.save("report.png")  # report-1.png, ...: look at each
+r.save("report.png")  # report-1.png, ... (report-01.png from 10 pages): look at each
 ```
 
 - Blocks: `tb.metrics`, `tb.note(kind=info|success|warning|danger)`, `tb.table`, `tb.columns(tb.card(..))`,

@@ -43,7 +43,7 @@ r.add(  # the report proper, under the summary (after a cover: from the next pag
     ),
 )
 r.save("review.pdf")  # the suffix picks the format: .pdf .png .svg .html
-r.save("review.png")  # pages to look at: review-1.png, ...
+r.save("review.png")  # pages to look at: review-1.png, ... (review-01.png from 10 pages)
 r.save("review.docx")  # Word: editable text, tables and styles
 r.save("review.pdf", "review.html")  # several files from one layout: each problem once
 ```
