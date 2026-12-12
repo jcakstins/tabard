@@ -47,11 +47,12 @@ jobs:
         run: uv run --locked poe office-render
 
   # The live HTML (tools/check_html.py): a diagram's levels, tooltips and zoom, done in headless Chromium as a reader
-  # does them. Linux only: the scripts are the same on every system.
+  # does them. Linux only: the scripts are the same on every system. About 10 minutes on a laptop, `tabard check` four
+  # files at a time (check_html.WORKERS, a runner's cores); slower here.
   html:
     name: Live HTML in a browser
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

@@ -34,6 +34,7 @@ import sys
 import tempfile
 import xml.etree.ElementTree as ElementTree
 from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Any, Literal, get_args
 
@@ -891,11 +892,17 @@ def offline(folder: Path) -> list[str]:
     return ["tabard check let a page's script reach a server on this machine (CALLS_OUT)"]
 
 
+WORKERS = 4
+"""How many `tabard check` runs `checked` makes at once, each in a browser of its own (about half a GB): a CI runner's
+cores. One after another, they took 23 minutes on a laptop, longer than CI's job allows."""
+
+
 def checked(folder: Path) -> list[str]:
     """`tabard check` (`browser.check`) finds nothing wrong in this tool's documents, nor in a report and a deck crowded
     with diagrams (`crowded`), nor in labelled loops (`loops`); it finds each of `PLANTS`, and what only the dark mode
     shows there alone (`dark_only`); a page reaches no server through it (`offline`); the same file gives the same
-    problems; the command exits with 1 on problems, else 0.
+    problems; the command exits with 1 on problems, else 0. The files are written first, here, then checked `WORKERS`
+    at a time.
 
     Returns:
         The problems, each naming what it checked.
@@ -904,28 +911,36 @@ def checked(folder: Path) -> list[str]:
     for name, document in {**crowded(), "loops": loops()}.items():
         files[name] = folder / f"{name}.html"
         document.save(files[name])
-    problems = [f"tabard check on the {name}: {problem}" for name, path in files.items() for problem in check(path)]
-    planted = folder / "planted.html"
-    for name, (target, (old, new), expected) in PLANTS.items():
+    problems: list[str] = []
+    planted: dict[str, tuple[Path, str]] = {}  # each plant in a file of its own, to be checked at once
+    for number, (name, (target, (old, new), expected)) in enumerate(PLANTS.items()):
         page = files[target].read_text(encoding="utf-8")
         if old not in page:
             problems.append(f"{name}: the {target} holds no {old!r} to plant it in")
             continue
-        planted.write_text(page.replace(old, new, 1), encoding="utf-8")
-        found = check(planted)
-        if not any(expected in problem.what for problem in found):
-            problems.append(f"tabard check missed {name}: it found {[str(problem) for problem in found]}")
-    problems += dark_only(folder, files["report"])
-    problems += offline(folder)
+        planted[name] = (folder / f"planted-{number}.html", expected)
+        planted[name][0].write_text(page.replace(old, new, 1), encoding="utf-8")
     crowded_c4 = tb.Report("Placing an order")
     crowded_c4.add(tb.figure(tb.Diagram.from_mermaid(CROWDED_C4, title="Placing an order")))
     crowded_c4.save(folder / "c4.html")
-    if not {TEXT_ON_TEXT, TEXT_ON_EDGE} & {problem.what for problem in check(folder / "c4.html")}:
-        problems.append("tabard check missed the texts Mermaid crowds in a C4 context (CROWDED_C4)")
     grown = folder / "grown.html"
     grown.write_text(files["report"].read_text(encoding="utf-8").replace(*GROWN, 1), encoding="utf-8")
-    if check(grown) != check(grown):
+    with ThreadPoolExecutor(WORKERS) as pool:  # each `check` starts a Playwright of its own, as each thread needs
+        on_files = {name: pool.submit(check, path) for name, path in files.items()}
+        on_plants = {name: pool.submit(check, path) for name, (path, _) in planted.items()}
+        on_c4 = pool.submit(check, folder / "c4.html")
+        twice = pool.submit(check, grown), pool.submit(check, grown)
+    problems += [f"tabard check on the {name}: {problem}" for name, on in on_files.items() for problem in on.result()]
+    for name, (_, expected) in planted.items():
+        found = on_plants[name].result()
+        if not any(expected in problem.what for problem in found):
+            problems.append(f"tabard check missed {name}: it found {[str(problem) for problem in found]}")
+    if not {TEXT_ON_TEXT, TEXT_ON_EDGE} & {problem.what for problem in on_c4.result()}:
+        problems.append("tabard check missed the texts Mermaid crowds in a C4 context (CROWDED_C4)")
+    if twice[0].result() != twice[1].result():
         problems.append("tabard check found other problems in the same file the second time")
+    problems += dark_only(folder, files["report"])
+    problems += offline(folder)
     with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
         codes = cli.main(["check", str(files["deck"])]), cli.main(["check", str(files["deck"]), str(grown)])
     if codes != (0, 1):
