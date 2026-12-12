@@ -602,6 +602,11 @@ more than half a unit across and down):
 - **Clicks as a reader makes them, sent to the element.** Playwright's own clicks wait for a target nothing covers:
   on a page where the toolbar covers a node that is 30 s per click before a timeout. A pointer down, up and a click
   sent to the element never wait; pans and tooltips use the real pointer, as they must.
+- **A drawing's text at its font's own metrics** (2026-12-12). Its boxes are measured unhinted, and macOS draws text
+  so; Chromium on Linux hints glyphs and rounds their advances, so a label came out 1 to 4 px wider: out of its node,
+  past the patch under it (76 problems in CI, none on macOS). Every drawing's root says `text-rendering:
+  geometricPrecision` (`outputs.html.TEXT_RENDERING`), an attribute, so a host page's own style policy cannot drop it;
+  the same files in Linux Chromium then show none.
 - **Text is measured where it shows.** A line's font box overhangs its block (a heading's leading reached 2 px into the
   breadcrumb under it) and a zoomed drawing's text runs past the window while its `<svg>` cuts it; both are cut to their
   block and to every ancestor that clips before they are compared.

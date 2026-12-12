@@ -105,6 +105,9 @@ CLOSING = re.compile(r"</(script)", re.IGNORECASE)
 LINKS = ("#", "data:", "http:", "https:", "mailto:", "tel:")
 """What a link in an SVG page may lead to: a place in it, a picture, a web page, an email address, a phone (as a
 Markdown link may, `parse_markdown`)."""
+TEXT_RENDERING = ("text-rendering", "geometricPrecision")
+"""On a drawing's root, for its text: the browser sets it at the font's own outlines and advances, unhinted, the
+metrics its boxes were measured with (CSS Fonts 4, `text-rendering`)."""
 
 ElementTree.register_namespace("xlink", XLINK)
 
@@ -259,6 +262,7 @@ def inline_svg(
     still(root, ("#", "data:"))
     _view_box(root)
     prefixed(root, prefix)
+    root.set(*TEXT_RENDERING)
     for name, value in attributes.items():
         root.set(name, value)
     return ElementTree.tostring(root, encoding="unicode")
@@ -277,6 +281,7 @@ def standalone_svg(svg: str | bytes, brand: Brand) -> str:
     root = ElementTree.fromstring(svg)  # noqa: S314  (expat caps entity expansion and fetches nothing)
     _inline_pictures(root)
     still(root, LINKS)
+    root.set(*TEXT_RENDERING)
     markup = ElementTree.tostring(root, encoding="unicode")
     faces = "\n".join(font_faces(brand, markup, named_families(markup), drawn_faces(markup)))
     if faces:
