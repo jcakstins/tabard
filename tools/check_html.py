@@ -700,6 +700,12 @@ CROWDED_C4 = (
 )
 """A C4 context Mermaid 12 crowds itself (its relations' labels at the middle of straight lines across its grid, over
 a neighbour): `tabard check` must say so."""
+SELF_MESSAGE = (
+    "sequenceDiagram\n  participant D as Desk\n  participant S as Store\n  D->>S: asks for the parcel\n"
+    "  S->>S: finds it once\n  S-->>D: hands it over"
+)
+"""A sequence with a message to itself, its label Mermaid 12 sets across the participant's own lifeline (a line
+`<line>` its style sheet fills): `tabard check` must say so."""
 PLANTS: dict[str, tuple[str, tuple[str, str], str]] = {
     "a node a later scene brings, grown over the rest (seen only where its scene shows)": (
         "scenes",
@@ -923,12 +929,16 @@ def checked(folder: Path) -> list[str]:
     crowded_c4 = tb.Report("Placing an order")
     crowded_c4.add(tb.figure(tb.Diagram.from_mermaid(CROWDED_C4, title="Placing an order")))
     crowded_c4.save(folder / "c4.html")
+    self_message = tb.Report("At the desk")
+    self_message.add(tb.figure(tb.Diagram.from_mermaid(SELF_MESSAGE, title="At the desk")))
+    self_message.save(folder / "self.html")
     grown = folder / "grown.html"
     grown.write_text(files["report"].read_text(encoding="utf-8").replace(*GROWN, 1), encoding="utf-8")
     with ThreadPoolExecutor(WORKERS) as pool:  # each `check` starts a Playwright of its own, as each thread needs
         on_files = {name: pool.submit(check, path) for name, path in files.items()}
         on_plants = {name: pool.submit(check, path) for name, (path, _) in planted.items()}
         on_c4 = pool.submit(check, folder / "c4.html")
+        on_self = pool.submit(check, folder / "self.html")
         twice = pool.submit(check, grown), pool.submit(check, grown)
     problems += [f"tabard check on the {name}: {problem}" for name, on in on_files.items() for problem in on.result()]
     for name, (_, expected) in planted.items():
@@ -937,6 +947,8 @@ def checked(folder: Path) -> list[str]:
             problems.append(f"tabard check missed {name}: it found {[str(problem) for problem in found]}")
     if not {TEXT_ON_TEXT, TEXT_ON_EDGE} & {problem.what for problem in on_c4.result()}:
         problems.append("tabard check missed the texts Mermaid crowds in a C4 context (CROWDED_C4)")
+    if LINE_ON_TEXT not in {problem.what for problem in on_self.result()}:
+        problems.append("tabard check missed the lifeline through a message's label (SELF_MESSAGE)")
     if twice[0].result() != twice[1].result():
         problems.append("tabard check found other problems in the same file the second time")
     problems += dark_only(folder, files["report"])

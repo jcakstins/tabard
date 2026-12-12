@@ -179,7 +179,9 @@ window.tabardCheck = (() => {
     const parts = showing(svg, geometry).filter((e) => shown(e) && !e.closest(".opens") && !e.closest("defs, marker"));
     const lines = parts.filter((e) => {
       const style = getComputedStyle(e);
-      return paints(style.stroke) && parseFloat(style.strokeWidth) > 0 && !paints(style.fill) && alpha(e) > 0;
+      // a <line> has no inside: a fill its style sheet gives it (Mermaid's lifelines) paints nothing
+      const filled = e.tagName !== "line" && paints(style.fill);
+      return paints(style.stroke) && parseFloat(style.strokeWidth) > 0 && !filled && alpha(e) > 0;
     });
     const covers = parts.filter(opaque).map((e) => ({ element: e, m: inverse(e), box: e.getBoundingClientRect() }));
     const texts = showing(svg, "text").filter((t) => words(t) && shown(t) && !t.closest(".opens")).map((t) => {
