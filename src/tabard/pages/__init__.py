@@ -94,6 +94,9 @@ DISPLAY = ("display", "title", "heading", *LEVELS)
 FRAME_HEIGHT = re.compile(r'\bheight="[^"]*"')
 FRAME_VIEW = re.compile(r'\bviewBox="[^"]*"')
 """An SVG document's height and view box, the first of each its root's (`_framed`)."""
+BREAKS = re.compile(r"(?<=[/-])(?=[^\W\d_])")
+"""Where Typst may break a line inside a word, such as a link: after a solidus or hyphen before a letter (UAX #14:
+LB 31 allows it; LB 13 binds a solidus or hyphen to what precedes, LB 25 a digit to what precedes)."""
 FIT_SLACK = 0.5
 """Points content may run past its area before it is a problem: more than the rounding a measured height goes through
 (a figure drawn for its room comes back to within a hundredth), far less than anything that shows (half a point, beside
@@ -1778,11 +1781,11 @@ def _gaps(document: engine.Typeset, build: _Build, foot: float, whole: float) ->
 
 
 def _fit_tables(build: _Build) -> list[tuple[int, Problem]]:
-    """Give each table's columns their widths, as a browser lays out an auto table: each column needs its longest word
-    (a cell wraps at its spaces, never inside a word) and wants its widest cell, both plus the cell's inset on each
-    side. When every column gets what it wants, the room left is shared in proportion; when not, each gets what it
-    needs and the rest is shared in proportion to what it still wants. A table whose needs exceed its place is a
-    problem, and its columns get what they need.
+    """Give each table's columns their widths, as a browser lays out an auto table: each column needs its longest piece
+    (a cell wraps at its spaces, and a word, such as a link, at `BREAKS`) and wants its widest cell, both plus the
+    cell's inset on each side. When every column gets what it wants, the room left is shared in proportion; when not,
+    each gets what it needs and the rest is shared in proportion to what it still wants. A table whose needs exceed its
+    place is a problem, and its columns get what they need.
 
     Returns:
         One problem per table wider than its place.
@@ -1793,12 +1796,13 @@ def _fit_tables(build: _Build) -> list[tuple[int, Problem]]:
     inset = 2 * brand.space("cell", build.medium) * POINTS_PER_MM
 
     def texts(column: Sequence[str]) -> tuple[list[_Shaped], list[_Shaped]]:
-        """The words and the whole cells of a column, the header first, each as `engine.measure` takes it."""
+        """The unbreakable pieces and the whole cells of a column, header first, as `engine.measure` takes them."""
         weights = [style.header_weight, *[REGULAR] * (len(column) - 1)]
         words = [
-            (word, family, style.size, weight)
+            (piece, family, style.size, weight)
             for cell, weight in zip(column, weights, strict=True)
             for word in cell.split()
+            for piece in BREAKS.split(word)
         ]
         cells = [
             (cell, family, style.size, weight) for cell, weight in zip(column, weights, strict=True) if cell.strip()

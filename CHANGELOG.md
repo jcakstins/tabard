@@ -16,6 +16,7 @@ The release workflow writes each release's section from the Conventional Commits
 - mermaid: Keep a word wider than a flowchart's node whole on a line of its own ("recommendation", not "recommendati" / "on"); the node grows to hold it. A Chinese or Japanese label still breaks between its characters
 - browser: Report a sequence's lifeline through a message's label in `tabard check` — a `<line>` its style sheet fills was taken for a shape and never checked
 - mermaid: Set a sequence's message label on a patch of the ground, as a link's label — a lifeline it crosses ran through its letters
+- report: Break a link in a table cell after its slashes and hyphens — a column was as wide as its longest link, so a table of sources ran off the page, its last column cut ("table wider than its place")
 - docs: Run a release's wheel through uv by naming it as tabard's (`--with "tabard[all] @ file://…"`): uv 0.13 skips an absolute wheel path with extras without a word
 
 ## [0.4.0] - 2026-12-09

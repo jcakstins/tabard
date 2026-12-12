@@ -584,6 +584,27 @@ def test_a_table_wider_than_its_place_is_one_problem_naming_it(columns, cell, pr
     assert all(re.fullmatch(r"needs \d+ pt, has \d+ pt", problem.why) for problem in found)
 
 
+def test_a_link_wider_than_its_column_breaks_after_its_slashes_and_hyphens(tmp_path, spot):
+    """The original case: a table of sources whose links, each one word, made the table wider than the page; its
+    last column ran off the paper."""
+    links = [
+        "https://dora.dev/guides/dora-metrics-four-keys/measuring-software-delivery-performance-and-stability",
+        "https://www.anthropic.com/engineering/demystifying-evals-for-ai-agents-and-their-harnesses",
+        "https://metr.org/blog/2025-06-05-recent-reward-hacking-in-frontier-models/",
+    ]
+    report = tb.Report("Sources")
+    report.add(
+        tb.table(
+            [[f"Source {n}", link, "Verified"] for n, link in enumerate(links)], columns=["Source", "Link", "Verdict"]
+        )
+    )
+    assert report.save(tmp_path / "sources.pdf") == []
+    right = (A4_WIDTH - tb.Brand.load().space("margin", "page")) * MM
+    assert spot(tmp_path / "sources.pdf", "Verdict", 1)[0] < right, "the last column starts on the page"
+    text = "".join(PdfReader(tmp_path / "sources.pdf").pages[1].extract_text().split())
+    assert all(link in text for link in links), "each link is there whole, on as many lines as it needs"
+
+
 def needs(report: tb.Report) -> int:
     """The width in points the one problem of `report` says its table needs."""
     [problem] = report.lint()
