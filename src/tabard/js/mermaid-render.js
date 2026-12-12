@@ -823,6 +823,17 @@
       if (metrics) run.setAttribute("dy", String((num(run.getAttribute("dy")) / f.size) * Math.ceil((metrics.ascent + metrics.descent) * f.size - 1e-9)));
     }
     if (inks) legible(root, inks);
+    // a sequence's message label on a patch of the ground, its own box, as a link's label is (`_css`): a lifeline it
+    // crosses runs under its letters, not through them
+    for (const text of inks ? root.querySelectorAll("text.messageText") : []) {
+      if (!text.textContent.trim()) continue;
+      const box = bbox(text);
+      const patch = root.ownerDocument.createElementNS("http://www.w3.org/2000/svg", "rect");
+      for (const [name, value] of Object.entries({ class: "message-patch", x: box.x, y: box.y, width: box.width, height: box.height, fill: inks.ground })) {
+        patch.setAttribute(name, String(value));
+      }
+      text.parentNode.insertBefore(patch, text);
+    }
     for (const rect of root.querySelectorAll("rect")) {
       const set = own(rect);
       for (const corner of ["rx", "ry"]) if (set[corner] != null) rect.setAttribute(corner, String(num(set[corner])));

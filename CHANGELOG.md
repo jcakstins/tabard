@@ -15,6 +15,7 @@ The release workflow writes each release's section from the Conventional Commits
 - charts: Say when a chart's text is set whole in another font — a text holding a character its font lacks and another of the brand's fonts has ("◆ In place" in Figtree, ◆ in JetBrains Mono) came out wholly in that font in PDF and PNG; a diagram's label too
 - mermaid: Keep a word wider than a flowchart's node whole on a line of its own ("recommendation", not "recommendati" / "on"); the node grows to hold it. A Chinese or Japanese label still breaks between its characters
 - browser: Report a sequence's lifeline through a message's label in `tabard check` — a `<line>` its style sheet fills was taken for a shape and never checked
+- mermaid: Set a sequence's message label on a patch of the ground, as a link's label — a lifeline it crosses ran through its letters
 - docs: Run a release's wheel through uv by naming it as tabard's (`--with "tabard[all] @ file://…"`): uv 0.13 skips an absolute wheel path with extras without a word
 
 ## [0.4.0] - 2026-12-09
