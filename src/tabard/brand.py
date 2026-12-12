@@ -299,8 +299,8 @@ class Page:
     room is at least this share (0 to 1) of its height with its caption, and its text stays at or above the minimum;
     else it moves whole to the next page. 1: never drawn shorter."""
     empty: float
-    """A report's figure that moves whole to the next page and leaves more than this share (0 to 1) of the page it left
-    empty is a problem, naming the room left and the figure's height. 1: never."""
+    """A report's table that would move whole to the next page and leave more than this share (0 to 1) of the page it
+    left empty splits there instead; a figure that does is a problem, naming the room left and its height. 1: never."""
     lead_in: int
     """A paragraph that leads into what follows it (ends with a colon, or comes just before a table, figure or image)
     stays on that one's page when it is at most this many lines, as a heading does; a longer one stays where it is.

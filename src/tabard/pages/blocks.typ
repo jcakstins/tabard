@@ -203,8 +203,9 @@
   block(breakable: tall > page.height - 2 * margin, body)
 }
 
-// A table: whole on one page when it fits; split before each row of `t.breaks` (0: start on a new page), which the
-// layout sets when a split by itself leaves a page too few rows (`[table] split-rows`). Each part repeats the header.
+// A table: whole on one page when it fits, unless `t.flow` (the layout sets it when moving whole would leave much of
+// a page empty: `[page] empty`); split before each row of `t.breaks` (0: start on a new page), which the layout sets
+// when a split by itself leaves a page too few rows (`[table] split-rows`). Each part repeats the header.
 // `nested` (in columns, where a page break cannot sit): a part after the first is kept whole, with the caption, so it
 // starts the next page; the columns start on a new page for a break before row 0.
 #let table-block(t, nested: false) = {
@@ -234,7 +235,8 @@
   // the caption says where it lands too (as row -1): it stays on the last rows' page
   let words = if t.caption != none { [#metadata((table: t.mark, row: -1)) <tabard-split>] + t.caption }
   if t.breaks.len() == 0 {
-    marked(t.mark, styled(whole({ located(t.box, "block", rows(0, t.rows.len())); caption(words, id: t.box) })))
+    let kept = if t.flow { block } else { whole }
+    marked(t.mark, styled(kept({ located(t.box, "block", rows(0, t.rows.len())); caption(words, id: t.box) })))
   } else {
     if t.breaks.first() == 0 and not nested { pagebreak(weak: true) }
     let edges = (0, ..t.breaks.filter(row => row > 0), t.rows.len())

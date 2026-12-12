@@ -158,13 +158,17 @@
 // the summary: the first `doc.summary` blocks, marked where they start and end (`lint` checks they share a page); after
 // a cover the rest starts on the next page, else it runs on under it
 // Where the content before figure `f` ends, which stays there when the figure moves to the next page, its height with
-// its caption and its caption's, each with the paragraph that leads into it (`lead`), which moves with it (the layout
-// draws a figure that misses the page's foot again: `[page] figure-shrink`).
+// its caption and its caption's, each with what leads into it (`lead`: headings, a short paragraph), which moves with it
+// (the layout draws a figure that misses the page's foot again: `[page] figure-shrink`).
 #let room(f, lead: none) = place(context [#metadata((
   figure: f.mark,
   height: measure(block(width: pt(f.width), { lead; render(f) })).height.pt(),
   caption: measure(block(width: pt(f.width), { lead; figure-block(f + (file: none)) })).height.pt(),
 )) <tabard-room>])
+// Where the content before table `t` ends, which stays there when the table moves to the next page (the layout lets a
+// table that moved whole and left much of its page empty split instead: `[page] empty`).
+#let left(t) = place([#metadata(t.mark) <tabard-left>])
+#let room-of(b, lead: none) = if b.kind == "figure" { room(b, lead: lead) } else { left(b) }
 
 #for (i, b) in doc.blocks.enumerate() {
   if i == 0 and doc.summary > 0 [#metadata("start") <tabard-summary>]
@@ -173,21 +177,24 @@
     if first.title == "cover" { pagebreak() }
   }
   let before = doc.blocks.at(i - 1, default: none)
-  let led = i > 0 and before.kind == "text" and before.keep.last(default: false)
   let next = doc.blocks.at(i + 1, default: none)
-  if b.kind == "text" and next != none and next.kind == "figure" and b.keep.last(default: false) {
-    // the paragraph leading into a figure: when short, the figure's room is measured above it, as they move together
-    let item = b.content.last()
-    render(b + (content: b.content.slice(0, -1), keep: b.keep.slice(0, -1)))
-    context if short(item, b.width) {
-      room(next, lead: prose(item))
-      block(sticky: true, prose(item))
-    } else {
-      prose(item)
-      room(next)
+  if b.kind == "text" and next != none and next.kind in ("figure", "table") {
+    // what leads into a figure or table moves with it: the text's last paragraph when it leads in (`keep`) and is
+    // short, and the headings right above; its room is measured above them
+    context {
+      let items = b.content
+      let kept = b.keep.last(default: false) and short(items.last(), b.width)
+      let n = if kept { items.len() - 1 } else { items.len() }
+      while n > 0 and items.at(n - 1).kind == "heading" { n -= 1 }
+      let lead = items.slice(n).enumerate().map(((k, item)) => {
+        if kept and n + k == items.len() - 1 { block(sticky: true, prose(item)) } else { prose(item) }
+      }).join()
+      render(b + (content: items.slice(0, n), keep: b.keep.slice(0, n)))
+      room-of(next, lead: lead)
+      lead
     }
   } else {
-    if b.kind == "figure" and not led { room(b) }
+    if b.kind in ("figure", "table") and (before == none or before.kind != "text") { room-of(b) }
     render(b)
   }
 }

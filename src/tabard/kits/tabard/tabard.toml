@@ -127,8 +127,8 @@ logo = "none"            # where the first logo sits on every page and slide: to
                          # bottom-right, none (a slide layout may place it elsewhere)
 figure-shrink = 0.75     # a report's figure that misses the foot of a page is drawn shorter to fill the room left when
                          # that is at least this share of its height (text kept at its size); else it moves whole
-empty = 0.25             # a report's figure that moves whole to the next page and leaves more than this share of the
-                         # page it left empty is a problem; 1: never
+empty = 0.25             # a report's table that would move whole to the next page and leave more than this share of
+                         # the page it left empty splits instead; a figure is a problem; 1: never
 lead-in = 3              # a paragraph of at most this many lines that leads into what follows (ends with a colon, or
                          # comes just before a table, figure or image) moves with it to the next page; 0: none
 

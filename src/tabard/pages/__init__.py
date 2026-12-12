@@ -373,8 +373,10 @@ def lay_out(
     foot -= gap
     whole = laid[-1].flow.height - gap  # the most a later page's flow holds: a figure taller is drawn to fit it
     for _ in range(SPLIT_PASSES):
-        split = _split_tables(document, cast(list[dict[str, Any]], data["blocks"]), split_rows)
-        if not (_shrink_figures(document, build, foot, whole) or split):
+        laid_out = cast(list[dict[str, Any]], data["blocks"])
+        split = _split_tables(document, laid_out, split_rows)
+        flowed = _flow_tables(document, laid_out, foot, brand.page.empty * whole)
+        if not (_shrink_figures(document, build, foot, whole) or split or flowed):
             break
         build.files["document.json"] = json.dumps(data, ensure_ascii=False).encode()
         document = engine.typeset("report.typ", build.files, brand.font_files)
@@ -1597,6 +1599,7 @@ def _(block: Table, build: _Build, width: float, room: float | None = None) -> d
         "numeric": list(block.numeric),
         "caption": block.caption,
         "breaks": [],  # rows a report's page breaks before, where a split leaves too few on a page (`_split_tables`)
+        "flow": False,  # a report's table that splits at its page's foot though it fits on a page (`_flow_tables`)
     }
     build.tables.append((mark, name, block, width, data))
     return data
@@ -1725,6 +1728,27 @@ def _split_tables(document: engine.Typeset, blocks: Sequence[dict[str, Any]], le
     return changed
 
 
+def _flow_tables(document: engine.Typeset, blocks: Sequence[dict[str, Any]], foot: float, empty: float) -> bool:
+    """Let each of `blocks`' tables kept whole that moved to the next page of `document` and left more than `empty`
+    points empty above `foot` split at its page's foot instead (`flow`); `_split_tables` then keeps `[table]
+    split-rows` rows on each page, or moves it whole again.
+
+    Returns:
+        Whether any table flows now, so the report needs laying out again.
+    """
+    pages = dict(
+        cast(list[tuple[int, int]], document.query("query(<tabard-mark>).map(m => (m.value, m.location().page()))"))
+    )
+    tables = {block["mark"]: block for block in blocks if block["kind"] == "table"}
+    query = "query(<tabard-left>).map(m => (m.value, m.location().page(), m.location().position().y.pt()))"
+    changed = False
+    for mark, page, y in cast(list[tuple[int, int, float]], document.query(query)):
+        table = tables[mark]
+        if pages[mark] != page and foot - y > empty and not (table["flow"] or table["breaks"]):
+            table["flow"] = changed = True
+    return changed
+
+
 def _shrink_figures(document: engine.Typeset, build: _Build, foot: float, whole: float) -> bool:
     """Draw again, shorter, each of the report's own figures that moved to the next page of `document` while the room
     it left above `foot` (the lowest a block's top edge reaches a page, in points) is at least `[page] figure-shrink`
@@ -1758,8 +1782,7 @@ def _shrink_figures(document: engine.Typeset, build: _Build, foot: float, whole:
 def _gaps(document: engine.Typeset, build: _Build, foot: float, whole: float) -> list[Problem]:
     """A problem for each of the report's own figures that moved whole to the next page of `document` and left more
     than `[page] empty` of `whole` (the most a page holds, in points) empty above `foot`, in the final layout: one
-    `_shrink_figures` could not draw shorter to stay. shortcut: figures only, as `_shrink_figures`; a table kept whole
-    that moves leaves its room unmeasured, until a report shows one.
+    `_shrink_figures` could not draw shorter to stay. A table that would leave as much splits instead (`_flow_tables`).
 
     Returns:
         The problems, each on the page the figure left.

@@ -625,7 +625,7 @@ gap = 4                  # rule (every line), logo (its height); [space.slide] l
 title = "band"           # report's title block: plain, band, cover), running (quiet: the page number; full: title above,
 logo = "top-right"       # author and page below), logo (the first logo's corner on every page and slide: ..., none),
 figure-shrink = 0.75     # figure-shrink (a figure missing a page's foot is redrawn there when the room is this share)
-empty = 0.25             # empty (a figure moving whole that leaves more than this share of its page empty: a problem)
+empty = 0.25             # empty (moving whole would leave more of its page empty: a table splits, a figure is a problem)
 lead-in = 3              # lead-in (a paragraph of at most these lines leading into a table, figure or image moves with it)
 [art]                    # the kit's own art, behind the content: opacity (0 to 1) where a piece sets none;
 opacity = 0.08           # [[art.slide]] behind every slide, under its layout's (a layout opts out: kit-art = false);

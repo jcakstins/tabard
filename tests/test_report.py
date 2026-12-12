@@ -352,6 +352,70 @@ def test_a_short_table_after_most_of_a_page_moves_whole_to_the_next(tmp_path):
         assert rows_per_page(tmp_path / "short.pdf", 4) == [4], filler
 
 
+MEASURES = [
+    [
+        "Lead time, claimed → landed",
+        "S: median 2.4 h. M: 15, 33, 45, 53 h",
+        "Ready to landed median: 13.7 h. One ticket's 53 h include a session that built another",
+    ],
+    [
+        "Lead tokens, 9 to 12 Dec (all lead activity)",
+        "Lead 232 M over 15 tickets; setup lead 93 M over 4",
+        "About 15 M per ticket (1.5× a worker's median); 23 M per setup ticket (10× its workers)",
+    ],
+    [
+        "Clean runs (no return, stall or park)",
+        "13 of 19 (68 %)",
+        "26 of 29 stalls were one ticket, restarted every 30 minutes",
+    ],
+    ["Fix share", "12 of 19 (8 bug, 4 incident)", "Most of the week's capacity went into fixes"],
+    [
+        "Change failure rate",
+        "1 clear, 2 likely, of 19",
+        "One relay change broke the VM tests. Likely: a flaky timing test, a dependency bump. Bugs surface later",
+    ],
+    ["Setup incidents filed", "33", "Against 23 landings"],
+    [
+        "Gate first-pass yield",
+        "4 of 7 live worktrees",
+        "2 of 9 red runs turned green at the same commit: flaky or environment",
+    ],
+]
+"""The original case: a short table, a third of a page, that moved whole to the next page and left its room empty."""
+
+
+@pytest.mark.parametrize(
+    "lead",
+    [
+        pytest.param((), id="after a paragraph"),
+        pytest.param(("## Week-1 numbers",), id="under its heading"),
+        pytest.param(
+            ("## Week-1 numbers\n\nW50 had 23 landings of 19 tickets.",), id="under its heading and a lead-in"
+        ),
+    ],
+)
+def test_a_table_that_would_leave_much_of_its_page_empty_splits_instead(lead, tmp_path, spot):
+    margin = tb.Brand.load().space("margin", "page")
+    foot, body = (A4_HEIGHT - margin) * MM, (A4_HEIGHT - 2 * margin) * MM
+    split = []
+    for filler in range(10, 45):  # brings the table's start down the page, past where it fits whole
+        report = tb.Report("Week")
+        lines = [f"Line {n} of the text before the table." for n in range(filler)]
+        report.add(*lines, *lead, tb.table(MEASURES, columns=["Measure", "Value", "Note"]))
+        report.save(tmp_path / "week.pdf")
+        pages = [page.extract_text() for page in PdfReader(tmp_path / "week.pdf").pages]
+        start = next(n for n, page in enumerate(pages) if "Lead time" in page)
+        end = next(n for n, page in enumerate(pages) if "Gate first-pass" in page)
+        before = [line for line in lines if start > 0 and line in pages[start - 1]]
+        if before:  # the table moved whole: what it left empty above the foot is at most a quarter of the page,
+            # within one line's step (the layout measures from where the next block would start, not a baseline)
+            last, above = (spot(tmp_path / "week.pdf", line, start - 1)[1] for line in (before[-1], before[-2]))
+            room = foot - last
+            assert room <= body / 4 + (last - above), (filler, f"{room:.0f} of {body:.0f} pt left empty")
+        split.append(start != end)
+    assert any(split), "the table did split"
+
+
 def test_a_short_code_block_after_most_of_a_page_moves_whole_to_the_next(tmp_path):
     code = "```\n" + "\n".join(f"step_{n:02}()" for n in range(8)) + "\n```"
     for filler in range(26, 46):  # brings the block's start down the page past where its eight lines still fit
@@ -500,7 +564,7 @@ def test_a_heading_moves_with_the_figure_under_it(tmp_path):
 FOLLOWERS: dict[str, Callable[[], Any]] = {
     "a figure": lambda: tb.figure(Elastic(scales=True), caption="The follower's caption"),
     "a table": lambda: tb.table(
-        [{"Bird": f"Wren {n}", "Count": n} for n in range(12)], caption="The follower's caption"
+        [{"Bird": f"The follower's wren {n}", "Count": n} for n in range(12)], caption="The follower's caption"
     ),
     "a list after a colon": lambda: "\n".join(f"- The follower's item {n}" for n in range(12)),
 }
