@@ -6,8 +6,13 @@
 </p>
 
 <p align="center">
+<a href="https://github.com/jcakstins/tabard/actions/workflows/ci.yml"><img src="https://github.com/jcakstins/tabard/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI"></a>
+<a href="https://github.com/jcakstins/tabard/releases/latest"><img src="https://img.shields.io/github/v/release/jcakstins/tabard?label=release&color=141922" alt="Latest release"></a>
+<img src="https://img.shields.io/badge/python-3.12%20%7C%203.13%20%7C%203.14-141922" alt="Python 3.12, 3.13, 3.14">
+<a href="#under-the-hood"><img src="https://img.shields.io/badge/core-Rust-141922" alt="Core in Rust"></a>
+<a href="https://jcakstins.github.io/tabard/"><img src="https://img.shields.io/badge/docs-guides-141922" alt="Documentation"></a>
+<a href="https://scorecard.dev/viewer/?uri=github.com/jcakstins/tabard"><img src="https://api.scorecard.dev/projects/github.com/jcakstins/tabard/badge" alt="OpenSSF Scorecard"></a>
 <img src="https://img.shields.io/badge/licence-MIT-141922" alt="Licence: MIT">
-<img src="https://img.shields.io/badge/python-3.12%2B-141922" alt="Python 3.12+">
 <img src="https://img.shields.io/badge/status-early-C23A2B" alt="Status: early">
 </p>
 
@@ -132,13 +137,29 @@ Claude Code:
 `/plugin install tabard --marketplace jcakstins/tabard`, then `/tabard:using-tabard`; other agents:
 [AI agents](docs/guides/ai-agents.md).
 
+## Under the hood
+
+The work is done by a core in Rust (`crates/core`, safe code only), which the Python package calls.
+
+- **Typesetting:** [Typst](https://typst.app), compiled in memory with the brand's fonts and no others (no file
+  system, network or clock: the same input gives the same bytes), lays out every page and writes the PDF, PNG and SVG.
+  The same shaping measures text for PowerPoint, Word, charts and diagrams, so what they place fits once it is set.
+- **Markdown:** parsed (pulldown-cmark) into a plain tree; text stays text, never code.
+- **Fonts:** read and checked (families, weights, the characters a font cannot draw), and cut to the characters a page
+  shows, as WOFF2, for HTML.
+- **Pictures:** resvg draws SVG as PNG and turns text into outlines for Office files; a diagram's scenes become an
+  animated GIF that stores only what changed; hayro draws any PDF's pages for `tabard preview`.
+
+Altair and Vega-Lite charts and diagram layouts come from their own JavaScript (Vega, ELK, Mermaid), run in V8 by
+the extras; matplotlib draws its own figures.
+
 ## Guides
 
 [Getting started](docs/guides/getting-started.md) · [Reports](docs/guides/reports.md) · [Pages](docs/guides/pages.md) ·
 [Decks and layouts](docs/guides/decks.md) · [Documents and print](docs/guides/documents.md) ·
 [Charts](docs/guides/charts.md) · [Diagrams](docs/guides/diagrams.md) · [Office output](docs/guides/office.md) ·
 [Brands](docs/guides/brands.md) · [Command line](docs/guides/cli.md) · [Gallery](docs/gallery.md). The same guides as a
-website, every sample run and its output shown: `uv run poe docs-serve`.
+website, every sample run and its output shown: [jcakstins.github.io/tabard](https://jcakstins.github.io/tabard/).
 Working on tabard: `uv sync && uv run poe setup`, then `uv run poe check` (rules: `CLAUDE.md`, design: `docs/design.md`).
 
 MIT licence; the built-in theme's fonts (Figtree, IBM Plex Mono) are under the SIL Open Font License.
