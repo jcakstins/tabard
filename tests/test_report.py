@@ -439,6 +439,37 @@ def test_a_figure_whose_text_would_fall_below_the_minimum_moves_whole_instead():
         assert height == 200, (lines, page)
 
 
+def landed_and_gaps(lines: int, brand: tb.Brand) -> tuple[int, list[str]]:
+    """The page a figure 400 pt tall that cannot be drawn shorter lands on after `lines` lines of text, and where the
+    report says part of a page was left empty."""
+    report = tb.Report("Figures", brand=brand)
+    report.add(
+        *(f"Line {n} of the text before the figure." for n in range(lines)),
+        tb.figure(Elastic(scales=True, tall=400), caption="Chart"),
+    )
+    problems = report.lint()
+    [drawn] = [problem for problem in problems if problem.what == "drawn"]
+    page = int(drawn.where.split(",")[0].removeprefix("page "))
+    return page, [problem.where for problem in problems if problem.what == "part of a page left empty"]
+
+
+def test_a_figure_that_moves_whole_and_leaves_much_of_its_page_empty_says_so():
+    """The original case: a figure after a short key moved whole to the next page and left half of page 1 empty,
+    unwarned. A figure that moves whole and leaves more than `[page] empty` of the page it left says so there."""
+    said, moved = {}, {}
+    for empty in (0, 0.25, 1):
+        brand = tb.Brand.load().replace({"page": {"empty": empty}})
+        landed = {lines: landed_and_gaps(lines, brand) for lines in range(5, 40, 2)}  # the text on one page
+        first = min(page for page, _ in landed.values())
+        assert all(gaps in ([], [f"page {page - 1}, figure 'Chart'"]) for page, gaps in landed.values())
+        moved[empty] = [lines for lines, (page, _) in landed.items() if page > first]
+        said[empty] = [lines for lines, (_, gaps) in landed.items() if gaps]
+    assert said[0] == moved[0]
+    assert said[1] == []
+    assert 0 < len(said[0.25]) < len(moved[0.25]), said  # the larger rooms, left when the figure first moves
+    assert said[0.25] == moved[0.25][: len(said[0.25])]
+
+
 @pytest.mark.parametrize("scales", [False, True], ids=["reads shorter", "too small shorter"])
 def test_a_figure_taller_than_its_page_is_drawn_whole_on_one_page(scales, tmp_path, painted):
     report = tb.Report("Figures")

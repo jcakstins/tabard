@@ -57,7 +57,7 @@ from ..brand import LEVELS, MIN_TEXT_CONTRAST, SPACES, STYLES, Brand, ColorRole,
 from ..drawing import Drawing
 from ..errors import InvalidError, unknown
 from ..layouts import BODY, FLOW, TITLE, WORDED, Area, Art, Layout
-from ..problems import BELOW_MINIMUM, UNCOVERED, Problem, too_small
+from ..problems import BELOW_MINIMUM, GAP, UNCOVERED, Problem, too_small
 
 __all__ = [
     "ASCENT",
@@ -390,6 +390,7 @@ def lay_out(
         for text in shown(spot.text)
     ]
     problems += _uncovered(texts, brand)
+    problems += _gaps(document, build, foot, whole)
     problems += _unsafe(laid, trim, safe * POINTS_PER_MM, flows=sheets[0][0].flows)
     problems += _unprintable(laid, brand, flows=sheets[0][0].flows)
     over = cast(list[dict[str, Any]], document.query("query(<tabard-area>).map(m => m.value)"))
@@ -1749,6 +1750,31 @@ def _shrink_figures(document: engine.Typeset, build: _Build, foot: float, whole:
             _draw_figure(build, mark, drawing)
             changed = True
     return changed
+
+
+def _gaps(document: engine.Typeset, build: _Build, foot: float, whole: float) -> list[Problem]:
+    """A problem for each of the report's own figures that moved whole to the next page of `document` and left more
+    than `[page] empty` of `whole` (the most a page holds, in points) empty above `foot`, in the final layout: one
+    `_shrink_figures` could not draw shorter to stay. shortcut: figures only, as `_shrink_figures`; a table kept whole
+    that moves leaves its room unmeasured, until a report shows one.
+
+    Returns:
+        The problems, each on the page the figure left.
+    """
+    pages = dict(
+        cast(list[tuple[int, int]], document.query("query(<tabard-mark>).map(m => (m.value, m.location().page()))"))
+    )
+    query = "query(<tabard-room>).map(m => (m.value, m.location().page(), m.location().position().y.pt()))"
+    return [
+        Problem(
+            GAP,
+            f"page {page}, {build.figures[found['figure']][0]}",
+            f"{room:.0f} of {whole:.0f} pt: the figure, {found['height']:.0f} pt with its caption, moved whole to page "
+            f"{pages[found['figure']]}",
+        )
+        for found, page, y in cast(list[tuple[dict[str, Any], int, float]], document.query(query))
+        if page != pages[found["figure"]] and (room := foot - y) > build.brand.page.empty * whole
+    ]
 
 
 def _fit_tables(build: _Build) -> list[tuple[int, Problem]]:

@@ -298,6 +298,9 @@ class Page:
     """A report's figure that does not fit at the foot of a page is drawn again to fill the room left there when that
     room is at least this share (0 to 1) of its height with its caption, and its text stays at or above the minimum;
     else it moves whole to the next page. 1: never drawn shorter."""
+    empty: float
+    """A report's figure that moves whole to the next page and leaves more than this share (0 to 1) of the page it left
+    empty is a problem, naming the room left and the figure's height. 1: never."""
     lead_in: int
     """A paragraph that leads into what follows it (ends with a colon, or comes just before a table, figure or image)
     stays on that one's page when it is at most this many lines, as a heading does; a longer one stays where it is.
@@ -931,7 +934,7 @@ SYSTEM: dict[str, Mapping[str, Any]] = {
     "type": {"ratio": None, "steps": dict.fromkeys(TYPE_ELEMENTS)}
     | {m: {"base": None, "minimum": None, "steps": None} for m in MEDIA},  # a medium's steps: read by `_sizes`
     "space": {medium: dict.fromkeys(SPACES) for medium in MEDIA},
-    "page": dict.fromkeys(("paper", "title", "running", "logo", "figure-shrink", "lead-in")),
+    "page": dict.fromkeys(("paper", "title", "running", "logo", "figure-shrink", "empty", "lead-in")),
     "art": dict.fromkeys(("opacity", "under-content", *MEDIA, "cover")),
 }
 MOVED: Mapping[str, str] = MappingProxyType({"layout.logo": "[page] logo"})
@@ -1464,7 +1467,7 @@ def _build(folder: Path, given: Mapping[str, Any], *, plain: bool = False) -> Br
     ratio = kit.check(1.0, kit.number, "type.ratio", types["ratio"], least=1)
     styles = {element: _typed(kit, element, data.get(element, {})) for element in STYLES}
     page = kit.check(
-        Page("a4", "plain", "quiet", "none", 1.0, 0),
+        Page("a4", "plain", "quiet", "none", 1.0, 1.0, 0),
         _page,
         kit,
         _settings(kit, "page", data.get("page", {})),
@@ -1979,6 +1982,7 @@ def _page(
         running=kit.check("quiet", kit.choice, "page.running", settings["running"], RUNNING),
         logo=kit.check("none", kit.choice, "page.logo", settings["logo"], LOGO_PLACES),
         figure_shrink=kit.check(1.0, kit.number, "page.figure-shrink", settings["figure-shrink"], least=0, most=1),
+        empty=kit.check(1.0, kit.number, "page.empty", settings["empty"], least=0, most=1),
         lead_in=kit.check(0, _lines, kit, "page.lead-in", settings["lead-in"]),
     )
     if page.logo != "none":
