@@ -1,6 +1,6 @@
 # The documentation site: `uv run poe docs` builds it into site/ (strict: a broken link, a missing page or a failing
-# sample fails), `uv run poe docs-serve` serves it while you edit. Hosting (Read the Docs or GitHub Pages) needs no
-# change here: every URL is relative. Why MkDocs and how the samples run: docs/design-decisions.md, "Documentation site".
+# sample fails), `uv run poe docs-serve` serves it while you edit. GitHub Pages hosts it (.github/workflows/docs.yml);
+# every URL is relative, so nothing here names the host. Why MkDocs and how the samples run: docs/design-decisions.md, "Documentation site".
 site_name: tabard
 site_description: Your brand on every report, deck, chart and diagram, from a few lines of Python.
 repo_url: https://github.com/jcakstins/tabard
