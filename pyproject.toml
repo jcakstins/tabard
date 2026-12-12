@@ -50,9 +50,9 @@ diagrams = [
 mermaid = [
     "mini-racer>=0.14.1",
 ]
-# `tabard.chart()`
+# `tabard.chart()`; 3.10.7 is the first release that no longer calls pyparsing's deprecated names when imported
 matplotlib = [
-    "matplotlib>=3.9",
+    "matplotlib>=3.10.7",
 ]
 # `tabard check`: saved HTML opened in headless Chromium (then `playwright install chromium-headless-shell`), axe-core
 # run in it (its axe.min.js, pinned exactly: one axe release gives one verdict)
@@ -114,7 +114,7 @@ dev = [
     "html5lib>=1.1",
     "hypothesis>=6.170.8",
     "import-linter>=2.15",
-    "matplotlib>=3.9",
+    "matplotlib>=3.10.7",
     "mkdocs>=1.6.1",
     "mkdocs-material>=9.8.2",
     "mkdocstrings[python]>=1.0.8",
