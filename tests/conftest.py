@@ -7,6 +7,7 @@ import re
 import shutil
 import sys
 import xml.etree.ElementTree as ElementTree
+from collections.abc import Callable
 from pathlib import Path
 from typing import cast
 
@@ -105,6 +106,14 @@ def light_only_kit():
         return folder
 
     return make
+
+
+@pytest.fixture
+def arrow_kit(tmp_path: Path, light_only_kit: Callable[..., Path]) -> tb.Brand:
+    """A made-up kit whose body font (Lexend) lacks "→" and whose mono (the theme's Figtree) has it."""
+    kit = light_only_kit(tmp_path / "arrow-kit")
+    shutil.copyfile(tb.Brand.load().font("body").files[0], kit / "fonts" / "Mono.ttf")
+    return tb.Brand.load(kit)
 
 
 THEMES = ["tabard", "larchmere", "altmatt", "moraine", "sunmoth"]

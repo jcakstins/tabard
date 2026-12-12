@@ -2,21 +2,22 @@
 carries may hold (`still`, `prefixed`).
 
 Dependency direction: the describe layer, below `blocks`, `charts` and `diagram`, which use it, and the writers. It
-imports `brand` (the protocol's argument) and `problems` (a drawing's).
+imports `brand` (the protocol's argument), `problems` (a drawing's) and `engine` (the characters a font has).
 """
 
 import csv
 import io
 import re
 import xml.etree.ElementTree as ElementTree
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass
 from typing import Protocol, runtime_checkable
 
-from .brand import Brand
-from .problems import Problem
+from . import engine
+from .brand import FONT_ROLES, Brand
+from .problems import FALLBACK, Problem
 
-__all__ = ["DRAWN", "SVG", "DataTable", "Drawing", "Figure", "as_csv", "prefixed", "renamed", "still"]
+__all__ = ["DRAWN", "SVG", "DataTable", "Drawing", "Figure", "as_csv", "fallbacks", "prefixed", "renamed", "still"]
 
 FORMULA = ("=", "+", "-", "@", "\t", "\r")
 """How a cell starts that a spreadsheet reads as a formula (OWASP, "CSV Injection")."""
@@ -91,6 +92,28 @@ class Figure(Protocol):
         and minimum it uses), its text real text in the brand's fonts. A figure that cannot fit legibly (its text would
         fall below the brand's minimum size) still draws, and says so in `problems`."""
         ...
+
+
+def fallbacks(drawn: Iterable[tuple[str, str]], brand: Brand, where: str) -> list[Problem]:
+    """A `FALLBACK` problem for each text of `drawn` (a text and its font's family) holding characters its font lacks
+    and another of the brand's fonts has: usvg sets the whole text in that one in PDF and PNG. A character no brand
+    font has is a problem of its own (`UNCOVERED`), as is a family the brand lacks: neither is compared here.
+
+    Returns:
+        The problems, in the order of `drawn`, each text once.
+    """
+    drawn = list(dict.fromkeys(drawn))
+    every = "".join(dict.fromkeys("".join(text for text, _ in drawn)))
+    [none] = engine.uncovered([every], brand.font_files)
+    fonts = [brand.font(role) for role in FONT_ROLES]
+    lacks = {font.family: engine.uncovered([every], font.files)[0] for font in fonts}
+    problems = []
+    for text, family in drawn:
+        chars = [char for char in dict.fromkeys(text) if char in lacks.get(family, "") and char not in none]
+        if chars:
+            why = f"{', '.join(map(repr, chars))} in {text!r}: {family} lacks them; use characters it has"
+            problems.append(Problem(FALLBACK, where, why))
+    return problems
 
 
 def as_csv(columns: Sequence[str], rows: Sequence[Sequence[str]], numeric: Sequence[bool] = ()) -> str:

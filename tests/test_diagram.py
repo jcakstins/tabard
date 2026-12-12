@@ -492,6 +492,30 @@ def test_text_is_real_text_in_the_brand_font():
     assert {text.attrib["font-family"] for text in texts} == {BRAND.font("body").family}
 
 
+def linked(first: str) -> Diagram:
+    g = Diagram("Pieces")
+    g.link(g.add(first), g.add("Planned"))
+    return g
+
+
+@pytest.mark.parametrize(
+    "make",
+    [
+        pytest.param(linked, id="a diagram"),
+        pytest.param(
+            lambda first: Diagram.from_mermaid(f'flowchart LR\n  a["{first}"] --> b["Planned"]'), id="Mermaid"
+        ),
+    ],
+)
+def test_a_label_whose_font_lacks_a_character_another_brand_font_has_is_a_problem(make, arrow_kit):
+    """The original case: "◆ In place", which the body font lacks and the mono has, came out wholly in the mono in the
+    PDF and the PNG. Here the body font lacks "→" and the mono has it."""
+    assert make("In place").draw(arrow_kit, "light", "page", WIDE).problems == ()
+    [problem] = make("→ In place").draw(arrow_kit, "light", "page", WIDE).problems
+    assert problem.what == "a drawing's text set whole in another font"
+    assert "'→' in '→ In place'" in problem.why
+
+
 def test_what_reads_a_drawing_s_text_gets_each_line_s_words_apart_from_the_next_line_s():
     g = Diagram("Text", note="A note long enough to wrap onto a second line where the drawing is narrow")
     g.link(g.add("Its box", detail="untrusted"), g.add("Right", detail="second\nthird"))

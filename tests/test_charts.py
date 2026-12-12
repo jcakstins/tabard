@@ -9,7 +9,6 @@ import hashlib
 import json
 import math
 import re
-import shutil
 import xml.etree.ElementTree as ElementTree
 from html.parser import HTMLParser
 from pathlib import Path
@@ -464,14 +463,11 @@ def a_plot_in(brand: tb.Brand, title: str) -> Any:
         pytest.param(a_plot_in, id="a matplotlib figure"),
     ],
 )
-def test_chart_text_whose_font_lacks_a_character_another_brand_font_has_is_a_problem(make, tmp_path, light_only_kit):
+def test_chart_text_whose_font_lacks_a_character_another_brand_font_has_is_a_problem(make, arrow_kit):
     """The original case: "◆ In place" in a chart, which the body font lacks and the mono has, came out wholly in the
-    mono in the PDF and the PNG. Here the body font (Lexend) lacks "→" and the mono (Figtree) has it."""
-    kit = light_only_kit(tmp_path / "kit")
-    shutil.copyfile(tb.Brand.load().font("body").files[0], kit / "fonts" / "Mono.ttf")  # the theme's Figtree
-    brand = tb.Brand.load(kit)
-    assert drawn(make(brand, "Ships per quay"), brand=brand).problems == ()
-    [problem] = drawn(make(brand, "→ Ships per quay"), brand=brand).problems
+    mono in the PDF and the PNG. Here the body font lacks "→" and the mono has it."""
+    assert drawn(make(arrow_kit, "Ships per quay"), brand=arrow_kit).problems == ()
+    [problem] = drawn(make(arrow_kit, "→ Ships per quay"), brand=arrow_kit).problems
     assert problem.what == "a drawing's text set whole in another font"
     assert "'→'" in problem.why
 

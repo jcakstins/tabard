@@ -35,7 +35,7 @@ from xml.sax.saxutils import escape, quoteattr
 from . import engine, mermaid, webfonts
 from .blocks import words
 from .brand import Brand, DiagramStyle, MotionStyle, variant, view_box
-from .drawing import SVG, DataTable, Drawing, as_csv, prefixed, still
+from .drawing import SVG, DataTable, Drawing, as_csv, fallbacks, prefixed, still
 from .errors import InvalidError, unknown
 from .problems import (
     BELOW_MINIMUM,
@@ -645,6 +645,7 @@ class Diagram:
             for text, chars in zip(texts, engine.uncovered(texts, brand.font_files), strict=True)
             if chars
         )
+        problems += tuple(fallbacks(((text, brand.font("body").family) for text in texts), brand, where))
         # judged at the brand's size: growing to fill a slide scales every part alike, so it parts or joins nothing
         problems += tuple(Problem(what, where, why) for what, why in plan.overlaps(min(1.0, scale(plan))))
         index = len(levels)
