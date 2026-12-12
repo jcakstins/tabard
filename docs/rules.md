@@ -38,12 +38,13 @@ for a false positive use `#[expect(lint, reason = "..")]`. Tools the gate runs t
 - Security: ruff `S`, `PGH`, `LOG` run in `poe check` (a subprocess call carries `# noqa: S603  <why its argv is safe>`).
   `uv run poe audit` (pip-audit on `uv.lock`, cargo-deny advisories on `Cargo.lock`; needs network) runs before a release and in CI,
   which uses `uv run --locked poe check`.
-- Versions are SemVer (a 0.x minor may break the API), changed only by `uv run poe release VERSION` (the owner picks it: checks,
-  shows the plan, asks, bumps, writes CHANGELOG.md with git-cliff, commits, tags, pushes main and the tag; `docs/releasing.md`).
-  Tests read the version from `pyproject.toml`, never write it.
+- Versions are SemVer (a 0.x minor may break the API), changed only by the Release workflow, started on GitHub with patch, minor
+  or major (the owner picks it: it runs CI, bumps, writes CHANGELOG.md with git-cliff, commits, tags, pushes main and the tag,
+  builds, makes the GitHub Release and uploads to PyPI on approval; `docs/releasing.md`). Tests read the version from
+  `pyproject.toml`, never write it.
 - CI: one workflow per concern in `.github/workflows/`, joined by `ci.yml` (the gate: every check in parallel, on Linux x86-64
   and macOS arm64 only) and `platforms.yml` (every other system, and the build; reports, never gates). `release.yml` needs both
-  green and publishes only what `platforms` built. `ci-ok` is the only required check: a new job goes into its `needs`. A failure
+  green on the commit it releases, then builds and publishes the tag it makes. `ci-ok` is the only required check: a new job goes into its `needs`. A failure
   on one system is noted and fixed later, not chased while it blocks nothing. Actions are pinned by
   commit SHA, jobs hold minimal permissions; `uv run poe lint-workflows` (in `poe check`) enforces it.
 - The gates are the review: reviewers check behaviour and these rules only. A defect a review finds twice becomes a gate.
@@ -102,7 +103,7 @@ project, tested in the template). Those test the gates, not the change, rarely f
 pull request and push to `main`). When everything that differs from `main` (commits, uncommitted and untracked files) is
 documentation (top-level and `docs/*.md` pages, `docs/images` pictures), `check` runs only `api-doc` and records no pass; `poe
 check-all` is the gate without that skip, and what the push hook runs. `poe full` is `check` with the build and `poe gate-tests`;
-CI runs it on `main` and `poe release` before a tag. A change to a gate, a tool or what a proof copies: run `poe gate-tests` before the
+CI runs it on `main`. A change to a gate, a tool or what a proof copies: run `poe gate-tests` before the
 push. Otherwise a proof that fails shows up in CI on `main`; fix forward, as the trunk has no merge queue. A slow gate of the
 project's own belongs in `project-full` and `project.yml`, not `project-gates`: the push hook should stay a few minutes at most.
 

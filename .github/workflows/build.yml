@@ -3,11 +3,17 @@
 # (not part of the gate); can also be started by hand (only release.yml publishes, and only what its own build made).
 #
 # The sdist and one abi3 wheel per platform; which platforms, and why: docs/template-decisions.md, "Platforms". No job
-# here restores a build cache: what it builds may be published.
+# here restores a build cache: what it builds may be published. A release builds twice in one run (platforms.yml checks
+# the commit to release, then release.yml builds the tag it makes): each upload replaces the artifact of the same name.
 name: Build
 
 on:
   workflow_call:
+    inputs:
+      ref:
+        description: "What to build: a tag (release.yml passes the one it made); by default the commit the run is for"
+        type: string
+        default: ""
   workflow_dispatch:
 
 permissions:
@@ -21,6 +27,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: ${{ inputs.ref }}
           persist-credentials: false
       - uses: astral-sh/setup-uv@07a047e608db84b3d8c06cd9a7c7dcc9c355c18e # v10.3.2
         with:
@@ -35,6 +42,7 @@ jobs:
           name: sdist
           path: dist/*.tar.gz
           if-no-files-found: error
+          overwrite: true
 
   wheels:
     name: Build the wheel for ${{ matrix.platform }}
@@ -54,6 +62,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: ${{ inputs.ref }}
           persist-credentials: false
       # the interpreter maturin builds the abi3 wheel for (the manylinux container has its own)
       - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
@@ -73,6 +82,7 @@ jobs:
           name: wheel-${{ matrix.platform }}
           path: dist/*.whl
           if-no-files-found: error
+          overwrite: true
 
   dist:
     name: Check the distributions and keep them
@@ -83,6 +93,7 @@ jobs:
       # the checkout is the package tree check-wheel-contents compares each wheel with; nothing is built here
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: ${{ inputs.ref }}
           persist-credentials: false
       - uses: astral-sh/setup-uv@07a047e608db84b3d8c06cd9a7c7dcc9c355c18e # v10.3.2
         with:
@@ -106,6 +117,7 @@ jobs:
           name: dist
           path: dist/
           if-no-files-found: error
+          overwrite: true
 
   smoke:
     name: Install the ${{ matrix.from }} on ${{ matrix.os }}
@@ -134,6 +146,7 @@ jobs:
       # only the script that names the installed file, kept outside the environment under test
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: ${{ inputs.ref }}
           persist-credentials: false
           path: checkout
           sparse-checkout: |

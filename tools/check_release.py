@@ -54,7 +54,7 @@ class Version:
     """A release version."""
 
     text: str
-    prerelease: bool  # an alpha, beta or release candidate (published to TestPyPI, not PyPI)
+    prerelease: bool  # an alpha, beta or release candidate (the release workflow makes none)
 
 
 @dataclass(frozen=True)

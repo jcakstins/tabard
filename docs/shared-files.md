@@ -46,4 +46,3 @@ Changed in the template, never here.
 | `Cargo.toml` `[workspace.lints]`, `[workspace.metadata.tools]`, `[workspace.package]`; `rustfmt.toml`, `rust-toolchain.toml` | the Rust lint set, the tool pins, the toolchain |
 | `.github/workflows/` other than `project.yml`, `.github/dependabot.yml`, `.pre-commit-config.yaml`, `.editorconfig`, `.python-version`, `.gitmessage` | the same CI, hooks and action SHAs everywhere |
 
-The pre-push hook's `TABARD_GATE_PASSED` (set by `poe release`) is named after the project.

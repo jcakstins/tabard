@@ -158,12 +158,6 @@ def test_a_multi_ref_push_runs_the_gate_whichever_ref_comes_first(
     assert ("uv is not on the PATH" in capsys.readouterr().out) is gate_runs
 
 
-def test_a_push_right_after_a_passed_gate_does_not_run_it_again(monkeypatch):
-    monkeypatch.setenv("PRE_COMMIT_REMOTE_BRANCH", "refs/heads/main")
-    monkeypatch.setenv("TABARD_GATE_PASSED", "1")
-    assert pre_push.main() == 0
-
-
 @pytest.mark.parametrize(
     ("path", "is_documentation"),
     [

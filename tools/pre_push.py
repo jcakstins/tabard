@@ -234,9 +234,6 @@ def pushed_files(from_ref: str, to_ref: str) -> list[str] | None:
 
 def main() -> int:
     """Run the gate when the push needs it; return the exit status git should see."""
-    if os.environ.get("TABARD_GATE_PASSED") == "1":  # set by `poe release`, which has just run the gate
-        print("pre-push: the gate has just passed (poe release), so it is not run again")
-        return 0
     remote_ref = os.environ.get("PRE_COMMIT_REMOTE_BRANCH", "")
     remote = os.environ.get("PRE_COMMIT_REMOTE_NAME") or "origin"
     if not must_run(remote_ref, remote):

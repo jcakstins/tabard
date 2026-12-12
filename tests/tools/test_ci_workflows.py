@@ -85,8 +85,11 @@ def jobs_needed(workflow: dict[str, Any], job: str) -> set[str]:
 
 
 def unguarded_publishers(release: dict[str, Any]) -> list[str]:
-    """The jobs that publish or release files and do not wait, directly or not, for `ci` and for `platforms`."""
-    publishers = [name for name in release["jobs"] if name.startswith("publish-") or name == "github-release"]
+    """The jobs that push the release, publish or release files and do not wait, directly or not, for `ci` and for
+    `platforms`."""
+    publishers = [
+        name for name in release["jobs"] if name.startswith("publish-") or name in {"release", "github-release"}
+    ]
     assert publishers, "no job publishes, so this test would check nothing"
     return [name for name in publishers if not {"ci", "platforms"} <= jobs_needed(release, name)]
 
@@ -100,5 +103,6 @@ def test_a_release_publishes_only_after_ci_and_platforms():
 
 def test_a_publish_job_that_does_not_wait_for_platforms_is_found():
     release = copy.deepcopy(load("release.yml"))
-    release["jobs"]["publish-pypi"]["needs"] = ["verify", "ci"]
-    assert unguarded_publishers(release) == ["publish-pypi"]
+    release["jobs"]["release"]["needs"] = ["ci"]
+    # every job after it waits for platforms only through it
+    assert unguarded_publishers(release) == ["release", "github-release", "publish-pypi"]

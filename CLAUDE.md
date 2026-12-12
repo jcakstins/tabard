@@ -20,7 +20,7 @@ uv run poe fast                      # the inner loop, as often as you like: for
 uv run poe check                     # the gate, before you report or merge (then `uv run lint-imports`); skipped in seconds when only docs differ from main
 uv run poe check-all                 # the gate with no docs-only skip (the push hook runs this)
 uv run poe gate-tests                # the gate proofs and the tools' own tests: after changing a gate or a tool (CI runs them)
-uv run poe full                      # `check`, the build and the gate proofs: before a tag (`poe release` runs it) and in CI
+uv run poe full                      # `check`, the build and the gate proofs: in CI
 ```
 
 | To ... | Look at |

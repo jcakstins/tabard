@@ -1,7 +1,7 @@
 # Changelog
 
 All notable changes to this project are documented here, in the [Keep a Changelog](https://keepachangelog.com/) format.
-`uv run poe release VERSION` writes each release's section from the Conventional Commits since the last one.
+The release workflow writes each release's section from the Conventional Commits since the last one.
 
 ## [0.4.0] - 2026-12-09
 

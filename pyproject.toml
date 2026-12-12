@@ -149,7 +149,7 @@ dev = [
 [tool.poe.tasks]
 # PYTHONWARNDEFAULTENCODING makes the interpreter, and every xdist worker it starts, report text IO without an
 # encoding (EncodingWarning), which `filterwarnings` below turns into a failure; an -X flag would not reach the workers
-# Three tiers (docs/rules.md, "Three tiers"): `fast` while working, `check` before a push to main, `full` before a tag and in CI. The tests that
+# Three tiers (docs/rules.md, "Three tiers"): `fast` while working, `check` before a push to main, `full` in CI. The tests that
 # prove a gate fails on a known-bad input copy the workspace and build in it (marked `gate`), and the shared tools' own tests are the
 # same in every project (marked `tooling`): `test` is the project's own suite, and `gate-tests` runs both (in `full` and CI, not `check`).
 test = { cmd = "python tools/run_capped.py -- pytest -q -n auto -m 'not gate and not tooling'", env = { PYTHONWARNDEFAULTENCODING = "1" }, help = "Run the project's test suite on every CPU core (pytest-xdist; the order stays random), without the tests of the tooling" }
@@ -215,11 +215,9 @@ fast = { sequence = ["ruff format --check .", { ref = "rust-fmt" }, "ruff check 
 # `api-doc`; else it runs `check-all`. The push hook runs `check-all` itself
 check = { cmd = "python tools/pre_push.py check", help = "The gate before you report or push: `check-all`, or only `api-doc` when nothing but documentation differs from main" }
 check-all = { sequence = ["python tools/pre_push.py start", { ref = "gates" }, "python tools/pre_push.py pass check"], default_item_type = "cmd", help = "The gate before a push to main: every gate, without the tests of the tooling (`full` and CI run those); a pass is remembered for that tree" }
-full = { sequence = ["python tools/pre_push.py start", { ref = "gates" }, { ref = "build-check" }, { ref = "gate-tests" }, { ref = "project-full" }, "python tools/pre_push.py pass full"], default_item_type = "cmd", help = "The gate before a tag and in CI: `check`, the build of the sdist and the wheel, the proofs always, and the project's own full-only steps; a pass is remembered for that tree" }
-# Release from main in one command: checks, plan, [y/N], version bump, changelog section, commit, annotated tag and an
-# atomic push of main and the tag (CONTRIBUTING.md, "Releasing")
+full = { sequence = ["python tools/pre_push.py start", { ref = "gates" }, { ref = "build-check" }, { ref = "gate-tests" }, { ref = "project-full" }, "python tools/pre_push.py pass full"], default_item_type = "cmd", help = "The gate in CI: `check`, the build of the sdist and the wheel, the proofs always, and the project's own full-only steps; a pass is remembered for that tree" }
+# A release is made on GitHub, not here (the Release workflow, docs/releasing.md); this shows what its section would say
 changelog = { cmd = "python tools/release.py --unreleased", help = "Write CHANGELOG.md's Unreleased section afresh: the changes since the last release, from the commits (git-cliff)" }
-release = { cmd = "python tools/release.py", help = "Release VERSION from main (e.g. 0.1.0rc1 to TestPyPI, 0.1.0 to PyPI): check, plan, ask, bump, tag, push [--dry-run] [--yes]" }
 # `default_install_hook_types` in .pre-commit-config.yaml names the three hook types, so a bare `install` covers them
 setup = { sequence = ["pre-commit install --install-hooks", "git config --local commit.template .gitmessage", "python tools/rust_tools.py install"], default_item_type = "cmd", help = "Install the git hooks, the commit-message template and the cargo tools the gate runs (once per clone)" }
 
@@ -459,7 +457,7 @@ layers = [
     "html | ooxml",  # what the HTML writers share; what the Office writers share
 ]
 
-# Read by git-cliff when `uv run poe release` writes a release's section of CHANGELOG.md: the Conventional Commits since
+# Read by git-cliff when the release workflow writes a release's section of CHANGELOG.md: the Conventional Commits since
 # the last tag, grouped as Keep a Changelog does. A commit only appears if a parser below names its group; the rest
 # (docs, test, style, ci, build, chore, refactor: work a user of the library does not see) is left out, except a
 # breaking change, which always appears. The `<!-- n -->` prefixes put the groups in Keep a Changelog's order and are
