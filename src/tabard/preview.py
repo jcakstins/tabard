@@ -1,8 +1,8 @@
 """PNG pages of a PDF, PowerPoint or Word file, to look at without Office (`tabard preview`).
 
 A PDF (tabard's or any program's) is drawn by the core (`engine.preview`). A .pptx or .docx is first printed to PDF by
-the first Office reader found on PATH: LibreOffice (`soffice`), else, on macOS, Quick Look draws its first page only,
-else LibreOffice in Docker when its image (`IMAGE`) is already pulled (nothing is downloaded); with none, an
+the first Office reader found on PATH: LibreOffice (`soffice`), else Quick Look (`qlmanage`, macOS) draws its first
+page only, else LibreOffice in Docker when its image (`IMAGE`) is already pulled (nothing is downloaded); with none, an
 `InvalidError` says what to install. Nothing reaches the network.
 
 Dependency direction: under `cli`. It imports `engine` (the drawing), `outputs.paged` (the PNG resolution) and `errors`.
@@ -10,7 +10,6 @@ Dependency direction: under `cli`. It imports `engine` (the drawing), `outputs.p
 
 import shutil
 import subprocess
-import sys
 import tempfile
 from pathlib import Path
 
@@ -81,7 +80,7 @@ def _office(file: Path, scratch: Path, ppi: float) -> tuple[list[bytes], str | N
         # S603: LibreOffice with our own folder and the user's file as one argument each, no shell
         _run([soffice, "--headless", "--convert-to", "pdf", "--outdir", str(scratch), str(copy)], "LibreOffice")
         return _printed(printed, "LibreOffice", ppi), None
-    qlmanage = shutil.which("qlmanage") if sys.platform == "darwin" else None
+    qlmanage = shutil.which("qlmanage")  # Quick Look's command: macOS has it, no other system does
     if qlmanage is not None:
         _run([qlmanage, "-t", "-s", "1600", "-o", str(scratch), str(copy)], "Quick Look")
         drawn = scratch / f"{copy.name}.png"

@@ -118,16 +118,15 @@ def test_a_missing_file_is_refused(tmp_path):
 
 
 @pytest.mark.parametrize(
-    ("installed", "platform", "note"),
+    ("installed", "note"),
     [
-        pytest.param(("soffice", "qlmanage", "docker"), "linux", None, id="LibreOffice first"),
-        pytest.param(("libreoffice",), "linux", None, id="LibreOffice by its other name"),
-        pytest.param(("docker",), "linux", "substitutes", id="LibreOffice in Docker, its image already pulled"),
+        pytest.param(("soffice", "qlmanage", "docker"), None, id="LibreOffice first"),
+        pytest.param(("libreoffice",), None, id="LibreOffice by its other name"),
+        pytest.param(("docker",), "substitutes", id="LibreOffice in Docker, its image already pulled"),
     ],
 )
-def test_an_office_file_is_printed_by_the_first_reader_found(installed, platform, note, readers, monkeypatch, tmp_path):
+def test_an_office_file_is_printed_by_the_first_reader_found(installed, note, readers, tmp_path):
     readers(*installed)
-    monkeypatch.setattr(sys, "platform", platform)
     deck = tmp_path / "deck.pptx"
     deck.write_bytes(b"an Office file")
     written, said = preview(deck, tmp_path / "out")
@@ -136,10 +135,9 @@ def test_an_office_file_is_printed_by_the_first_reader_found(installed, platform
     assert [path.name for path in (tmp_path / "out").iterdir() if not path.name.endswith(".png")] == []
 
 
-def test_quick_look_draws_the_first_page_on_a_mac_and_says_so(readers, monkeypatch, tmp_path, cards):
+def test_quick_look_draws_the_first_page_and_says_so(readers, tmp_path, cards):
     preview(cards)  # cards-1.png: the picture the stand-in Quick Look draws
     readers("qlmanage", "docker")
-    monkeypatch.setattr(sys, "platform", "darwin")
     report = tmp_path / "report.docx"
     report.write_bytes(b"an Office file")
     written, note = preview(report, tmp_path / "out")
@@ -155,10 +153,9 @@ def test_without_a_reader_it_says_what_to_install(readers, tmp_path):
         preview(deck)
 
 
-def test_the_command_prints_each_png_and_the_note(readers, monkeypatch, tmp_path, cards, capsys):
+def test_the_command_prints_each_png_and_the_note(readers, tmp_path, cards, capsys):
     preview(cards)
     readers("qlmanage")
-    monkeypatch.setattr(sys, "platform", "darwin")
     deck = tmp_path / "deck.pptx"
     deck.write_bytes(b"an Office file")
     assert main(["preview", str(deck), "--out", str(tmp_path / "out")]) == 0
