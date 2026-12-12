@@ -10,6 +10,7 @@ from dataclasses import dataclass
 __all__ = [
     "BELOW_MINIMUM",
     "EDGE",
+    "FALLBACK",
     "LABEL_ON_LABEL",
     "LABEL_ON_NODE",
     "LINE_ON_TEXT",
@@ -27,6 +28,10 @@ __all__ = [
 UNCOVERED = "characters the brand's fonts lack"
 """What a document or a figure says of text holding characters no font of the brand draws: each shows as an empty
 box, as no other font stands in."""
+
+FALLBACK = "a drawing's text set whole in another font"
+"""What a chart says of a text holding characters its font lacks and another of the brand's fonts has: in a PDF and a
+PNG the whole text is set in that font, as usvg, which draws a drawing there, falls back for a text, not a character."""
 
 BELOW_MINIMUM = "text set below the minimum size"
 """What a figure says when it cannot fit its place with its text at the brand's minimum size: a deck then gives a

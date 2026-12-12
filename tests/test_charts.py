@@ -9,6 +9,7 @@ import hashlib
 import json
 import math
 import re
+import shutil
 import xml.etree.ElementTree as ElementTree
 from html.parser import HTMLParser
 from pathlib import Path
@@ -447,6 +448,32 @@ def test_chart_text_the_brands_fonts_cannot_draw_is_a_problem_naming_its_charact
     [problem] = drawn(make("群れ per quay")).problems
     assert problem.what == "characters the brand's fonts lack"
     assert "'群', 'れ'" in problem.why
+
+
+def a_plot_in(brand: tb.Brand, title: str) -> Any:
+    fig, ax = tb.chart(brand=brand)
+    ax.plot([1, 2, 3], [120, 180, 260])
+    ax.set_title(title)
+    return fig
+
+
+@pytest.mark.parametrize(
+    "make",
+    [
+        pytest.param(lambda brand, title: CHARTS["a mark"]().properties(title=title), id="a Vega-Lite chart"),
+        pytest.param(a_plot_in, id="a matplotlib figure"),
+    ],
+)
+def test_chart_text_whose_font_lacks_a_character_another_brand_font_has_is_a_problem(make, tmp_path, light_only_kit):
+    """The original case: "◆ In place" in a chart, which the body font lacks and the mono has, came out wholly in the
+    mono in the PDF and the PNG. Here the body font (Lexend) lacks "→" and the mono (Figtree) has it."""
+    kit = light_only_kit(tmp_path / "kit")
+    shutil.copyfile(tb.Brand.load().font("body").files[0], kit / "fonts" / "Mono.ttf")  # the theme's Figtree
+    brand = tb.Brand.load(kit)
+    assert drawn(make(brand, "Ships per quay"), brand=brand).problems == ()
+    [problem] = drawn(make(brand, "→ Ships per quay"), brand=brand).problems
+    assert problem.what == "a drawing's text set whole in another font"
+    assert "'→'" in problem.why
 
 
 @pytest.mark.parametrize("given", [lambda fig, ax: fig, lambda fig, ax: ax], ids=["the figure", "its axes"])

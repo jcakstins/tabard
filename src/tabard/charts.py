@@ -36,10 +36,10 @@ from typing import TYPE_CHECKING, Any, Protocol, cast
 from xml.sax.saxutils import escape
 
 from . import engine, webfonts
-from .brand import ROLES, Brand, ChartStyle
+from .brand import FONT_ROLES, ROLES, Brand, ChartStyle
 from .drawing import DataTable, Drawing, Figure
 from .errors import ExtraError, InvalidError, missing
-from .problems import BELOW_MINIMUM, EDGE, UNCOVERED, Problem, too_small
+from .problems import BELOW_MINIMUM, EDGE, FALLBACK, UNCOVERED, Problem, too_small
 
 if TYPE_CHECKING:
     from matplotlib.axes import Axes
@@ -416,18 +416,31 @@ def _drawing(
 
 def _uncovered(svg: str, brand: Brand, where: str) -> list[Problem]:
     """A problem for each text of a drawn chart's `svg` (titles, axis and legend labels, marks) holding characters none
-    of the brand's fonts draws: each shows as an empty box, as no other font stands in.
+    of the brand's fonts draws: each shows as an empty box, as no other font stands in; and for each holding characters
+    its own font lacks and another of the brand's has: the whole text is set in that one (`FALLBACK`).
 
     Returns:
         The problems, in the order the texts are drawn.
     """
     root = ElementTree.fromstring(svg)  # noqa: S314  (drawn on the line by Vega or matplotlib; expat fetches nothing)
-    texts = list(dict.fromkeys("".join(text.itertext()) for text in root.iter(f"{{{SVG}}}text")))
-    return [
+    drawn = dict.fromkeys(("".join(text.itertext()), text.get("font-family")) for text in root.iter(f"{{{SVG}}}text"))
+    texts = [text for text, _ in drawn]
+    problems = [
         Problem(UNCOVERED, where, f"{', '.join(map(repr, chars))} in {text!r}")
         for text, chars in zip(texts, engine.uncovered(texts, brand.font_files), strict=True)
         if chars
     ]
+    every = "".join(dict.fromkeys("".join(texts)))
+    [none] = engine.uncovered([every], brand.font_files)
+    fonts = [brand.font(role) for role in FONT_ROLES]
+    lacks = {font.family: engine.uncovered([every], font.files)[0] for font in fonts}
+    for text, family in drawn:
+        # a family the brand lacks is its own problem (a matplotlib figure says so): nothing of it to compare
+        chars = [char for char in dict.fromkeys(text) if char in lacks.get(family or "", "") and char not in none]
+        if chars:
+            why = f"{', '.join(map(repr, chars))} in {text!r}: {family} lacks them; use characters it has"
+            problems.append(Problem(FALLBACK, where, why))
+    return problems
 
 
 def _natural(svg: str) -> tuple[float, float]:
