@@ -188,9 +188,10 @@ class Deck:
         fonts: Fonts = "embedded",
     ) -> list[Problem]:
         """Lay the deck out and write it to `path` and each of `more`, its format by the suffix: `.pdf` one page per
-        slide; `.png` (slides to look at) and `.svg` one file per slide beside it, numbered from 1 (`deck.png` gives
-        `deck-1.png`, ...); `.html` one file to present from, offline: arrow keys move, N shows the notes, F fills the
-        screen, D switches light and dark; `.pptx` a PowerPoint file to edit. Folders on the way are made.
+        slide; `.png` (slides to look at) and `.svg` one file per slide beside it, numbered from 1 with as many digits
+        as the last number (`deck.png` gives `deck-1.png`, ..., or `deck-01.png`, ... from 10 slides); `.html` one file
+        to present from, offline: arrow keys move, N shows the notes, F fills the screen, D switches light and dark;
+        `.pptx` a PowerPoint file to edit. Folders on the way are made.
 
         A PowerPoint file has the brand as its theme, each of the brand's layouts as a slide layout, and each slide's
         text and tables as text and tables, where the PDF has them. What it cannot keep: exact line breaks (PowerPoint

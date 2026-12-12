@@ -258,8 +258,9 @@ class Report:
         fonts: Fonts = "embedded",
     ) -> list[Problem]:
         """Lay the report out and write it to `path` and each of `more`, its format by the suffix: `.pdf` one file;
-        `.png` (pages to look at) and `.svg` one file per page beside it, numbered from 1: `report.png` gives
-        `report-1.png`, `report-2.png`, ...; `.html` one web page that reflows to fit the screen and works offline;
+        `.png` (pages to look at) and `.svg` one file per page beside it, numbered from 1 with as many digits as the
+        last number: `report.png` gives `report-1.png`, ..., or `report-01.png`, ... from 10 pages; `.html` one web page
+        that reflows to fit the screen and works offline;
         `.docx` a Word file to edit. Folders on the way are made.
 
         A Word file has the brand as its theme and its styles (Title, Heading 1 to 6, Caption, ...), and the report's

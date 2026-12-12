@@ -179,10 +179,11 @@ class Document:
         fonts: Fonts = "embedded",
     ) -> list[Problem]:
         """Lay the document out and write it to `path` and each of `more`, its format by the suffix: `.pdf` one file,
-        ready to print; `.png` and `.svg` one file per page beside it, numbered from 1 (`cards.png` gives `cards-1.png`,
-        ...); `.html` one web page to look at, offline, each page drawn as it prints, with its text for screen readers;
-        `.pptx` a PowerPoint file to edit, a slide per page at the page's size, each page layout a slide layout and each
-        area's text in a placeholder. Folders on the way are made.
+        ready to print; `.png` and `.svg` one file per page beside it, numbered from 1 with as many digits as the last
+        number (`cards.png` gives `cards-1.png`, ..., or `cards-01.png`, ... from 10 pages); `.html` one web page to
+        look at, offline, each page drawn as it prints, with its text for screen readers; `.pptx` a PowerPoint file to
+        edit, a slide per page at the page's size, each page layout a slide layout and each area's text in a
+        placeholder. Folders on the way are made.
 
         A PowerPoint file has no bleed, crop marks or sheets (save the PDF for print), sets the text itself (lines may
         break a little differently; a reader without the brand's fonts sees others, as they are named, not embedded)
