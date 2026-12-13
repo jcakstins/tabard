@@ -522,7 +522,7 @@ class CoverStyle:
     deck's cover is a layout."""
 
     background: str = field(metadata=ROLE)
-    """The fill of a band, and of a cover page."""
+    """The fill of a band, and of a cover page: the kit's `primary` unless it says otherwise."""
     title: str = field(metadata=ROLE)
     """The colour of the title on a band or a cover."""
     text: str = field(metadata=ROLE)

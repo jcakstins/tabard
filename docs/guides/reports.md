@@ -66,7 +66,8 @@ the light paper) needs `plain=False` or the same change under `"plain"`.
 The kit chooses how a report opens (`[page] title`: the built-in theme's is `"cover"`); `title_block=` chooses for one
 report, over the kit, in the same words, the same in either look:
 
-- `"cover"`: a page of its own in `[cover]`'s colours, with the kit's cover art; the summary on the next page, the
+- `"cover"`: a page of its own in `[cover]`'s colours (the kit's `primary` with `on-primary` text, unless the kit sets
+  `[cover] background`), with the kit's cover art; the summary on the next page, the
   report from the one after. The polished choice for a report to share.
 - `"band"`: the title, subtitle, author and date in a band across the first page in `[cover]`'s colours, then the
   summary and the report on the same page.

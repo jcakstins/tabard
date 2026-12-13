@@ -252,9 +252,9 @@ title-weight = 600
 size = "body"
 
 [cover]                  # a report's title block: its sizes, its rule, its colours when [page] title is band or cover
-background = "text"     # ink, readable under surface text in any kit; the red secondary never fills
-title = "surface"
-text = "surface"
+background = "primary"   # the brand colour, as everywhere it fills; the text on it is on-primary, which the kit pairs with it
+title = "on-primary"
+text = "on-primary"
 rule = "secondary"       # the short red hairline over the title, as on the deck's cover (a role, or none)
 rule-length = 0.12       # the rule's length as a share of the title block's width, as [slide] rule-length
 title-size = "display"   # the cover's title as large as the deck's

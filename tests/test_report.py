@@ -1092,6 +1092,16 @@ def test_a_plain_reports_title_band_stops_at_the_printers_safe_edge(tmp_path, pa
     assert (left, right) == pytest.approx((theme.print.office, A4_WIDTH - theme.print.office), abs=0.4)
 
 
+@pytest.mark.parametrize("title_block", ["band", "cover"])
+def test_a_title_band_or_cover_is_the_kits_primary_colour_unless_the_kit_says_otherwise(
+    title_block, tmp_path, light_only_kit, painted
+):
+    kit = light_only_kit(tmp_path / "kit")  # its colours: a primary (#7B2D8E), nothing for [cover]
+    assert tb.Report("Fills", brand=kit, title_block=title_block).save(tmp_path / "r.png", ppi=PPI) == []
+    left, top, right, bottom = painted(tmp_path / "r-1.png", PPI, "#7B2D8E")
+    assert (right - left, bottom - top) > (100, 20)  # a block of it across the page, not a speck of text
+
+
 def test_the_full_looks_band_still_runs_edge_to_edge(tmp_path, painted):
     brand = tb.Brand.load().replace({"page": {"title": "band"}})
     assert tb.Report("Screen", brand=brand, plain=False).save(tmp_path / "r.png", ppi=PPI) == []
