@@ -175,6 +175,7 @@ class Document:
         marks: bool = False,
         sheet: str | None = None,
         duplex: bool = False,
+        copies: int = 1,
         show_safe: bool = False,
         fonts: Fonts = "embedded",
     ) -> Problems:
@@ -194,7 +195,8 @@ class Document:
         marks where to cut, outside the bleed; `sheet="a4"` sets as many pages as fit side by side on each sheet of
         that format, cut apart along shared lines (10 business cards on A4); `duplex=True` takes the pages as pairs,
         a front and its back, and puts each sheet of fronts before a sheet of their backs, mirrored, so each back lands
-        behind its front when the sheet turns over its long edge.
+        behind its front when the sheet turns over its long edge. `copies=10` sets each page (with `duplex`, each front
+        and back pair) ten times, so one card makes a full sheet of ten, a mark at each cut.
 
         To see where text must stay for a print shop, `show_safe=True` draws a line at each page's safe edge
         (`[print] trim`, inside the trim), in a PDF or PNG made to look at, never to print.
@@ -211,6 +213,7 @@ class Document:
             marks: Crop marks at each page's corners (PDF).
             sheet: The format of the sheet to set the pages on, side by side (PDF).
             duplex: With a sheet, the pages as pairs of a front and its back (PDF).
+            copies: With a sheet, how many times each page, or each pair, is set on the sheets (PDF).
             show_safe: A line at each page's safe edge, to look at (PDF, PNG).
             fonts: Where an HTML file's fonts come from: `embedded` (the brand's files inside it) or `host` (no
                 `@font-face`: its text names the brand's family, then the generic one, for the host's own rules
@@ -226,7 +229,8 @@ class Document:
                 no pages, `mode` is not light or dark, the brand has no dark mode, `ppi` is not above 0, `fonts` is not
                 `embedded` or `host`, `bleed` is
                 below 0, a print option is given for a format that takes none, `sheet` is not a format or holds no page,
-                `duplex` is asked of an odd number of pages or without a sheet, `show_safe` is asked of a file that is
+                `duplex` is asked of an odd number of pages or without a sheet, `copies` is not a whole number of 1 or
+                more or is asked without a sheet, `show_safe` is asked of a file that is
                 not a PDF or PNG or with marks or a sheet, or a `.pptx` page is outside PowerPoint's sizes (1 to 56 in a
                 side).
         """
@@ -237,7 +241,13 @@ class Document:
             if file.suffix.lower() not in WRITERS:
                 raise InvalidError(unknown("suffix", file.suffix, WRITERS))
             press = paged.press(
-                file.suffix.lower(), bleed=bleed, marks=marks, sheet=sheet, duplex=duplex, show_safe=show_safe
+                file.suffix.lower(),
+                bleed=bleed,
+                marks=marks,
+                sheet=sheet,
+                duplex=duplex,
+                show_safe=show_safe,
+                copies=copies,
             )
             if file.suffix.lower() in (".pptx", ".potx") and self._pages:
                 width, height = self._paper(self._pages[0][0])

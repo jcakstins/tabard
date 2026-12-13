@@ -7,6 +7,7 @@ The release workflow writes each release's section from the Conventional Commits
 
 ### Added
 
+- document: `save(..., sheet="a4", copies=10)` sets each page, or with `duplex` each front and back pair, that many times on the sheets, so one business card fills a sheet of ten, a crop mark at every cut
 - cli: `tabard brand init K --from THEME` also copies tabard's built-in page layouts (flyer, invoice, social posts, cards, ...) into the kit's layout folder, so a built-in layout is changed by editing a copy
 - layouts: an optional `footer` text area (a legal line, a web address) on `flyer`, `social-square`, `social-portrait` and `social-story`; the social pictures are a little shorter to make room
 - layouts: Built-in page layouts for a small business: `flyer` (A5), `price-list`, `invoice` (a quote or an invoice, with `invoice-next`), and `social-square`, `social-portrait` and `social-story` (their pixel formats); each reads in every built-in kit and mode, and `tabard help flyer`, `invoice` and `social` give a script each

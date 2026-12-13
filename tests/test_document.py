@@ -634,6 +634,30 @@ def test_duplex_puts_each_back_behind_its_front_on_the_next_sheet(kit, tmp_path)
     }
 
 
+def test_copies_fill_the_sheet_with_one_card_each_in_its_own_cell(kit, tmp_path):
+    """A sheet of ten of one card, not the one card and nine empty places: each page is set `copies` times."""
+    swatches = _swatches(tmp_path / "swatches", 2)
+    cards = tb.Document("Cards", brand=kit)
+    for _, picture in swatches:
+        cards.page(layout="swatch", picture=picture)
+    cards.save(tmp_path / "ten.pdf", bleed=3, marks=True, sheet="a4", copies=5)
+    colors = [color for color, _ in swatches]
+    assert len(PdfReader(tmp_path / "ten.pdf").pages) == 1
+    assert _cells(tmp_path / "ten.pdf", 0, colors) == {(n % 2, n // 2): 0 if n < 5 else 1 for n in range(10)}
+
+
+def test_duplex_copies_repeat_a_front_with_its_back_each_back_behind_its_front(kit, tmp_path):
+    swatches = _swatches(tmp_path / "swatches", 2)  # one card: a front and a back
+    cards = tb.Document("Cards", brand=kit)
+    for _, picture in swatches:
+        cards.page(layout="swatch", picture=picture)
+    cards.save(tmp_path / "ten.pdf", bleed=3, sheet="a4", duplex=True, copies=10)
+    colors = [color for color, _ in swatches]
+    assert len(PdfReader(tmp_path / "ten.pdf").pages) == 2, "ten fronts, then their ten backs"
+    assert set(_cells(tmp_path / "ten.pdf", 0, colors).values()) == {0}
+    assert set(_cells(tmp_path / "ten.pdf", 1, colors).values()) == {1}
+
+
 def test_html_draws_each_page_in_every_mode_and_says_what_it_shows(tmp_path):
     cards = tb.Document("Business cards")  # the built-in theme: light and dark
     cards.page(layout="card-front", name="Ana Berg", role="Harbour Master")
@@ -740,6 +764,21 @@ ERRORS = {
         lambda kit, tmp: _odd(kit).save(tmp / "d.pdf", sheet="a4", duplex=True),
         tb.InvalidError,
         "duplex takes pages in pairs, a front and its back; this document has 3",
+    ),
+    "copies need a sheet": (
+        lambda kit, tmp: _tags(kit, ["A"]).save(tmp / "d.pdf", copies=10),
+        tb.InvalidError,
+        "copies repeats each page on sheets: give the sheet",
+    ),
+    "copies are a whole number of 1 or more": (
+        lambda kit, tmp: _tags(kit, ["A"]).save(tmp / "d.pdf", sheet="a4", copies=0),
+        tb.InvalidError,
+        "copies 0 must be a whole number, 1 or more",
+    ),
+    "copies are for a PDF": (
+        lambda kit, tmp: _tags(kit, ["A"]).save(tmp / "d.png", sheet="a4", copies=2),
+        tb.InvalidError,
+        "sheet and copies are for a PDF to print, not a .png file",
     ),
     "a sheet holds a page": (
         lambda kit, tmp: _tags(kit, ["A"]).save(tmp / "d.pdf", marks=True, sheet="business-card"),

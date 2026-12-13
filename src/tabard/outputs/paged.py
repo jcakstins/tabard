@@ -41,13 +41,14 @@ class Press:
     """How pages go to print: a `bleed` in millimetres on every side, crop `marks`, the `sheet` (its width and height
     in millimetres) they are set on side by side, and whether they are fronts and backs to print on both sides
     (`duplex`). None of them: the pages as they are. `guide` is a preview, not print: a line at each page's safe
-    edge."""
+    edge. `copies` is how many times each page (each front and back pair, `duplex`) goes on the sheets."""
 
     bleed: float = 0.0
     marks: bool = False
     sheet: tuple[float, float] | None = None
     duplex: bool = False
     guide: bool = False
+    copies: int = 1
 
 
 def resolution(ppi: float | None, *, pixels: bool) -> float:
@@ -68,7 +69,16 @@ def resolution(ppi: float | None, *, pixels: bool) -> float:
     return ppi
 
 
-def press(suffix: str, *, bleed: float, marks: bool, sheet: str | None, duplex: bool, show_safe: bool = False) -> Press:
+def press(
+    suffix: str,
+    *,
+    bleed: float,
+    marks: bool,
+    sheet: str | None,
+    duplex: bool,
+    show_safe: bool = False,
+    copies: int = 1,
+) -> Press:
     """The print options a caller gives for a file of `suffix`, checked before anything is laid out.
 
     Returns:
@@ -77,22 +87,33 @@ def press(suffix: str, *, bleed: float, marks: bool, sheet: str | None, duplex: 
     Raises:
         InvalidError: `bleed` is not a number of at least 0, or is asked of a file that is not a PDF, PNG or SVG;
             marks, a sheet or duplex are asked of a file that is not a PDF; `sheet` is not a format; `duplex` is asked
-            without a sheet; `show_safe` is asked of a file that is not a PDF or PNG, or with marks or a sheet.
+            without a sheet; `show_safe` is asked of a file that is not a PDF or PNG, or with marks or a sheet; `copies`
+            is not a whole number of at least 1, or is more than 1 without a sheet.
     """
+    if isinstance(copies, bool) or not isinstance(copies, int) or copies < 1:
+        raise InvalidError(
+            f"copies {copies!r} must be a whole number, 1 or more: how many of each page go on the sheets"
+        )
     if isinstance(bleed, bool) or not isinstance(bleed, int | float) or not bleed >= 0:
         raise InvalidError(f"bleed {bleed!r} must be millimetres, 0 or more: 3 is a print shop's usual")
     if bleed and suffix not in BLEEDS:
         raise InvalidError(f"bleed is for a page to print, a .pdf, .png or .svg, not a {suffix} file")
-    asked = [name for name, value in (("marks", marks), ("sheet", sheet is not None), ("duplex", duplex)) if value]
+    asked = [
+        name
+        for name, value in (("marks", marks), ("sheet", sheet is not None), ("duplex", duplex), ("copies", copies > 1))
+        if value
+    ]
     if asked and suffix != ".pdf":
         raise InvalidError(f"{' and '.join(asked)} are for a PDF to print, not a {suffix} file")
     if duplex and sheet is None:
         raise InvalidError("duplex sets fronts and backs on sheets: give the sheet, such as sheet='a4'")
+    if copies > 1 and sheet is None:
+        raise InvalidError("copies repeats each page on sheets: give the sheet, such as sheet='a4'")
     if show_safe and suffix not in GUIDES:
         raise InvalidError(f"show_safe is for a .pdf or .png to look at, not a {suffix} file")
     if show_safe and (marks or sheet is not None):
         raise InvalidError("show_safe is a preview: it would print with marks or a sheet")
-    return Press(float(bleed), marks, None if sheet is None else size(sheet, key="sheet"), duplex, show_safe)
+    return Press(float(bleed), marks, None if sheet is None else size(sheet, key="sheet"), duplex, show_safe, copies)
 
 
 def write(pages: Pages, path: Path, brand: Brand, *, ppi: float, press: Press) -> None:
@@ -119,9 +140,10 @@ def impose(pdf: bytes, count: int, page: tuple[float, float], press: Press) -> b
     """The `count` pages of `pdf` (each `page` points, its bleed included) set for the press: each on a sheet of its
     own with room for crop marks, or as many as fit on each `press.sheet` in rows and columns, abutting so one cut
     parts two, the grid centred, each page cut to its trim inside the grid and keeping its bleed at the grid's edge;
-    crop marks on every cut line, outside the bleed. With `press.duplex`, the pages are pairs of a front and its back:
-    each sheet of fronts is followed by a sheet of their backs, mirrored left to right, so each back lands behind its
-    front when the sheet turns over its side.
+    crop marks on every cut line, outside the bleed; each page is set `press.copies` times in a row. With
+    `press.duplex`, the pages are pairs of a front and its back (a pair is what is repeated): each sheet of fronts is
+    followed by a sheet of their backs, mirrored left to right, so each back lands behind its front when the sheet
+    turns over its side.
 
     Returns:
         The PDF of the sheets.
@@ -146,14 +168,20 @@ def impose(pdf: bytes, count: int, page: tuple[float, float], press: Press) -> b
             )
     left, top = (sheet[0] - columns * trim[0]) / 2, (sheet[1] - rows * trim[1]) / 2
     per = columns * rows
-    order = list(range(1, count + 1))
+    unit = 2 if press.duplex else 1  # what is repeated: a page, or a front with its back
+    order = [
+        number
+        for start in range(1, count + 1, unit)
+        for _ in range(press.copies)
+        for number in range(start, min(start + unit, count + 1))
+    ]
     sheets = []
     if press.duplex:
         fronts, backs = order[0::2], order[1::2]
         for start in range(0, len(fronts), per):
             sheets += [(fronts[start : start + per], False), (backs[start : start + per], True)]
     else:
-        sheets = [(order[start : start + per], False) for start in range(0, count, per)]
+        sheets = [(order[start : start + per], False) for start in range(0, len(order), per)]
     marks = _marks(left, top, columns, rows, trim, gap) if press.marks else []
     laid = [
         [_cell(n, number, columns, rows, (left, top), trim, bleed, mirrored=back) for n, number in enumerate(numbers)]
