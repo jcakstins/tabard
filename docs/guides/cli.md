@@ -9,7 +9,9 @@ tabard brand init kits/acme        # a starter kit: every key, commented, with w
 tabard brand check kits/acme       # checks the kit, draws kits/acme/specimen.pdf, a page per mode (--out elsewhere)
 ```
 
-`tabard example KIND --kit DIR` prints the script for that kit; redirect it to a file (`> cards.py`) and run it.
+`tabard example KIND --kit DIR` prints the script for that kit; redirect it to a file (`> cards.py`) and run it. KIND is a
+recipe of `tabard help` (`report`, `deck`, `letter`, `invoice`, `card`, `postcard`, `badge`, `certificate`, `poster`, `flyer`,
+`social`); `band`, `office` and `print` have none and say where to read instead.
 `tabard preview FILE` draws a `.pdf`, `.pptx` or `.docx` as PNG pages beside it (`--out DIR` for another folder): a
 PDF by tabard itself, an Office file through LibreOffice when installed, else Quick Look on a Mac (the first page
 only), else LibreOffice in Docker when its image is already pulled.

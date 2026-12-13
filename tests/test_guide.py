@@ -14,7 +14,7 @@ ROOT = Path(__file__).resolve().parents[1]
 RECIPES = ROOT / "src" / "tabard" / "recipes"
 PLUGIN = ROOT / "plugin" / "skills" / "using-tabard" / "recipes"
 TOPICS = sorted(path.stem for path in RECIPES.glob("*.md") if path.stem != "start")
-KINDS = ["report", "deck", "letter", "card", "postcard", "badge", "certificate", "poster"]
+KINDS = ["report", "deck", "letter", "invoice", "card", "postcard", "badge", "certificate", "poster", "flyer", "social"]
 THEMES = ["tabard", "larchmere", "altmatt", "moraine", "sunmoth"]
 
 
@@ -119,6 +119,19 @@ def test_an_example_runs_as_printed_with_no_problems(kind, theme, tmp_path, caps
     assert (tmp_path / f"{kind}-1.png").is_file()
 
 
+@pytest.mark.parametrize("topic", TOPICS)
+def test_every_help_topic_has_an_example_or_says_why_not(topic, capsys):
+    """`tabard help` and `tabard example` are one list: a topic `help` offers is a kind `example` writes a script for,
+    or `example` names why it has none (a topic that is no kind of document)."""
+    code = main(["example", topic])
+    shown = capsys.readouterr()
+    if code == 0:
+        assert "import tabard as tb" in shown.out
+    else:
+        assert f"no example for '{topic}'" in shown.err
+        assert f"tabard help {topic}" in shown.err
+
+
 def test_an_example_without_a_kit_uses_the_kit_tabard_finds(tmp_path, capsys):
     assert main(["example", "badge"]) == 0
     printed = capsys.readouterr().out
@@ -137,7 +150,7 @@ def test_an_example_writes_no_file(tmp_path):
 @pytest.mark.parametrize(
     ("argv", "named"),
     [
-        pytest.param(["example", "flyer"], "'flyer'", id="an unknown kind names the kinds"),
+        pytest.param(["example", "banner"], "'banner'", id="an unknown kind names the kinds"),
         pytest.param(["example", "card", "--kit", "hidden"], "'card-front'", id="a kit without the layout names it"),
     ],
 )

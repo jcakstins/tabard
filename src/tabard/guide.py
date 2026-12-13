@@ -26,11 +26,31 @@ DOCUMENTS = {
     "badge": ("Name badges", ("badge",)),
     "certificate": ("Certificate of completion", ("certificate",)),
     "poster": ("Poster", ("poster",)),
+    "flyer": ("Flyer", ("flyer",)),
+    "social": ("Social post", ("social-square",)),
 }
 """Each kind of document `tabard example` writes as a `Document`: its title and the page layouts it fills, in order."""
 
-KINDS = ("report", "deck", "letter", *DOCUMENTS)
+REPORTS = {
+    "letter": (
+        "A letter",
+        "The subject of the letter",
+        r'"Dear reader,", "The text of the letter, in Markdown.", "Yours sincerely,\\\n\\\nA. Name"',
+    ),
+    "invoice": ("An invoice", "Invoice INV-0001", r'"Thank you for your custom.", "Payment within 14 days."'),
+}
+"""Each kind `tabard example` writes as a `Report` in the page layout of its own name: what it is, the report's title,
+and the arguments of the `add` that gives it text, as Python source."""
+
+KINDS = ("report", "deck", *REPORTS, *DOCUMENTS)
 """The kinds of document `tabard example` writes a script for."""
+
+NO_EXAMPLE = {
+    "band": "a band is a layout file, and its recipe writes a kit around it: see `tabard help band`",
+    "office": "an Office file is saved from the script of the document it holds: see `tabard help office`",
+    "print": "print options are arguments of `save()` on any document: see `tabard help print`",
+}
+"""The `tabard help` topics that are no kind of document, with why `tabard example` has no script for them."""
 
 DECK_LAYOUTS = ("cover", "numbers", "end")
 """The slide layouts the deck example uses (from `recipes/deck.md`); a kit must have them."""
@@ -100,17 +120,20 @@ def example(kind: str, kit: str | None = None) -> str:
         The script, ready to run as it is.
 
     Raises:
-        InvalidError: `kind` is not one of `KINDS`, or the kit lacks a layout the script needs.
+        InvalidError: `kind` is not one of `KINDS` (a topic in `NO_EXAMPLE` says why it has no script), or the kit
+            lacks a layout the script needs.
         BrandError: the kit does not load.
     """
+    if kind in NO_EXAMPLE:
+        raise InvalidError(f"no example for {kind!r}: {NO_EXAMPLE[kind]}")
     if kind not in KINDS:
         raise InvalidError(unknown("kind", kind, KINDS))
     brand = Brand.load(kit)
     if kind in DOCUMENTS:
         title, names = DOCUMENTS[kind]
         body = _document(kind, title, [_layout(brand.pages, name, brand) for name in names], kit)
-    elif kind == "letter":
-        body = _letter(_layout(brand.pages, "letter", brand), kit)
+    elif kind in REPORTS:
+        body = _report(kind, _layout(brand.pages, kind, brand), kit)
     else:
         if kind == "deck":
             for name in DECK_LAYOUTS:
@@ -214,14 +237,15 @@ def _document(kind: str, title: str, layouts: list[Layout], kit: str | None) -> 
     )
 
 
-def _letter(layout: Layout, kit: str | None) -> str:
-    """A script making a letter: a `Report` in `layout`, its areas placed with their prompts, a few lines of text."""
+def _report(kind: str, layout: Layout, kit: str | None) -> str:
+    """A script making a `kind` of `REPORTS`: a `Report` in `layout`, its areas placed with their prompts, some text."""
+    what, title, text = REPORTS[kind]
     return (
-        "# A letter: replace each area's text. Each area's box (mm), size (pt) and what it takes:\n"
-        f'#   print({_load(kit)}.pages["letter"])\n'
+        f"# {what}: replace each area's text. Each area's box (mm), size (pt) and what it takes:\n"
+        f"#   print({_load(kit)}.pages[{_quoted(kind)}])\n"
         f"{_imports([layout])}"
-        f'r = tb.Report("The subject of the letter", date="4 December 2026", layout="letter"{_brand(kit)})\n'
+        f'r = tb.Report({_quoted(title)}, date="4 December 2026", layout={_quoted(kind)}{_brand(kit)})\n'
         f"r.place(\n{_areas(layout)})\n"
-        'r.add("Dear reader,", "The text of the letter, in Markdown.", "Yours sincerely,\\\\\\n\\\\\\nA. Name")\n'
-        f"{_saves('r', 'letter')}"
+        f"r.add({text})\n"
+        f"{_saves('r', kind)}"
     )
