@@ -39,8 +39,8 @@ release. A release is made on GitHub: *Actions*, *Release*, *Run workflow* on `m
 `platforms` on the commit; a failure on any system stops it there. Then `tools/release.py` checks, changing nothing,
 that main has not moved since the run began, that the new version is greater than every `v*` tag and that no test
 writes it; bumps the version with `uv version` (`pyproject.toml` and `uv.lock`); writes the changelog section; commits
-`chore(release): v0.5.0`, creates the annotated tag `v0.5.0` and pushes main and the tag together (`git push
---atomic`: both or neither). Then every wheel and the sdist are built from the tag and checked (`build.yml`), the GitHub
+`chore(release): v0.5.0`, creates the annotated tag `v0.5.0` and pushes main and the tag together with the deploy
+key (`git push --atomic`: both or neither). Then every wheel and the sdist are built from the tag and checked (`build.yml`), the GitHub
 Release gets the changelog section as its notes, the files and a build-provenance attestation, and the `publish-pypi`
 job waits for the owner's approval: open the run, *Review deployments*, tick `pypi`, *Approve and deploy*. The same
 files go to PyPI through Trusted Publishing (no token is stored anywhere), with signed attestations.
@@ -68,4 +68,16 @@ next patch (nothing was uploaded to PyPI, and a version is never published twice
 - GitHub, *Settings > Rules*: the ruleset on `main` requires a pull request and the status check `ci-ok` (the one job
   that waits for all the others, so adding a job never changes the ruleset) and allows no force-push or deletion;
   repository admins may bypass it. The release job pushes its commit straight to `main`, so the credential it pushes
-  with must be one the ruleset lets through.
+  with must be one the ruleset lets through: a deploy key, set up once:
+  1. On your own machine: `ssh-keygen -t ed25519 -N "" -C "tabard release" -f tabard-release` (no passphrase: the
+     job cannot type one). It writes `tabard-release` (private) and `tabard-release.pub` (public).
+  2. *Settings > Deploy keys > Add deploy key*: title `release`, the contents of `tabard-release.pub`, tick *Allow
+     write access*.
+  3. *Settings > Environments > New environment* `release`; *Deployment branches and tags*: *Selected branches and
+     tags*, add the branch `main` only. *Environment secrets > Add secret*: name `RELEASE_DEPLOY_KEY`, the contents of
+     `tabard-release` (the private key, from `-----BEGIN` to the last `-----` line). Then delete both files.
+  4. *Settings > Rules > Rulesets*, the ruleset on `main` (29172624): *Bypass list > Add bypass*, *Deploy keys*,
+     *Always allow*; save.
+
+  The key pushes to main as any other push does, so CI and Platforms run on the release commit too. Rotate it by
+  repeating the steps and deleting the old deploy key.

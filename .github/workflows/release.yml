@@ -57,15 +57,18 @@ jobs:
     needs: [ci, platforms]
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    # the deploy key's secret lives only here; the environment admits main alone (docs/releasing.md)
+    environment: release
     permissions:
-      contents: write # push the release commit to main and the tag
+      contents: read # the push goes over SSH with the deploy key, which the ruleset on main lets through
     outputs:
       version: ${{ steps.release.outputs.version }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0 # every tag and the commits since the last one: the version checks and the changelog
-          # the push of main and the tag needs the token; this job uploads nothing from the checkout
+          ssh-key: ${{ secrets.RELEASE_DEPLOY_KEY }}
+          # the push of main and the tag needs the key; this job uploads nothing from the checkout
           persist-credentials: true
       - uses: astral-sh/setup-uv@07a047e608db84b3d8c06cd9a7c7dcc9c355c18e # v10.3.2
         with:
