@@ -1264,6 +1264,18 @@ def test_save_logos_writes_each_logo_variant_as_a_png_the_size_of_its_viewbox(tm
                 assert image.convert("RGB").getpixel((size[0] // 2, size[1] // 2)) == color
 
 
+def test_a_logo_png_has_no_paper_behind_it(tmp_path):
+    """A logo to hand out sits on a web page or an email of any colour: what the drawing leaves empty is transparent."""
+    round_mark = MARK_LIGHT.replace('<rect width="40" height="40"', '<circle cx="20" cy="20" r="18"')
+    files = {"logos/full.svg": FULL, "logos/mark-light.svg": round_mark, "logos/mark-dark.svg": MARK_DARK}
+    brand = Brand.load(write_kit(tmp_path / "kit", LOGOS, **files))
+    mark = next(path for path in brand.save_logos(tmp_path / "out", ppi=96) if path.name == "mark-on-light.png")
+    with PILImage.open(mark) as image:
+        rgba = image.convert("RGBA")
+        assert rgba.getpixel((0, 0))[3] == 0, "the corner, outside the circle"
+        assert rgba.getpixel((20, 20)) == (0, 0, 255, 255), "the circle, opaque"
+
+
 def test_the_logo_sheet_shows_every_variant_on_the_ground_it_is_made_for(tmp_path):
     brand = logo_kit(tmp_path / "kit")
     sheet = next(path for path in brand.save_logos(tmp_path / "out", ppi=96) if path.name == "logo-sheet.png")
