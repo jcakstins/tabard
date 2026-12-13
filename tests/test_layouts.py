@@ -1917,3 +1917,112 @@ def test_the_kits_own_art_has_no_fit(light_only_kit, tmp_path):
     )
     with pytest.raises(tb.BrandError, match=r"fit"):
         tb.Brand.load(kit)
+
+
+# --- the ready-made page layouts: a small business fills them from its own content -------------------------------
+
+HARBOUR = (
+    "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 400 200'><rect width='400' height='200' fill='#789'/></svg>"
+)
+LINE_ITEMS = [
+    ["Day pass", "1", "12.00", "12.00"],
+    ["Monthly membership", "2", "55.00", "110.00"],
+    [tb.cell("Total due", strong=True), "", "", tb.cell("122.00", strong=True)],
+]
+SOCIAL_PIXELS = {"social-square": (1080, 1080), "social-portrait": (1080, 1350), "social-story": (1080, 1920)}
+
+
+def a_picture(tmp_path: Path) -> Image:
+    path = tmp_path / "harbour.svg"
+    path.write_text(HARBOUR, encoding="utf-8")
+    return tb.image(path, alt="Boats in the harbour")
+
+
+def a_flyer(brand: tb.Brand, tmp_path: Path) -> tuple[Any, str]:
+    document = tb.Document("Flyer", brand=brand)
+    document.page(
+        layout="flyer",
+        title="Never tried it? Start here.",
+        picture=a_picture(tmp_path),
+        body="Six weeks from scratch: the basics, how to fall safely.  \n**Starts Monday 11 January**",
+        cta="69 pounds for six weeks.",
+        contact="Book at harbour.example  \nUnit 4, Quay Street",
+    )
+    return document, "Never tried it? Start here."
+
+
+def a_post(layout: str):
+    def build(brand: tb.Brand, tmp_path: Path) -> tuple[Any, str]:
+        document = tb.Document("Post", brand=brand, format=layout)
+        document.page(layout=layout, headline="Open mat every Friday", picture=a_picture(tmp_path))
+        return document, "Open mat every Friday"
+
+    return build
+
+
+def an_invoice(brand: tb.Brand, tmp_path: Path) -> tuple[Any, str]:
+    report = tb.Report("Invoice INV-0231", brand=brand, date="4 January 2027", layout="invoice")
+    report.place(
+        sender="**Harbour Office**  \n4 Quay Street",
+        recipient="Ms Hannah Whitlock  \n17 Ashton Vale Road",
+        reference="Invoice no. INV-0231  \nDue: 18 January 2027",
+        terms="Please pay within 14 days.",
+        payment="Quay Bank  \nSort code 00-00-00",
+    )
+    report.add(tb.table(LINE_ITEMS, columns=["Item", "Qty", "Unit price", "Amount"]))
+    return report, "Please pay within 14 days."
+
+
+def a_price_list(brand: tb.Brand, tmp_path: Path) -> tuple[Any, str]:
+    report = tb.Report("Prices 2027", brand=brand, layout="price-list")
+    report.place(note="Prices include VAT.")
+    rows = [[f"Class {n}", f"{n * 5 + 10}.00"] for n in range(1, 60)]
+    report.add(tb.table(rows, columns=["Class", "Price"]))
+    return report, "Prices include VAT."
+
+
+READY_MADE = {
+    "flyer": a_flyer,
+    "price-list": a_price_list,
+    "invoice": an_invoice,
+    **{layout: a_post(layout) for layout in SOCIAL_PIXELS},
+}
+
+
+@pytest.mark.parametrize("make", READY_MADE.values(), ids=READY_MADE.keys())
+def test_a_ready_made_page_layout_fills_from_realistic_content_with_no_problem_in_every_kit_and_mode(
+    make, built_in, tmp_path, pdf_text
+):
+    brand, mode = built_in
+    document, said = make(brand, tmp_path)
+    assert document.lint(mode=mode) == []
+    assert document.save(tmp_path / "out.pdf", mode=mode) == []
+    assert said in pdf_text(tmp_path / "out.pdf")
+
+
+@pytest.mark.parametrize("layout", SOCIAL_PIXELS)
+def test_a_social_layout_makes_a_png_of_exactly_its_formats_pixels(layout, tmp_path):
+    document, _ = a_post(layout)(tb.Brand.load("tabard"), tmp_path)
+    document.save(tmp_path / "post.png")
+    with PILImage.open(tmp_path / "post-1.png") as png:
+        assert png.size == SOCIAL_PIXELS[layout]
+
+
+def test_a_price_list_runs_on_to_the_pages_its_table_needs_with_the_note_on_each(tmp_path, pdf_text):
+    report, note = a_price_list(tb.Brand.load("tabard"), tmp_path)
+    report.save(tmp_path / "prices.pdf")
+    pages = pdf_text(tmp_path / "prices.pdf", pages=True)
+    assert len(pages) > 1
+    assert all(note in page for page in pages)
+
+
+def test_an_invoice_with_more_line_items_than_a_page_holds_goes_on_to_a_later_page_with_its_foot(tmp_path, pdf_text):
+    report = tb.Report("Quote Q-1042", brand="tabard", layout="invoice")
+    report.place(terms="Valid for 30 days.", recipient="Ms Whitlock")
+    report.add(
+        tb.table([[f"Item {n}", "1", "9.00", "9.00"] for n in range(1, 80)], columns=["Item", "Qty", "Unit", "Amount"])
+    )
+    assert report.save(tmp_path / "quote.pdf") == []
+    pages = pdf_text(tmp_path / "quote.pdf", pages=True)
+    assert len(pages) > 1
+    assert "Item 79" in pages[-1]

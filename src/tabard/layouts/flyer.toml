@@ -1,0 +1,62 @@
+# flyer.toml: an A5 flyer (it scales to A4 or US Letter): the logo and the title on a band of the kit's primary colour, a
+# picture on a quiet panel, a few lines about the offer, and a call to action with the contact details on a band at the foot.
+# tb.Document("Flyer").page(layout="flyer", title=..., picture=tb.image(...), body=..., cta=..., contact=...)
+format = 1
+medium = "page"
+description = "A flyer on A5: the logo and a title on a band, a picture, a few lines, a call to action and the contact details on a band at the foot."
+paper = "a5"
+
+# a band is solid whatever opacity the kit gives its own art: `opacity = 1`
+[[art]]                    # the title's band, from the top edge
+shape = "rect"
+color = "primary"
+box = [0, 0, 148, 58]
+opacity = 1
+
+[[art]]                    # the quiet panel the picture sits on: it shows when there is no picture
+shape = "rect"
+color = "sunken"
+box = [0, 58, 148, 52]
+opacity = 1
+
+[[art]]                    # the call to action's band, to the foot (into the bleed)
+shape = "rect"
+color = "primary"
+box = [0, -34, 148, 34]
+opacity = 1
+
+[areas.logo]               # on the top band: drawn in the variant the band needs
+takes = "logo"
+box = [10, 10, 60, 12]
+
+[areas.title]              # what the flyer is about, set large, at the foot of its band
+takes = "text"
+box = [10, 26, -10, 26]
+size = "title"
+font = "heading"
+color = "on-primary"
+align = "bottom-left"
+
+[areas.picture]            # tb.image(...): filling its box, cropped to it
+takes = "image"
+box = [0, 58, 148, 52]
+optional = true
+
+[areas.body]               # the offer in a few lines: what, when, where, how much
+takes = "text"
+box = [10, 116, -10, 56]
+size = "heading"
+
+[areas.cta]                # what to do next, on the foot band
+takes = "text"
+box = [10, -28, -10, 9]
+size = "heading"
+font = "heading"
+color = "on-primary"
+
+[areas.contact]            # how: a line each (a phone, a web address, an address)
+takes = "text"
+box = [10, -18, -10, 12]
+size = "caption"
+color = "on-primary"
+align = "top-left"

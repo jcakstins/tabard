@@ -1,0 +1,62 @@
+# invoice.toml: a quote or an invoice, A4 (the foot follows the paper's edge on US Letter), on the letter's geometry: the
+# logo and the sender's details, the recipient where a window envelope shows it, the reference and dates beside it, the
+# title (the report's: "Invoice INV-0231", "Quote Q-1042"), the line items (a table with a totals row), the terms and the
+# payment details across the foot.
+# tb.Report("Invoice INV-0231", layout="invoice"), then r.place(recipient=...) and r.add(tb.table(...))
+format = 1
+medium = "page"
+description = "A quote or an invoice: the logo and sender, the recipient, the reference and dates, the line items with a totals row, the terms and the payment details."
+next = "invoice-next"
+
+[[art]]                    # a hairline over the terms and the payment details, 28 mm above the foot
+shape = "rect"
+color = "border"
+box = [25, -28, -20, 0.25]
+
+[areas.logo]
+takes = "logo"
+box = [25, 12, 60, 16]
+
+[areas.sender]             # who sends it: a name and an address, a line each (end a line with two spaces)
+takes = "text"
+box = [110, 12, -20, 30]
+align = "top-right"
+size = "caption"
+color = "text-muted"
+optional = true
+
+[areas.recipient]          # who it is for, a line each
+takes = "text"
+box = [25, 50, 85, 34]
+
+[areas.reference]          # the numbers and dates: "Invoice no.", "Date", "Due", "Your ref"
+takes = "text"
+box = [125, 50, -20, 34]
+align = "top-right"
+size = "caption"
+color = "text-muted"
+optional = true
+
+[areas.title]              # the report's title says which it is: bold, no heading's look
+takes = "report"
+show = ["title"]
+box = [25, 88, -20, 10]
+weight = 700
+
+[areas.body]               # the line items: tb.table(...), its last row the total (tb.cell(..., strong=True))
+takes = "flow"
+box = [25, 104, -20, -40]
+
+[areas.terms]              # when and how it is to be paid, what a quote holds for
+takes = "text"
+box = [25, -26, 80, 18]
+size = "label"
+color = "text-muted"
+optional = true
+
+[areas.payment]            # where to pay: bank, sort code, account, reference
+takes = "text"
+box = [110, -26, -20, 18]
+size = "label"
+color = "text-muted"
+optional = true

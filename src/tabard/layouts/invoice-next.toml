@@ -1,0 +1,28 @@
+# invoice-next.toml: the pages of a quote or an invoice after its first: a small header (the logo, its title, the page
+# number) over the line items.
+format = 1
+medium = "page"
+description = "A quote's or an invoice's later pages: the logo, its title and the page number over the line items."
+
+[areas.logo]
+takes = "logo"
+box = [25, 12, 30, 8]
+
+[areas.title]
+takes = "report"
+show = ["title"]
+box = [60, 13, 90, 6]
+size = "label"
+color = "text-muted"
+
+[areas.page]
+takes = "report"
+show = ["page"]
+box = [165, 13, -20, 6]
+align = "top-right"
+size = "label"
+color = "text-muted"
+
+[areas.body]               # its foot is the first page's (Word keeps one set of margins)
+takes = "flow"
+box = [25, 30, -20, -40]

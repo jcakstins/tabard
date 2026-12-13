@@ -1,0 +1,26 @@
+# social-square.toml: a square post, 1080 by 1080 px (the format `social-square`; text sizes in points are pixels at 72 ppi):
+# the logo, the headline set large on the kit's primary colour, a picture across the foot.
+# tb.Document("Post", format="social-square").page(layout="social-square", headline=..., picture=tb.image(...)),
+# then save("post.png"): exactly 1080 by 1080 px.
+format = 1
+medium = "page"
+description = "A square social post, 1080 by 1080 px: the logo, a headline set large, a picture across the foot, on the kit's primary colour."
+paper = "social-square"
+background = "primary"
+
+[areas.logo]               # the variant the colour needs
+takes = "logo"
+box = [15, 15, 90, 22]
+
+[areas.headline]
+takes = "text"
+box = [15, 56, -15, 120]
+size = 92
+font = "heading"
+color = "on-primary"
+align = "top-left"
+
+[areas.picture]            # tb.image(...): filling its box, cropped to it
+takes = "image"
+box = [0, 185, 381, 196]
+optional = true

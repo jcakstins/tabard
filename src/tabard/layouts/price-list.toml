@@ -1,0 +1,27 @@
+# price-list.toml: a price list or a timetable, a report's pages: the title in a band across the paper, the logo in the
+# top margin, a table that runs on to as many pages as it needs, a note and the page number in the foot.
+# tb.Report("Prices 2027", layout="price-list"), r.add(tb.table(...)), r.place(note="Prices include VAT.")
+format = 1
+medium = "page"
+description = "A price list: the title in a band, the logo, a table that grows over as many pages as it needs, a note at the foot."
+title = "band"
+next = "price-list"
+
+[areas.logo]               # in the top margin, at its end
+takes = "logo"
+edge = "top"
+align = "right"
+
+[areas.note]               # the small print: what the prices include, how long they hold
+takes = "text"
+edge = "bottom"
+optional = true
+
+[areas.page]
+takes = "report"
+show = ["page"]
+edge = "bottom"
+align = "right"
+
+[areas.body]               # no box: the kit's margins
+takes = "flow"
