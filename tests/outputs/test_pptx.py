@@ -562,3 +562,28 @@ def test_the_logo_is_on_the_slide_master_once_and_a_layout_that_places_no_logo_h
             assert (pictures, shows) == (0, "1"), f"{name}: the master's logo shows through"
         else:
             assert shows == "0", f"{name}: places no logo at the master's corner, so it hides the master's"
+
+
+# --- a running footer: a footer placeholder on the master, in each layout and on each slide ---------------------------
+
+
+def test_a_footer_is_a_footer_placeholder_in_the_master_each_layout_and_each_slide(tmp_path):
+    deck = tb.Deck("Harbour", footer="A made-up harbour, not a real business")
+    deck.slide("Opening", layout="cover")
+    deck.slide("The first point", "A line.")
+    assert deck.save(tmp_path / "d.potx") == []
+    saved = parts(tmp_path / "d.potx")
+
+    def footers(name: str) -> list[str]:
+        """The text of each footer placeholder (`ftr`) in the part."""
+        return [
+            "".join(one.text or "" for one in shape.iter(f"{A}t"))
+            for shape in xml(saved[name]).iter(f"{P}sp")
+            if any(ph.attrib.get("type") == "ftr" for ph in shape.iter(f"{P}ph"))
+        ]
+
+    shown = "A made-up harbour, not a real business"
+    layouts = sorted(name for name in saved if re.fullmatch(r"ppt/slideLayouts/slideLayout\d+\.xml", name))
+    assert len(footers("ppt/slideMasters/slideMaster1.xml")) == 1
+    assert [footers(name) for name in layouts] == [[shown]] * len(layouts)
+    assert [footers(f"ppt/slides/slide{n}.xml") for n in (1, 2)] == [[shown], [shown]]

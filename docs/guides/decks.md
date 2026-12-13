@@ -44,6 +44,11 @@ usually enough; give a caption only where the figure needs a name or a source of
 Slides are 16:9 unless `format=` says otherwise: `tb.Deck(..., format="4:3")`, `"16:10"`, `"a4 landscape"`, or any
 size ([Paper sizes](documents.md#paper-sizes)); every output takes it, the PowerPoint file's slide size too.
 
+A line at the foot of every slide (a notice, an address) is `tb.Deck(..., footer="Harbour Ltd, harbour.example")`: bottom
+left, in the running text's look, on every layout, beside the slide number. A kit sets one for all its decks with
+`[running] footer = "..."`; the deck's own replaces it. In PowerPoint it is a footer placeholder on the master, each layout
+and each slide, so a slide added there has it.
+
 ## Layouts
 
 `layout=` picks a layout; left out, tabard picks `slide` (or `headline` for a title alone). Built in: `cover`,

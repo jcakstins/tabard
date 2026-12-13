@@ -851,3 +851,47 @@ def test_kit_art_under_a_slides_content_is_a_problem_naming_the_layout_the_art_a
     for problem in found:
         assert "art.slide[0]" in problem.why
         assert "layout 'slide'" in problem.why
+
+
+# --- a running footer: the same text on every slide -------------------------------------------------------------------
+
+NOTICE = "A made-up harbour, not a real business"
+
+
+def _page_texts(path: Path) -> list[str]:
+    return [" ".join((page.extract_text() or "").split()) for page in PdfReader(path).pages]
+
+
+@pytest.mark.parametrize("layout", [None, "cover", "end"])
+def test_a_decks_footer_is_on_every_slide_in_every_layout(layout, tmp_path):
+    deck = tb.Deck("Harbour", footer=NOTICE)
+    deck.slide("Opening", layout="cover")
+    deck.slide("The first point", "A line.")
+    deck.slide("Closing", layout="end")
+    assert deck.save(tmp_path / "d.pdf") == []
+    assert [NOTICE in text for text in _page_texts(tmp_path / "d.pdf")] == [True, True, True]
+
+
+def test_a_deck_without_a_footer_shows_none(tmp_path):
+    deck = tb.Deck("Harbour")
+    deck.slide("The first point", "A line.")
+    deck.save(tmp_path / "d.pdf")
+    assert NOTICE not in _page_texts(tmp_path / "d.pdf")[0]
+
+
+def test_a_kits_running_footer_is_every_decks_unless_the_deck_names_its_own(tmp_path, light_only_kit):
+    kit = light_only_kit(tmp_path / "kit", f'\n[running]\nfooter = "{NOTICE}"\n')
+    for footer, shown in ((None, NOTICE), ("Another line", "Another line")):
+        deck = tb.Deck("Harbour", brand=kit, footer=footer)
+        deck.slide("The first point", "A line.")
+        deck.save(tmp_path / "d.pdf")
+        [text] = _page_texts(tmp_path / "d.pdf")
+        assert (shown in text, NOTICE in text and shown != NOTICE) == (True, False)
+
+
+def test_a_footer_is_text(light_only_kit, tmp_path):
+    kit = light_only_kit(tmp_path / "kit", "\n[running]\nfooter = 3\n")
+    with pytest.raises(tb.BrandError, match=r"running\.footer 3 must be text"):
+        tb.Brand.load(kit)
+    with pytest.raises(tb.InvalidError, match="footer is blank"):
+        tb.Deck("Harbour", footer=" ")

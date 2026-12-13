@@ -321,6 +321,7 @@ GROUND = MappingProxyType({"kind": "ground"})  # a role, or none (clear); a styl
 FILL = MappingProxyType({"kind": "fill"})  # a role with a -soft fill (FILLED); a style resolves it to (colour, fill)
 SIZE = MappingProxyType({"kind": "size"})  # a type element or a heading level (SIZES); a style resolves it to points
 FLAG = MappingProxyType({"kind": "flag"})  # true or false
+TEXT = MappingProxyType({"kind": "text"})  # text, as written; empty: none
 COLOR = MappingProxyType({"kind": "color"})  # a colour, `#RRGGBB`
 SHARE = MappingProxyType({"kind": "share"})  # a number from 0 to 1
 DEGREES = MappingProxyType({"kind": "degrees"})  # a hue on the colour wheel, 0 to 360
@@ -551,6 +552,9 @@ class RunningStyle:
     """The colour of the running text."""
     size: float = field(metadata=SIZE)
     """The size of the running text."""
+    footer: str = field(metadata=TEXT)  # noqa: V107  (read by writers through Brand.style)
+    """A line at the foot of every slide of a deck (the bottom left): a notice, an address; none when empty. A deck's
+    own `footer` replaces it."""
     READABLE: ClassVar = (("text", "@background"),)
 
 
@@ -2386,6 +2390,10 @@ def _value(kit: _Kit, key: str, value: object, kind: str) -> object:
     if kind == "flag":
         if not isinstance(value, bool):
             raise kit.fail(f"{key} {value!r} must be true or false")
+        return value
+    if kind == "text":
+        if not isinstance(value, str):
+            raise kit.fail(f"{key} {value!r} must be text")
         return value
     if kind == "color":
         return kit.color(key, value)

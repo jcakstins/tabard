@@ -265,6 +265,7 @@ title-weight = 700
 [running]                # the running text [page] running places: title, author, page number; a slide's number
 text = "text-muted"
 size = "label"
+footer = ""              # a line at the foot of every slide (a notice, an address); a deck's own footer replaces it
 
 [diagram]                # lengths in ems of `size`, the label size
 background = "none"      # clear: the slide or the page, and its art, show through (or a role: a ground of its own)

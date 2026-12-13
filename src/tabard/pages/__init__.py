@@ -229,6 +229,8 @@ class Laid:
     background: str
     """`#RRGGBB`."""
     art: tuple[Piece, ...]
+    footer: tuple[str, Box] | None = None
+    """The deck's footer line: its text and where it landed, on every slide."""
 
 
 @dataclass(frozen=True)
@@ -729,10 +731,11 @@ def lay_out_deck(
     stacked = _stacked(slides, build, paper, rooms)
     if stacked != slides:
         slides, rooms = stacked, _rooms(build, front, stacked, paper)
+    footer = front.footer or brand.style("running", mode, "slide").footer or None
     entries = []
     for number, (entry, name) in enumerate(zip(slides, names, strict=True), start=1):
         build.place = name
-        entries.append(_slide(entry, number, build, paper, rooms.get(number)))
+        entries.append(_slide(entry, number, build, paper, rooms.get(number), footer=footer))
     data = {
         "brand": _brand(build, paper),
         "front": asdict(front),
@@ -919,12 +922,14 @@ def _laid(entry: Mapping[str, Any], marked: Mapping[tuple[int, str], Mapping[str
             voice = Voice(*(data[key] for key in keys))
         regions.append(Region(data["name"], Box(page, x, top, width, height), placed, align, fill, line, voice=voice))
     first = min(region.room.page for region in regions)
+    where = found.chrome.get((number, "footer"))
     return Laid(
         tuple(regions),
         found.chrome.get((number, "number")),
         found.chrome.get((number, "logo")),
         entry["layout"]["background"],
         tuple(_piece(art, first, brand) for art in entry["layout"]["art"]),
+        footer=None if where is None else (entry["footer"], where),
     )
 
 
@@ -1148,6 +1153,7 @@ def _slide(
     room: float | None,
     *,
     measuring: bool = False,
+    footer: str | None = None,
 ) -> dict[str, object]:
     """Slide `entry` as the templates read it: its layout's grid, background, art, logo and number, and each area
     filled, every colour resolved and every size in points. Measuring, its body's item that holds figures is left
@@ -1241,6 +1247,7 @@ def _slide(
             cast(list[object], areas[area.over]["over"]).append(areas.pop(name))
     return {
         "number": number,
+        "footer": footer,
         "title": entry.title,
         "pieces": max((cast(int, data["piece"]) for data in _all(areas.values())), default=0),
         "layout": {

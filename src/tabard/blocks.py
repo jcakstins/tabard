@@ -694,9 +694,18 @@ class Front:
     subtitle: str | None = None
     author: str | None = None
     date: str | None = None
+    footer: str | None = None
+    """A deck's line at the foot of every slide (a report has none)."""
 
 
-def front(title: str, *, subtitle: str | None = None, author: str | None = None, date: str | None = None) -> Front:
+def front(
+    title: str,
+    *,
+    subtitle: str | None = None,
+    author: str | None = None,
+    date: str | None = None,
+    footer: str | None = None,
+) -> Front:
     """A title block's content, each part shown as written (a date too: no clock is read).
 
     Returns:
@@ -711,6 +720,7 @@ def front(title: str, *, subtitle: str | None = None, author: str | None = None,
         subtitle=None if subtitle is None else words("subtitle", subtitle),
         author=None if author is None else words("author", author),
         date=None if date is None else words("date", date),
+        footer=None if footer is None else words("footer", footer),
     )
 
 

@@ -98,6 +98,7 @@ class Deck:
         *,
         author: str | None = None,
         date: str | None = None,
+        footer: str | None = None,
         brand: Brand | Path | str | None = None,
         format: str = "16:9",  # noqa: A002  (the word the API uses: Report, Deck and Document take it)
     ) -> None:
@@ -108,6 +109,9 @@ class Deck:
             author: Who presents it: a person or a team; shown where a layout shows the deck's author (the cover).
             date: The date as it should read ("October 2026"), shown where a layout shows the deck's date (the
                 cover); without one, none shows.
+            footer: A line at the foot of every slide, bottom left, in the running text's look (a notice, an address);
+                in PowerPoint a footer placeholder on the master, the layouts and each slide. Without one, the kit's
+                `[running] footer`, else none.
             brand: A `Brand`, a kit folder, or an installed kit's name. Without one: `TABARD_BRAND`, else the nearest
                 `tabard.toml` from the working directory up, else the built-in `tabard` theme.
             format: The slides' size: a name of `FORMATS` ("16:9", "4:3", "16:10", "a4 landscape") or a size,
@@ -118,7 +122,7 @@ class Deck:
             TypeError: a part is not text (write a date as it should read).
             BrandError: the brand cannot be found or fails its checks.
         """
-        self._front = front(title, author=author, date=date)
+        self._front = front(title, author=author, date=date, footer=footer)
         self._format = format
         self._paper = points(format)
         self._brand = Brand.load(brand)

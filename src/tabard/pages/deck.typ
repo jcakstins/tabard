@@ -196,6 +196,7 @@
   let l = s.layout
   let corners = (:)
   if l.number { corners.insert("bottom-right", (("number", running(str(s.number))),)) }
+  if s.footer != none { corners.insert("bottom-left", (("footer", running(s.footer)),)) }
   if l.logo != none {
     corners.insert(l.logo.at, corners.at(l.logo.at, default: ()) + (("logo", image(l.logo.file, height: pt(space.logo))),))
   }

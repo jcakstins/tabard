@@ -40,6 +40,8 @@ d.save("sprints.png")
 d.save("sprints.html")
 ```
 
+A line on every slide (a notice, an address): `tb.Deck(..., footer="...")`, or the kit's `[running] footer`.
+
 ## Layouts
 
 `layout=` arranges a slide; left out, `slide` (title and body), or `headline` for a title alone. A layout's areas

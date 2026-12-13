@@ -24,5 +24,6 @@ d.save("deck.png")  # deck-1.png, ...: look at each
   own. `print(tb.Brand.load().layouts["numbers"])` lists a layout's areas and what each takes.
 - `.html` to present from (arrow keys, N for notes), `.pptx` to edit (`tabard help office`). After saving `.html`, run
   `tabard check deck.html`: it names what overlaps, is cut or fails axe-core, on a desktop and a phone, light and dark.
+- A line on every slide (a notice, an address): `tb.Deck(..., footer="...")`, or the kit's `[running] footer`.
 - A slide holds one idea: an overflowing area is a problem naming the slide: cut words or split the slide.
 - Items: each string is Markdown, a paragraph of its own; a bulleted list is one string, `"- one\n- two"`.

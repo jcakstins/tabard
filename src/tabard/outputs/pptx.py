@@ -94,6 +94,7 @@ REGULAR = 400
 HUNDREDTHS = 100
 """DrawingML gives sizes and spacing in hundredths of a point (ECMA-376 Part 1, 20.1.10.72 and 21.1.2.3.7)."""
 NUMBER_PH = '<p:ph type="sldNum" sz="quarter" idx="100"/>'
+FOOTER_PH = '<p:ph type="ftr" sz="quarter" idx="101"/>'
 """The slide-number placeholder, the same on every layout and slide."""
 
 
@@ -137,7 +138,7 @@ def write(
             zip(brand.layouts.values(), samples.laid, samples.slides, strict=True), start=1
         )
     }
-    deck.master(list(layouts.values()))
+    deck.master(list(layouts.values()), samples.laid[0].footer)
     for number, (entry, laid, spread) in enumerate(zip(slides, pages.laid, pages.slides, strict=True), start=1):
         deck.slide(number, entry, laid, layouts[entry.layout.name], spread[0])
     deck.finish(path, len(slides))
@@ -452,10 +453,15 @@ class _Deck:
             return box
         return replace(box, x=box.x - more * {"left": 0, "center": 0.5, "right": 1}[style.align], width=need)
 
-    def running(self) -> _Style:
-        """How the slide number looks: the running text, right-aligned."""
+    def running(self, align: str = "right") -> _Style:
+        """How the slide number and the footer look: the running text, right-aligned for the number."""
         running = self.brand.style("running", self.mode, "slide")
-        return _Style("body", running.size, running.text, REGULAR, self.text.line_spacing, align="right")
+        return _Style("body", running.size, running.text, REGULAR, self.text.line_spacing, align=align)
+
+    def footer(self, shown: str) -> str:
+        """The footer's text: the running text's look, left-aligned."""
+        style = self.running("left")
+        return self.text_body(self.paragraph(self.run(Run(shown), style, MASTER), style, before=0))
 
     def number(self, shown: str) -> str:
         """The slide number's text: the number field, right-aligned, in the running text's look."""
@@ -511,6 +517,8 @@ class _Deck:
             tree.placeholder(region.name, placeholders[region.name], region.room, prompt)
         if laid.number is not None:
             tree.number_at(laid.number, "‹#›")
+        if laid.footer is not None:
+            tree.footer_at(laid.footer[1], laid.footer[0])
         background = f"<p:bg><p:bgPr>{self.color(laid.background)}<a:effectLst/></p:bgPr></p:bg>"
         hides = "" if self.logo is None or self.on_master(laid) else ' showMasterSp="0"'
         self.package.add(
@@ -521,9 +529,9 @@ class _Deck:
         )
         return _Layout(part, placeholders)
 
-    def master(self, layouts: Sequence[_Layout]) -> None:
-        """The slide master its layouts follow: the background, the colour map, the title and body text styles; the
-        theme."""
+    def master(self, layouts: Sequence[_Layout], footer: tuple[str, Box] | None = None) -> None:
+        """The slide master its layouts follow: the background, the colour map, the title and body text styles, the
+        logo it shares and the `footer` (its text and box) every slide shows; the theme."""
         part = MASTER
         ids = "".join(
             f'<p:sldLayoutId id="{MASTER_ID + index}" r:id="{self.package.relate(part, layout.part, "slideLayout")}"/>'
@@ -542,6 +550,8 @@ class _Deck:
         tree = _Tree(self, part)
         if self.logo is not None:
             tree.logo_picture(*self.logo)
+        if footer is not None:
+            tree.footer_at(footer[1], footer[0])
         self.package.add(
             part,
             f"{CONTENT}.slideMaster+xml",
@@ -560,6 +570,8 @@ class _Deck:
             tree.region(region, entry.layout.areas[region.name].takes, layout.placeholders.get(region.name))
         if laid.number is not None:
             tree.number_at(laid.number, str(number))
+        if laid.footer is not None:
+            tree.footer_at(laid.footer[1], laid.footer[0])
         self.package.add(
             part,
             f"{CONTENT}.slide+xml",
@@ -793,6 +805,11 @@ class _Tree:
         room = self.deck.numbered
         place = self.lines(replace(box, x=box.x + box.width - room, width=room), self.deck.running())
         self.placeholder("number", NUMBER_PH, place, self.deck.number(shown))
+
+    def footer_at(self, box: Box, shown: str) -> None:
+        """The footer's placeholder showing `shown`, left-aligned at the left edge of `box` (where Typst set it)."""
+        place = self.lines(box, self.deck.running("left"))
+        self.placeholder("footer", FOOTER_PH, place, self.deck.footer(shown))
 
     @staticmethod
     def lines(box: Box, style: _Style) -> Box:

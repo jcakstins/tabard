@@ -7,6 +7,7 @@ The release workflow writes each release's section from the Conventional Commits
 
 ### Added
 
+- deck: `tb.Deck(..., footer="...")` puts a line at the foot of every slide (bottom left, in the running text's look; a kit sets a default with `[running] footer`); in PowerPoint it is a footer placeholder on the master, each layout and each slide
 - office: `save("x.dotx")` and `save("x.potx")` write a Word and a PowerPoint template, the suffix deciding as for every format — the same file as `.docx` and `.pptx` with a template's content type
 - formats: `px` as a unit (`format="1080x1920 px"`, a pixel is a point) and the names `social-square` (1080 by 1080), `social-portrait` (1080 by 1350), `social-story` (1080 by 1920) and `social-link` (1200 by 630); a PNG of a document in pixels is saved at 72 ppi, so it has exactly its pixels (`save(ppi=None)` is 144 for any other format)
 - problems: `save()` and `lint()` return `tb.Problems`, a list that prints one readable line for each problem (`slide 3: content overflows its area (needs 29 pt, has 23 pt)`), not a row of dataclass reprs
