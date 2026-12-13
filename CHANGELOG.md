@@ -7,6 +7,7 @@ The release workflow writes each release's section from the Conventional Commits
 
 ### Added
 
+- cli: `tabard preview` draws a `.potx` or `.dotx` template as the document it makes; the docs name the Docker image it uses and say an Office preview shows the kit's fonts only where they are installed, with the `docker run` that mounts a kit's `fonts/`
 - document: `save(..., sheet="a4", copies=10)` sets each page, or with `duplex` each front and back pair, that many times on the sheets, so one business card fills a sheet of ten, a crop mark at every cut
 - cli: `tabard brand init K --from THEME` also copies tabard's built-in page layouts (flyer, invoice, social posts, cards, ...) into the kit's layout folder, so a built-in layout is changed by editing a copy
 - layouts: an optional `footer` text area (a legal line, a web address) on `flyer`, `social-square`, `social-portrait` and `social-story`; the social pictures are a little shorter to make room

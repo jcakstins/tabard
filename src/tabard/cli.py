@@ -87,7 +87,7 @@ def main(argv: list[str] | None = None) -> int:
     sample_script.add_argument("kind", help=f"one of {', '.join(KINDS)}")
     sample_script.add_argument("--kit", help="a kit folder, or an installed kit's name (default: the kit tabard finds)")
     sample_script.set_defaults(run=_example)
-    look = commands.add_parser("preview", help="draw a .pdf, .pptx or .docx as PNG pages, to look at")
+    look = commands.add_parser("preview", help="draw a .pdf, .pptx, .docx, .potx or .dotx as PNG pages, to look at")
     look.add_argument("file", type=Path, help="the file to draw")
     look.add_argument("--out", type=Path, help="the folder for the PNGs (default: the file's)")
     look.set_defaults(run=_preview)

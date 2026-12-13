@@ -13,7 +13,7 @@ from pypdf import PdfReader
 import tabard as tb
 from tabard.cli import main
 from tabard.errors import InvalidError
-from tabard.preview import preview
+from tabard.preview import IMAGE, preview
 
 MM_PER_INCH = 25.4
 
@@ -75,6 +75,8 @@ else:
         out, file = Path(args[args.index("-v") + 1].rsplit(":", 1)[0]), Path(args[-1])
     else:
         out, file = Path(args[args.index("--outdir") + 1]), Path(args[-1])
+    if file.suffix not in (".docx", ".pptx"):  # a reader opens an Office file by its suffix
+        sys.exit(1)
     shutil.copyfile({pdf!r}, out / f"{{file.stem}}.pdf")
 """
 
@@ -135,6 +137,18 @@ def test_an_office_file_is_printed_by_the_first_reader_found(installed, note, re
     assert [path.name for path in (tmp_path / "out").iterdir() if not path.name.endswith(".png")] == []
 
 
+@pytest.mark.parametrize("reader", ["soffice", "docker"])
+@pytest.mark.parametrize("suffix", [".dotx", ".potx"])
+def test_a_template_is_drawn_as_the_document_it_makes(suffix, reader, readers, tmp_path):
+    """A Word or PowerPoint template is the same file as its document with another type: previewed as one."""
+    readers(reader)
+    template = tmp_path / f"brand{suffix}"
+    template.write_bytes(b"an Office template")
+    written, _ = preview(template, tmp_path / "out")
+    assert [path.name for path in written] == ["brand-1.png", "brand-2.png"]
+    assert template.read_bytes() == b"an Office template"
+
+
 def test_quick_look_draws_the_first_page_and_says_so(readers, tmp_path, cards):
     preview(cards)  # cards-1.png: the picture the stand-in Quick Look draws
     readers("qlmanage", "docker")
@@ -167,3 +181,9 @@ def test_the_command_prints_each_png_and_the_note(readers, tmp_path, cards, caps
 def test_the_command_refuses_without_a_traceback(tmp_path, capsys):
     assert main(["preview", str(tmp_path / "missing.pdf")]) == 1
     assert capsys.readouterr().err.startswith("tabard: ")
+
+
+def test_the_cli_guide_names_the_docker_image_the_preview_uses():
+    """The image is the one `preview` looks for, so a user who pulls what the guide names is found by it."""
+    guide = Path(__file__).resolve().parents[1] / "docs" / "guides" / "cli.md"
+    assert IMAGE in guide.read_text(encoding="utf-8")

@@ -81,7 +81,7 @@ d.save("q3-results.png")  # one picture per slide, to look at
    and what is wrong: fix each (`references/check-and-fix.md`) and run again. Never hand over a document with problems
    without saying which and why.
 4. **Look at every PNG** (`q3-results-1.png`, `-2.png`, ...; `-01.png` from 10 pages) with your file-reading tool;
-   for a `.pptx` or `.docx`, `uvx --from TABARD tabard preview FILE` draws its pages as PNGs first. For an `.html`,
+   for a `.pptx`, `.docx` or a template (`.potx`, `.dotx`), `uvx --from TABARD tabard preview FILE` draws its pages as PNGs first. For an `.html`,
    `uvx --from "TABARD[check]" tabard check FILE.html` names what overlaps or is cut on a desktop and a phone, light and dark (once
    before: `uvx --from "TABARD[check]" playwright install chromium-headless-shell`). Check what `save()` cannot:
    the story reads in order, no slide is crowded or empty, nothing is cut or awkwardly placed, numbers are right. Fix

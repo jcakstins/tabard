@@ -10,7 +10,7 @@ tabard help                  this page, and the kit's page layouts and what each
 tabard help TOPIC            a recipe: report deck letter card postcard badge certificate poster flyer invoice social band office print
 tabard help sizes            every type size name, in points, for the kit
 tabard example KIND          a complete script to run (every recipe but band, office and print; --kit DIR)
-tabard preview FILE          PNG pages of a .pdf, .pptx or .docx, to look at
+tabard preview FILE          PNG pages of a .pdf, .pptx, .docx, .potx or .dotx, to look at
 tabard check FILE.html       after saving HTML: what overlaps, is cut or fails axe-core (pip install 'tabard[check]')
 print(brand.pages["card-front"])   a layout's areas: box in mm, size in pt, align, paper (brand = tb.Brand.load())
 ```

@@ -66,7 +66,7 @@ The files open in PowerPoint, Word, Keynote, Pages and LibreOffice. What differs
 | PowerPoint, Word (2019 and later) | everything above; figures as sharp SVG pictures |
 | older Office | figures as their PNG fallback |
 | Keynote, Pages | a missing brand font becomes Helvetica (Pages: Times for a semibold or mono face); figures as PNG |
-| LibreOffice | `tabard preview FILE` draws a file through it, as PNG pages to look at |
-| Quick Look (macOS) | the first page or slide only; `tabard preview` uses it when LibreOffice is missing |
+| LibreOffice | `tabard preview FILE` draws a file or a template through it, as PNG pages to look at ([the kit's fonts first](cli.md)) |
+| Quick Look (macOS) | the first page or slide only, in a substitute font where the kit's is not installed, and a table may be drawn narrower than the text column that Word and LibreOffice fill; `tabard preview` uses it when LibreOffice is missing |
 
 A `.pptx` has no bleed, crop marks or sheets: those are the PDF's ([Documents and print](documents.md#for-print)).

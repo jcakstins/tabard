@@ -1,6 +1,7 @@
-"""PNG pages of a PDF, PowerPoint or Word file, to look at without Office (`tabard preview`).
+"""PNG pages of a PDF, PowerPoint or Word file (or template), to look at without Office (`tabard preview`).
 
-A PDF (tabard's or any program's) is drawn by the core (`engine.preview`). A .pptx or .docx is first printed to PDF by
+A PDF (tabard's or any program's) is drawn by the core (`engine.preview`). A .pptx or .docx (a .potx or .dotx as the
+document it makes) is first printed to PDF by
 the first Office reader found on PATH: LibreOffice (`soffice`), else Quick Look (`qlmanage`, macOS) draws its first
 page only, else LibreOffice in Docker when its image (`IMAGE`) is already pulled (nothing is downloaded); with none, an
 `InvalidError` says what to install. Nothing reaches the network.
@@ -20,7 +21,10 @@ from .outputs.paged import PNG_PPI
 IMAGE = "gotenberg/gotenberg:8.17.3"
 """LibreOffice 24.8 in Docker, pinned: the image tabard's Office files are checked with (`tools/check_office.py`)."""
 
-OFFICE = (".pptx", ".docx")
+TEMPLATES = {".potx": ".pptx", ".dotx": ".docx"}
+"""The Office templates, each the same file as the document it makes with another type: a reader prints a copy named
+as the document."""
+OFFICE = (".pptx", ".docx", *TEMPLATES)
 """The Office files a reader prints to PDF first."""
 
 INSTALL = (
@@ -31,21 +35,23 @@ INSTALL = (
 
 
 def preview(file: Path, out: Path | None = None, *, ppi: float = PNG_PPI) -> tuple[list[Path], str | None]:
-    """Draw each page of `file` (.pdf, .pptx or .docx) as `<name>-1.png`, `<name>-2.png`, ... in `out` (default: the
-    file's folder), at `ppi` pixels per inch.
+    """Draw each page of `file` (.pdf, .pptx, .docx, or a .potx or .dotx template) as `<name>-1.png`, `<name>-2.png`,
+    ... in `out` (default: the file's folder), at `ppi` pixels per inch.
 
     Returns:
         The PNGs written, in page order, and a note on what they do not show (Quick Look's first page only), or None.
 
     Raises:
-        InvalidError: the file does not exist, is not a PDF, PowerPoint or Word file, cannot be read, or no Office
-            reader is found for it.
+        InvalidError: the file does not exist, is not a PDF, PowerPoint or Word file or template, cannot be read, or
+            no Office reader is found for it.
     """
     if not file.is_file():
         raise InvalidError(f"{file} is not a file")
     suffix = file.suffix.lower()
     if suffix not in (".pdf", *OFFICE):
-        raise InvalidError(f"{file}: preview draws .pdf, .pptx and .docx files, not {suffix or 'a file without one'}")
+        raise InvalidError(
+            f"{file}: preview draws .pdf, .pptx, .docx, .potx and .dotx files, not {suffix or 'a file without one'}"
+        )
     folder = file.parent if out is None else out
     folder.mkdir(parents=True, exist_ok=True)
     note = None
@@ -72,7 +78,7 @@ def _office(file: Path, scratch: Path, ppi: float) -> tuple[list[bytes], str | N
     Raises:
         InvalidError: no reader is found, or the one found writes nothing.
     """
-    copy = scratch / file.name
+    copy = scratch / f"{file.stem}{TEMPLATES.get(file.suffix.lower(), file.suffix)}"
     shutil.copyfile(file, copy)
     printed = scratch / f"{file.stem}.pdf"
     soffice = shutil.which("soffice") or shutil.which("libreoffice")
