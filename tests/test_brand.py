@@ -716,10 +716,14 @@ def readable(brand: Brand, mode: str = "light") -> bool:
 def test_any_primary_on_any_background_gives_a_readable_kit(primary, background, mode):
     """Black or white text reaches 4.5:1 on any background, so a kit giving only these two always loads (but a
     primary that is the paper's colour: the report's band, in the brand colour, would not show)."""
-    assume(primary != background)
     lines = [f'primary = "{primary}"'] + ([f'background = "{background}"'] if background else [])
     toml = with_colors(*lines, mode="dark") if mode == "dark" else KIT.replace('primary = "#7B2D8E"', "\n".join(lines))
     with tempfile.TemporaryDirectory() as folder:
+        # the paper is the given background, else what the kit derives: ask a kit of the same background
+        paper = background or Brand.load(write_kit(Path(folder) / "paper", toml.replace(primary, "#7B2D8E"))).color(
+            "background", mode
+        )
+        assume(primary.casefold() not in (paper.casefold(), "#ffffff"))  # white: the plain look's paper
         brand = Brand.load(write_kit(Path(folder), toml))
     assert readable(brand, mode)
     assert len(brand.color("series", mode)) == 5
