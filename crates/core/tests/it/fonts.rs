@@ -252,8 +252,13 @@ fn a_fonts_characters_are_read_from_its_cmap() {
 /// writes it; the family is what its name table says.
 #[test]
 fn a_condensed_cut_is_a_family_of_its_own() {
-    let regular = font_info(&font("courier-prime/CourierPrime-Regular.ttf")).expect("a font");
-    let condensed = font_info(&font("courier-prime/CourierPrimeCondensed-Regular.ttf")).expect("a font");
-    assert_eq!(regular.family, "Courier Prime");
-    assert_eq!(condensed.family, "Courier Prime Condensed");
+    let family = |name: &str| font_info(&font(name)).map(|info| info.family);
+    assert_eq!(
+        family("courier-prime/CourierPrime-Regular.ttf"),
+        Ok("Courier Prime".to_owned())
+    );
+    assert_eq!(
+        family("courier-prime/CourierPrimeCondensed-Regular.ttf"),
+        Ok("Courier Prime Condensed".to_owned())
+    );
 }
