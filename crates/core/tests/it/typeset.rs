@@ -229,8 +229,20 @@ fn a_png_has_the_pixels_its_resolution_asks_for() {
     for ppi in [36.0, 150.0, MAX_PPI] {
         let pages = document.png(ppi).unwrap_or_else(|error| unreachable!("{error}"));
         let width = u32::from_be_bytes([pages[0][16], pages[0][17], pages[0][18], pages[0][19]]);
-        assert_eq!(f64::from(width), ppi, "{ppi} ppi");
+        // a PDF reader rounds a page's size: a pixel either way
+        assert!((f64::from(width) - ppi).abs() <= 1.0, "{ppi} ppi gave {width} pixels");
     }
+}
+
+#[test]
+fn the_png_pages_are_the_pdfs_drawn() {
+    // what the PDF shows is what the PNG shows: the same pixels as drawing the PDF's bytes (`preview`), the reader
+    // that drew a chart's glyphs right where Typst's own renderer did not
+    let document = compiled(&in_courier("#set page(width: 3in, height: 1in)\ntoken"));
+    let pdf = document.pdf().unwrap_or_else(|error| unreachable!("{error}"));
+    let from_pdf = tabard::preview(&pdf, 144.0).unwrap_or_else(|error| unreachable!("{error}"));
+    let pages = document.png(144.0).unwrap_or_else(|error| unreachable!("{error}"));
+    assert!(pages == from_pdf, "the PNG pages differ from the PDF drawn");
 }
 
 #[test]

@@ -12,6 +12,7 @@ The release workflow writes each release's section from the Conventional Commits
 
 ### Fixed
 
+- png: Draw PNG pages from the PDF with hayro, the reader `tabard preview` uses, not Typst's own renderer — a PNG shows what the PDF shows; a page may be a pixel larger or smaller
 - charts: Draw a chart whose marks are placed in pixels (a `y` with `scale: null`, a table drawn as a chart) whole in a shorter place — its rows below the height tabard fitted it to were cut, without a problem; it now scales whole, its text below the minimum a problem
 - charts: Say when a chart's text is set whole in another font — a text holding a character its font lacks and another of the brand's fonts has ("◆ In place" in Figtree, ◆ in JetBrains Mono) came out wholly in that font in PDF and PNG; a diagram's label too
 - mermaid: Keep a word wider than a flowchart's node whole on a line of its own ("recommendation", not "recommendati" / "on"); the node grows to hold it. A Chinese or Japanese label still breaks between its characters

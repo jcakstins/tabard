@@ -20,7 +20,6 @@ typst.workspace = true
 typst-eval.workspace = true
 typst-layout.workspace = true
 typst-pdf.workspace = true
-typst-render.workspace = true
 typst-svg.workspace = true
 serde_json.workspace = true
 pulldown-cmark.workspace = true

@@ -6,7 +6,7 @@ template's are in [template-decisions.md](template-decisions.md). This file is t
 ## Typst runs in process, as the `typst` crate
 
 The Rust core (`crates/core`, module `typeset`) compiles Typst 0.15.1 with the `typst`, `typst-eval`, `typst-layout`,
-`typst-pdf`, `typst-render` and `typst-svg` crates; Python reaches it only through `tabard.engine`. Rust is here for what
+`typst-pdf` and `typst-svg` crates; Python reaches it only through `tabard.engine`. Rust is here for what
 the core owns, not for speed: a Python binding of Typst recompiled a deck in about 2 ms too.
 
 - **An in-memory world.** Files come from a map (virtual path: bytes); a package import or a path on disk is not
@@ -767,6 +767,9 @@ silently wrong, writing its own PDF checks and needing Docker to look at a .pptx
   fonts left out, since tabard and LibreOffice embed theirs). An Office file is printed to PDF by the first reader on
   PATH: LibreOffice, else Quick Look on macOS (the first page only, said so), else LibreOffice in Docker when its
   pinned image is already pulled; never a download.
+- **PNG pages are the PDF's, drawn by hayro (2026-12-13):** `Typeset::png` draws `Typeset::pdf` as `preview` does, so a
+  PNG shows what the PDF shows. `typst-render` drew a glyph of a chart's SVG wrongly at 144 ppi ("token" as "to<en")
+  that the PDF and hayro drew right; a page is up to a pixel larger or smaller than before.
 
 ## Formats, documents of fixed pages, and print (owner, 2026-12-05)
 

@@ -14,16 +14,13 @@ use typst::introspection::Introspector;
 use typst::routines::SpanMode;
 use typst::syntax::{FileId, RootedPath, Source, Span, SyntaxMode, VirtualPath, VirtualRoot};
 use typst::text::{Font, FontBook};
-use typst::utils::{LazyHash, Scalar};
+use typst::utils::LazyHash;
 use typst::{Library, LibraryExt, World, WorldExt};
 use typst_layout::PagedDocument;
-use typst_render::RenderOptions;
 use typst_svg::SvgOptions;
 
 use crate::{Error, fonts};
 
-/// Points per inch: the PostScript point, which Typst uses, is 1/72 inch.
-const POINTS_PER_INCH: f64 = 72.0;
 
 /// The highest resolution [`Typeset::png`] renders. An A4 page at 1200 ppi is about 140 million pixels (560 MB);
 /// much more and a page's pixel buffer outgrows what the renderer can allocate.
@@ -169,30 +166,20 @@ impl Typeset {
             .map_err(|errors| Error::Typeset(describe_all(&self.world, &errors)))
     }
 
-    /// Each page as a PNG image at `ppi` pixels per inch.
+    /// Each page as a PNG image at `ppi` pixels per inch: the pages of [`Typeset::pdf`] drawn as [`crate::preview`]
+    /// draws any PDF, so a PNG shows what the PDF shows.
     ///
     /// # Errors
     ///
-    /// [`Error::Typeset`] when `ppi` is not a number above 0 and at most [`MAX_PPI`], or a page cannot be encoded.
+    /// [`Error::Typeset`] when `ppi` is not a number above 0 and at most [`MAX_PPI`]; [`Error::Pdf`] when a page cannot
+    /// be drawn or encoded.
     pub fn png(&self, ppi: f64) -> Result<Vec<Vec<u8>>, Error> {
         if !(ppi > 0.0 && ppi <= MAX_PPI) {
             return Err(Error::Typeset(format!(
                 "ppi must be above 0 and at most {MAX_PPI}, not {ppi}"
             )));
         }
-        let options = RenderOptions {
-            pixel_per_pt: Scalar::new(ppi / POINTS_PER_INCH),
-            ..RenderOptions::default()
-        };
-        self.document
-            .pages()
-            .iter()
-            .map(|page| {
-                typst_render::render(page, &options)
-                    .encode_png()
-                    .map_err(|error| Error::Typeset(format!("a page could not be encoded as PNG: {error}")))
-            })
-            .collect()
+        crate::preview(&self.pdf()?, ppi)
     }
 
     /// Each page as an SVG document.
