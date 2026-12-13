@@ -6,7 +6,7 @@ tabard help card                   # a recipe: report, deck, letter, card, postc
 tabard help sizes                  # every type size name, in points, for the kit tabard finds (--kit for another)
 tabard example card                # a complete script making business cards in the kit, printed to run as it is
 tabard brand init kits/acme        # a starter kit: every key, commented, with what it does
-tabard brand init kits/acme --from tabard   # a copy of a built-in theme (fonts, slide and page layouts) to edit
+tabard brand init kits/copy --from tabard   # a copy of a built-in theme (fonts, slide and page layouts) to edit
 tabard brand check kits/acme       # checks the kit, draws kits/acme/specimen.pdf, a page per mode (--out elsewhere)
 ```
 
@@ -24,7 +24,7 @@ the kit's `fonts/` first (macOS: Font Book; Linux: `~/.local/share/fonts`), or t
 (Quick Look: Times; LibreOffice in Docker has none of the kit's fonts). To draw with the kit's fonts through Docker,
 mount them and preview the PDF it prints:
 
-```bash
+```text
 docker run --rm -v "$PWD:/work" -v "$PWD/kits/acme/fonts:/usr/share/fonts/kit" -e HOME=/tmp --entrypoint soffice \
   gotenberg/gotenberg:8.17.3 --headless --convert-to pdf --outdir /work /work/deck.pptx
 tabard preview deck.pdf
