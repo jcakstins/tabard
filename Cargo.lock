@@ -2416,6 +2416,7 @@ version = "0.0.0"
 dependencies = [
  "brotli-decompressor 5.0.3",
  "gif",
+ "hayagriva",
  "hayro",
  "proptest",
  "pulldown-cmark",

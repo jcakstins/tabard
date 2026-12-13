@@ -6,6 +6,7 @@ mod common;
 
 mod animation;
 mod architecture;
+mod citations;
 mod fonts;
 mod markdown;
 mod math;

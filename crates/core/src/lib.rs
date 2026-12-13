@@ -8,6 +8,7 @@
 #![forbid(unsafe_code)]
 
 mod animation;
+mod citations;
 mod error;
 mod fonts;
 mod markdown;
@@ -17,6 +18,7 @@ mod preview;
 mod typeset;
 
 pub use animation::gif;
+pub use citations::{Cite, Cited, Csl, MAX_CITATION_BYTES, Piece, Reference, Script, bibliography_keys, cite, citation_styles};
 pub use error::Error;
 pub use fonts::{FontInfo, font_characters, font_info, installed, uncovered, web_font};
 pub use markdown::{Attr, Node, parse_markdown};
