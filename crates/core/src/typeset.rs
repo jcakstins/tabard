@@ -21,7 +21,6 @@ use typst_svg::SvgOptions;
 
 use crate::{Error, fonts};
 
-
 /// The highest resolution [`Typeset::png`] renders. An A4 page at 1200 ppi is about 140 million pixels (560 MB);
 /// much more and a page's pixel buffer outgrows what the renderer can allocate.
 pub const MAX_PPI: f64 = 1200.0;
