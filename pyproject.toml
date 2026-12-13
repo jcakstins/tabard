@@ -258,14 +258,17 @@ markers = [
 # PEP 597).
 filterwarnings = [
     "error",
-    # matplotlib writes its own font cache (ASCII JSON) without an encoding the first time it is imported on a machine;
-    # only that write is let through, so every other encoding warning stays an error
+    # matplotlib writes its own font cache (ASCII JSON) without an encoding the first time it is imported on a machine
+    # (`font_manager.json_dump`, still so in 3.11.2, the newest; seen with an empty MPLCONFIGDIR); only that write is
+    # let through, so every other encoding warning stays an error. No upstream report found (2026-12-13).
     "ignore:'encoding' argument not specified:EncodingWarning:matplotlib\\.font_manager",
     # pypdfium2 (the agent skill's PDF renderer, tests/test_inspect_material.py) reads its own ASCII version file
-    # without an encoding when imported; only that read is let through
+    # without an encoding when imported (`pypdfium2_raw.version`, still so in 5.15.2, the newest); only that read is
+    # let through. No upstream report found (2026-12-13).
     "ignore:'encoding' argument not specified:EncodingWarning:pypdfium2_raw\\.version",
     # mini-racer (0.14.1, the newest) declares packed ctypes structures without `_layout_`, which Python 3.14 warns about
-    # when it is imported (an error from 3.19); only those declarations are let through
+    # when it is imported (an error from 3.19; none on 3.13, so the floor of `requires-python` does not remove it); only
+    # those declarations are let through. No upstream report found (2026-12-13).
     "ignore:Due to '_pack_', the '\\w+' Structure will use memory layout compatible with MSVC:DeprecationWarning:py_mini_racer\\.",
 ]
 
