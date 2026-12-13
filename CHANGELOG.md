@@ -25,6 +25,7 @@ The release workflow writes each release's section from the Conventional Commits
 
 ### Fixed
 
+- docs: say how a page draws another of the kit's logos than the first (copy the layout with `tabard brand init --from`, set `logo = "mark"` in its logo area) and that `brand init --from` takes a theme's page layouts too
 - layouts: A text area of a page layout set in the heading font keeps its lines as close as a heading's (`[text] heading-line-spacing`), not a paragraph's: a two-line social headline no longer looks double-spaced
 - docs: say that a `.potx` saved from a deck with slides keeps them and that a deck with none gives the blank template (the office guide and recipe)
 - brand: `brand check` names a logo or icon SVG whose text, set in the kit's font at its own size and `x`, runs past the `viewBox` (`logos.mark.on-light 'logos/mark.svg': its text 'Harbour' runs past the viewBox ...`): the page clips it there

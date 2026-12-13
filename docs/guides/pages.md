@@ -56,6 +56,9 @@ Copy it and edit the copy. `tabard brand init kits/acme --from tabard` writes th
 tabard's page layouts beside its slide layouts (`kits/acme/layouts/flyer.toml`, `social-square.toml`, `card-front.toml`,
 ...); a layout file of the same name in a kit replaces the built-in one in that kit. Change a box, a size or a colour
 role in the copy, delete the files you do not change, and `tabard brand check kits/acme` draws each page layout.
+Which logo a page draws is the layout's choice: a logo area draws the kit's first logo, and `logo = "mark"` in
+its `[areas.logo]` (a name from the kit's `[logos]`) draws that one, as a business card's front wants the mark where the
+full logo's tag line would be unreadably small.
 A headline set in the heading font keeps its lines as close as a heading's (the kit's `[text] heading-line-spacing`),
 whatever its size.
 

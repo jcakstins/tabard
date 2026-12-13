@@ -10,7 +10,9 @@ from pathlib import Path
 from typing import get_args
 
 import pytest
+from PIL import Image as PILImage
 
+import tabard as tb
 from tabard import Brand, __version__
 from tabard.brand import BUILT_IN, ColorRole
 from tabard.cli import main
@@ -173,6 +175,37 @@ def test_brand_init_from_a_theme_copies_the_built_in_page_layouts_to_edit_in_the
     file = tmp_path / "acme" / "layouts" / "social-square.toml"
     file.write_text(file.read_text(encoding="utf-8").replace("size = 92", "size = 60"), encoding="utf-8")
     assert Brand.load(tmp_path / "acme").pages["social-square"].areas["headline"].points == 60
+
+
+def test_a_copied_card_layout_draws_the_kit_logo_its_logo_key_names(tmp_path):
+    """Which logo a page draws is a layout's choice: copy the card into the kit and name the logo in its logo area
+    (`logo = "mark"`), instead of the kit's first."""
+    assert main(["brand", "init", "acme", "--from", "tabard"]) == 0
+    kit = tmp_path / "acme"
+    (kit / "logos").mkdir()
+    for name, color, width in (("full", "#FF0000", 200), ("mark", "#0000FF", 40)):
+        svg = f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {width} 40">'
+        svg += f'<rect width="{width}" height="40" fill="{color}"/></svg>'
+        (kit / "logos" / f"{name}.svg").write_text(svg, encoding="utf-8")
+    with (kit / "tabard.toml").open("a", encoding="utf-8") as file:
+        file.write('\n[logos]\nfull = "logos/full.svg"\nmark = "logos/mark.svg"\n')
+
+    def colors_drawn() -> set[tuple[int, int, int]]:
+        cards = tb.Document("Cards", brand=kit)
+        cards.page(layout="card-front", name="Ana Berg")
+        assert cards.save(tmp_path / "card.png") == []
+        with PILImage.open(tmp_path / "card-1.png") as card:
+            return {rgb[:3] for _, rgb in card.convert("RGB").getcolors(maxcolors=1_000_000)}
+
+    assert (255, 0, 0) in colors_drawn()
+    assert (0, 0, 255) not in colors_drawn()
+    layout = kit / "layouts" / "card-front.toml"
+    layout.write_text(
+        layout.read_text(encoding="utf-8").replace('takes = "logo"\n', 'takes = "logo"\nlogo = "mark"\n', 1),
+        encoding="utf-8",
+    )
+    assert (0, 0, 255) in colors_drawn()
+    assert (255, 0, 0) not in colors_drawn()
 
 
 @pytest.mark.parametrize(
