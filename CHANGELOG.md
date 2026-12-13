@@ -23,6 +23,7 @@ The release workflow writes each release's section from the Conventional Commits
 
 ### Fixed
 
+- brand: `brand check` names a logo or icon SVG whose text, set in the kit's font at its own size and `x`, runs past the `viewBox` (`logos.mark.on-light 'logos/mark.svg': its text 'Harbour' runs past the viewBox ...`): the page clips it there
 - cli: `tabard example` writes a script for `flyer`, `invoice` and `social`, the topics `tabard help` lists; `band`, `office` and `print`, which have none, say so and where to read instead
 - deck: A footer is laid out in the width the slide number and the logo leave at the foot and wraps in it, so a long notice no longer runs over the number; `lint()` and `save()` report a footer that still runs into the number, the logo or a slide's content (a cover's subtitle), or off the slide, naming the slide
 - layouts: A logo area on a band (a rectangle of art, or a filled area drawn before it) is drawn in the variant the band's colour needs, not the page's; in PDF, PNG, SVG, Word and PowerPoint

@@ -2279,6 +2279,14 @@ def _flows_agree(kit: _Kit, brand: Brand, first: Layout, later: Layout, where: s
         )
 
 
+SVG_NUMBER = re.compile(r"-?\d+(?:\.\d+)?")
+"""A number of an SVG's `viewBox`."""
+SVG_LENGTH = re.compile(r"(-?\d+(?:\.\d+)?)(?:px)?")
+"""A length an SVG text's `x` or `font-size` gives in user units (a `px` is one); another unit is left unmeasured."""
+VIEW_BOX_PARTS = 4
+"""The numbers of an SVG's `viewBox`: its left, top, width and height."""
+TEXT_SLACK = 0.05
+"""How far, in ems, a text's advance may pass the viewBox before it is cut: the advance holds the side bearings."""
 GENERIC_FAMILIES = ("serif", "sans-serif", "monospace", "cursive", "fantasy", "system-ui")
 """CSS Fonts 4's generic font families: a name that is no family of any file."""
 FONT_FAMILY = re.compile(r"font-family\s*:\s*([^;]+)")
@@ -2298,18 +2306,67 @@ def _svg_text(
         if path.suffix.lower() not in ICON_SUFFIXES:
             continue
         lists: set[str] = set()
-        for element in ElementTree.parse(path).getroot().iter():  # noqa: S314  (as `_picture`)
+        root = ElementTree.parse(path).getroot()  # noqa: S314  (as `_picture`)
+        relative = path.relative_to(kit.folder).as_posix() if path.is_relative_to(kit.folder) else str(path)
+        for element in root.iter():
             lists.add(element.attrib.get("font-family", ""))
             lists.update(FONT_FAMILY.findall(element.attrib.get("style", "")))
+        for cut in _text_past_view(root, brand):
+            kit.problems.append(f"{key} {relative!r}: {cut}")
         for listed in sorted(lists - {""}):
             names = [name.strip().strip("\"'") for name in listed.split(",")]
             specific = [name for name in names if name and name.casefold() not in GENERIC_FAMILIES]
             if specific and not any(name.casefold() in have for name in specific):
-                relative = path.relative_to(kit.folder).as_posix() if path.is_relative_to(kit.folder) else str(path)
                 kit.problems.append(
                     f"{key} {relative!r}: its text is set in {specific[0]!r}, a family the kit does not have "
                     f"(its fonts are {named}): set the text in one of them, or outline it in the logo's editor"
                 )
+
+
+def _text_past_view(root: ElementTree.Element, brand: Brand) -> list[str]:
+    """What each `<text>` of an SVG whose `font-family` is one of the kit's, set at its own `font-size` from its `x` and
+    `text-anchor`, runs out of the root's `viewBox`: the page clips it, so a tag line is cut there and nowhere else.
+
+    shortcut: only a text's own attributes are read (no inherited size or family, no transform, one line, `tspan`s
+    joined), and a text not so given is left unmeasured; upgrade when a real logo needs more.
+
+    Returns:
+        A sentence per text that runs out, with its width and the box's.
+    """
+    view = SVG_NUMBER.findall(root.attrib.get("viewBox", ""))
+    if len(view) != VIEW_BOX_PARTS:
+        return []
+    left, width = float(view[0]), float(view[2])
+    families = {brand.font(role).family.casefold(): brand.font(role).family for role in FONT_ROLES}
+    cut = []
+    for element in root.iter():
+        if element.tag.rpartition("}")[2] != "text":
+            continue
+        listed = element.attrib.get("font-family") or next(
+            iter(FONT_FAMILY.findall(element.attrib.get("style", ""))), ""
+        )
+        ours = [
+            families[name]
+            for name in (n.strip().strip("\"'").casefold() for n in listed.split(","))
+            if name in families
+        ]
+        said = " ".join("".join(element.itertext()).split())
+        sizes, xs = (
+            SVG_LENGTH.fullmatch(element.attrib.get(name, default)) for name, default in (("font-size", ""), ("x", "0"))
+        )
+        if not (ours and said and sizes and xs and float(sizes[1]) > 0):
+            continue
+        size, x = float(sizes[1]), float(xs[1])
+        bold = element.attrib.get("font-weight", "400") in ("bold", "700", "800", "900")
+        [(needs, _)] = engine.measure([(said, ours[0], size, 700 if bold else 400)], brand.font_files)
+        start = x - {"middle": needs / 2, "end": needs}.get(element.attrib.get("text-anchor", "start"), 0)
+        slack = TEXT_SLACK * size
+        if start < left - slack or start + needs > left + width + slack:
+            cut.append(
+                f"its text {said!r} runs past the viewBox (it needs {needs:.0f} wide from x = {start:.0f}, the box is "
+                f"{width:g} wide): widen the viewBox, or outline the text in the logo's editor"
+            )
+    return cut
 
 
 def _kit_art_fits(kit: _Kit, brand: Brand) -> None:

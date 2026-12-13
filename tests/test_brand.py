@@ -997,6 +997,36 @@ def test_a_logos_text_is_set_in_the_kits_own_fonts(tmp_path):
     assert "<text" not in drawn.svg
 
 
+def lockup(family: str, anchor: str, width: float, text: str = "Harbour") -> str:
+    """A logo of one line of `text` set at 20 px in `family`, anchored at the `anchor` end of a viewBox `width` wide."""
+    x = {"start": 0, "middle": width / 2, "end": width}[anchor]
+    return (
+        f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {width} 30"><text x="{x}" y="22" font-size="20" '
+        f'text-anchor="{anchor}" font-family="{family}">{text}</text></svg>'
+    )
+
+
+@pytest.mark.parametrize("anchor", ["start", "middle", "end"])
+@pytest.mark.parametrize(("slack", "fits"), [(-5, False), (2, True)], ids=["runs past the viewBox", "fits it"])
+def test_a_logos_text_must_fit_inside_its_viewbox(anchor, slack, fits, tmp_path):
+    """The kit font's own width of the text (measured as a page sets it) against the box the logo's viewBox gives it,
+    whichever end the text is anchored at: a tag line cut by the viewBox shows only on the page."""
+    probe = Brand.load(write_kit(tmp_path / "probe"))
+    family = probe.font("body").family
+    [(needs, _)] = measure([("Harbour", family, 20.0, 400)], probe.font_files)
+    folder = write_kit(tmp_path / "kit", **{"logos/mark.svg": lockup(family, anchor, needs + slack)})
+    if fits:
+        Brand.load(folder)
+        return
+    with pytest.raises(BrandError) as failure:
+        Brand.load(folder)
+    message = str(failure.value)
+    assert "logos.mark.on-light" in message
+    assert "logos/mark.svg" in message
+    assert "'Harbour'" in message
+    assert "viewBox" in message
+
+
 @pytest.mark.parametrize("family", ["Saira Condensed", "'Saira Condensed', Arial, sans-serif"])
 def test_a_logos_text_in_a_family_the_kit_lacks_fails_at_load_naming_the_logo_and_the_family(family, tmp_path):
     folder = write_kit(tmp_path, **{"logos/mark.svg": wordmark(family)})
