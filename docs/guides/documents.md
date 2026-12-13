@@ -16,7 +16,8 @@ for name, role in [("Ana Berg", "Harbour Master"), ("Joe Hale", "Chief Pilot")]:
     cards.page(layout="card-front", name=name, role=role, contact="+44 117 496 0123  \nhello@fernhill.example")
     cards.page(layout="card-back", company="Fernhill Harbour", line="fernhill.example")
 cards.save("cards.pdf", bleed=3, marks=True)  # each card with 3 mm of bleed and crop marks
-cards.save("sheet.pdf", bleed=3, marks=True, sheet="a4", duplex=True, copies=5)  # five of each card: ten to an A4 sheet, then their backs
+# five of each card: ten to an A4 sheet, then their backs
+cards.save("sheet.pdf", bleed=3, marks=True, sheet="a4", duplex=True, copies=5)
 cards.save("cards.png")
 cards.save("cards.pptx")  # to edit: a slide per card, each layout a slide layout
 print(tb.Brand.load("kits/fernhill").pages["card-front"])  # its areas and what each takes
