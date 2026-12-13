@@ -7,6 +7,8 @@ The release workflow writes each release's section from the Conventional Commits
 
 ### Added
 
+- cli: `tabard brand init K --from THEME` also copies tabard's built-in page layouts (flyer, invoice, social posts, cards, ...) into the kit's layout folder, so a built-in layout is changed by editing a copy
+- layouts: an optional `footer` text area (a legal line, a web address) on `flyer`, `social-square`, `social-portrait` and `social-story`; the social pictures are a little shorter to make room
 - layouts: Built-in page layouts for a small business: `flyer` (A5), `price-list`, `invoice` (a quote or an invoice, with `invoice-next`), and `social-square`, `social-portrait` and `social-story` (their pixel formats); each reads in every built-in kit and mode, and `tabard help flyer`, `invoice` and `social` give a script each
 - layouts: `fit = "contain"` on a layout's `[[art]]` draws a picture whole, at its own shape, centred in its box (its SVG needs a `viewBox`), in every format; `cover`, cutting it to fill the box, stays the default, as a kit's own decorative art covers a large box on purpose
 - layouts: `[space.page] band` (and `[space.slide]`), the inset of a layout's filled area, named in the kit and set apart from `pad` (a note, a card): 5 mm and 8 mm in the built-in theme, so a 10 mm strip of small text wants `band = 2`

@@ -1,6 +1,6 @@
 # social-portrait.toml: an upright post, 1080 by 1350 px (the format `social-portrait`; text sizes in points are pixels at
 # 72 ppi): the logo, the headline set large on the kit's primary colour, a picture across the foot.
-# tb.Document("Post", format="social-portrait").page(layout="social-portrait", headline=..., picture=tb.image(...))
+# tb.Document("Post", format="social-portrait").page(layout="social-portrait", headline=..., picture=tb.image(...), footer=...)
 format = 1
 medium = "page"
 description = "An upright social post, 1080 by 1350 px: the logo, a headline set large, a picture across the foot, on the kit's primary colour."
@@ -21,5 +21,13 @@ align = "top-left"
 
 [areas.picture]
 takes = "image"
-box = [0, 225, 381, 251.25]
+box = [0, 225, 381, 234.25]
+optional = true
+
+[areas.footer]             # a legal line or a web address under the picture: empty unless given
+takes = "text"
+box = [15, 462.25, -15, 11]
+size = 20
+color = "on-primary"
+align = "top-left"
 optional = true

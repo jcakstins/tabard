@@ -15,6 +15,7 @@ import json
 import re
 import shutil
 import sys
+import tomllib
 from collections.abc import Callable
 from importlib import metadata
 from pathlib import Path
@@ -33,7 +34,7 @@ from .blocks import (
     note,
     table,
 )
-from .brand import BUILT_IN, KIT_FILE, Brand, starter_kit
+from .brand import BUILT_IN, KIT_FILE, LAYOUT_FOLDER, Brand, starter_kit
 from .browser import check as check_html
 from .deck import sample
 from .diagram import Diagram
@@ -42,6 +43,7 @@ from .engine import has_v8
 from .errors import InvalidError, TabardError, missing, unknown
 from .formats import points, size
 from .guide import KINDS, TOPICS, example, page_layouts, recipe, sizes
+from .layouts import BUILT_IN as BUILT_IN_LAYOUTS
 from .pages import join, lay_out, lay_out_deck
 from .preview import preview
 
@@ -129,10 +131,22 @@ def _init(args: argparse.Namespace) -> int:
             raise InvalidError(f"{folder} is not empty; give a new or empty folder")
         shutil.copytree(BUILT_IN[args.theme], folder, dirs_exist_ok=True)
         toml = folder / KIT_FILE
-        named = re.sub(r"(?m)^name = .*$", f"name = {json.dumps(name)}", toml.read_text(encoding="utf-8"), count=1)
-        toml.write_text(named, encoding="utf-8")
+        text = toml.read_text(encoding="utf-8")
+        toml.write_text(re.sub(r"(?m)^name = .*$", f"name = {json.dumps(name)}", text, count=1), encoding="utf-8")
+        _copy_page_layouts(folder, tomllib.loads(text).get("layout", {}).get("paths", [LAYOUT_FOLDER])[0])
     print(f"wrote {folder / KIT_FILE}; check it with: tabard brand check {folder}")
     return 0
+
+
+def _copy_page_layouts(folder: Path, layouts: str) -> None:
+    """Copy tabard's built-in page layouts (flyer, invoice, social posts, ...) into `layouts`, the kit's own layout
+    folder, so the kit edits a copy: its file of the same name replaces the built-in one. The slide layouts are not:
+    the theme has its own."""
+    target = folder / layouts
+    target.mkdir(parents=True, exist_ok=True)
+    for file in sorted(BUILT_IN_LAYOUTS.glob("*.toml")):
+        if tomllib.loads(file.read_text(encoding="utf-8")).get("medium") == "page":
+            shutil.copyfile(file, target / file.name)
 
 
 def _check(args: argparse.Namespace) -> int:

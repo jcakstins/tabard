@@ -19,3 +19,5 @@ print(story.save("story.png") or "no problems")
 
 - The logo is drawn in the variant the colour needs; the headline is checked on it.
 - A story keeps its top and foot clear of the app's own buttons.
+- `footer="fernhill.example"` is an optional line under the picture; the picture is a little shorter to make room.
+- To change a layout, copy it: `tabard brand init kit --from tabard` writes the page layouts into the kit to edit.

@@ -2,7 +2,8 @@
 
 A brand is a kit: a folder with a `tabard.toml` and its fonts (and, if it likes, logos, art and slide layouts). A name
 and a primary colour make a complete kit; every other value comes from the built-in theme. `tabard brand init` writes
-them all out, commented, to change.
+them all out, commented, to change; `tabard brand init DIR --from tabard` copies a built-in theme instead, its slide and
+page layouts included ([Change a built-in layout](pages.md#change-a-built-in-layout)).
 
 Two made-up kits:
 

@@ -1,7 +1,7 @@
 # social-story.toml: a full-screen story, 1080 by 1920 px (the format `social-story`; text sizes in points are pixels at
 # 72 ppi): the logo, the headline set large on the kit's primary colour, a picture; the top and the foot kept clear of the
 # app's own buttons.
-# tb.Document("Story", format="social-story").page(layout="social-story", headline=..., picture=tb.image(...))
+# tb.Document("Story", format="social-story").page(layout="social-story", headline=..., picture=tb.image(...), footer=...)
 format = 1
 medium = "page"
 description = "A social story, 1080 by 1920 px: the logo, a headline set large, a picture, on the kit's primary colour, the top and foot kept clear."
@@ -22,5 +22,13 @@ align = "top-left"
 
 [areas.picture]
 takes = "image"
-box = [0, 330, 381, 250]
+box = [0, 330, 381, 233]
+optional = true
+
+[areas.footer]             # a legal line or a web address under the picture: empty unless given
+takes = "text"
+box = [15, 566, -15, 11]
+size = 20
+color = "on-primary"
+align = "top-left"
 optional = true

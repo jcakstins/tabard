@@ -807,3 +807,28 @@ def test_a_headline_in_a_page_area_keeps_its_lines_as_close_as_a_heading_s_not_a
     loose, tight = pitch("loose", 0.35, 0.7), pitch("tight", 0.10, 0.7)
     assert loose - tight == pytest.approx(0.25 * 92, abs=0.5)
     assert pitch("airy", 0.35, 1.4) == pytest.approx(loose, abs=0.5)
+
+
+@pytest.mark.parametrize(
+    ("layout", "areas"),
+    [
+        pytest.param(
+            "flyer", {"title": "Start here", "body": "Six weeks.", "cta": "Free", "contact": "a@b.example"}, id="flyer"
+        ),
+        pytest.param("social-square", {"headline": "Open mat"}, id="square"),
+        pytest.param("social-portrait", {"headline": "Open mat"}, id="portrait"),
+        pytest.param("social-story", {"headline": "Open mat"}, id="story"),
+    ],
+)
+def test_a_built_in_flyer_and_social_post_take_an_optional_footer_line(layout, areas, tmp_path, pdf_text):
+    """A legal line or a web address at the foot, empty unless given: the layout draws it inside its safe edge, in a
+    colour its ground reads, and without it nothing changes."""
+    words = "VAT 123456789, fernhill.example"
+    with_footer = tb.Document("Footer")
+    with_footer.page(layout=layout, footer=words, **areas)
+    assert with_footer.save(tmp_path / "with.pdf") == []
+    assert words in pdf_text(tmp_path / "with.pdf")
+    without = tb.Document("Footer")
+    without.page(layout=layout, **areas)
+    assert without.save(tmp_path / "without.pdf") == []
+    assert "VAT" not in pdf_text(tmp_path / "without.pdf")

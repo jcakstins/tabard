@@ -159,6 +159,22 @@ def test_brand_init_from_a_theme_copies_it_under_the_folders_name(theme, tmp_pat
     assert list(kit.layouts) == list(original.layouts)
 
 
+def test_brand_init_from_a_theme_copies_the_built_in_page_layouts_to_edit_in_the_kit(tmp_path):
+    """One way to change a built-in page layout: copy it into the kit and edit the copy. The copy reads as the built-in
+    did, and an edit to it (the headline's size) is what the kit draws."""
+    assert main(["brand", "init", "acme", "--from", "tabard"]) == 0
+    built_in = Brand.load("tabard").pages
+    kit = Brand.load(tmp_path / "acme")
+    copied = {path.stem for path in (tmp_path / "acme" / "layouts").glob("*.toml")}
+    assert {"flyer", "invoice", "social-square", "social-story", "card-front", "letter"} <= copied
+    assert built_in.keys() <= copied
+    assert kit.pages.keys() == built_in.keys()
+    assert kit.pages["social-square"].areas["headline"].points == built_in["social-square"].areas["headline"].points
+    file = tmp_path / "acme" / "layouts" / "social-square.toml"
+    file.write_text(file.read_text(encoding="utf-8").replace("size = 92", "size = 60"), encoding="utf-8")
+    assert Brand.load(tmp_path / "acme").pages["social-square"].areas["headline"].points == 60
+
+
 @pytest.mark.parametrize(
     ("argv", "says"),
     [

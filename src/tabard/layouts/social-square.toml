@@ -1,6 +1,6 @@
 # social-square.toml: a square post, 1080 by 1080 px (the format `social-square`; text sizes in points are pixels at 72 ppi):
 # the logo, the headline set large on the kit's primary colour, a picture across the foot.
-# tb.Document("Post", format="social-square").page(layout="social-square", headline=..., picture=tb.image(...)),
+# tb.Document("Post", format="social-square").page(layout="social-square", headline=..., picture=tb.image(...), footer=...),
 # then save("post.png"): exactly 1080 by 1080 px.
 format = 1
 medium = "page"
@@ -22,5 +22,13 @@ align = "top-left"
 
 [areas.picture]            # tb.image(...): filling its box, cropped to it
 takes = "image"
-box = [0, 185, 381, 196]
+box = [0, 185, 381, 179]
+optional = true
+
+[areas.footer]             # a legal line or a web address under the picture: empty unless given
+takes = "text"
+box = [15, 367, -15, 11]
+size = 20
+color = "on-primary"
+align = "top-left"
 optional = true

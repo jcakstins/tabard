@@ -14,10 +14,10 @@ the kit's `primary`, its logo is drawn in the variant a band needs ([Bands and p
 
 | Layout | Made with | What it holds |
 |---|---|---|
-| `flyer` | `tb.Document(...).page(layout="flyer", ...)` | A5: logo and `title` on a band, `picture`, `body`, `cta` and `contact` on a foot band |
+| `flyer` | `tb.Document(...).page(layout="flyer", ...)` | A5: logo and `title` on a band, `picture`, `body`, `cta` and `contact` on a foot band, an optional `footer` line (a legal line, a web address) |
 | `price-list` | `tb.Report(title, layout="price-list")` | the title in a band, the logo, a table that runs over pages, a `note` |
 | `invoice` | `tb.Report(title, layout="invoice")` | A4, a quote or an invoice: `sender`, `recipient`, `reference`, the line items (a table with a totals row), `terms`, `payment`; `invoice-next` for later pages |
-| `social-square`, `social-portrait`, `social-story` | `tb.Document(title, format="social-square")` | 1080 px wide posts: logo, `headline`, `picture` |
+| `social-square`, `social-portrait`, `social-story` | `tb.Document(title, format="social-square")` | 1080 px wide posts: logo, `headline`, `picture`, an optional `footer` line under it |
 
 ```python
 import tabard as tb
@@ -48,7 +48,16 @@ print(invoice.save("invoice.pdf") or "no problems")
 ```
 
 `tabard help flyer`, `invoice` and `social` give each as a full script. Print a layout (`print(tb.Brand.load().pages["flyer"])`) to
-see its areas; a kit's own file of the same name in `.tabard/layouts/` replaces it.
+see its areas.
+
+### Change a built-in layout
+
+Copy it and edit the copy. `tabard brand init kits/acme --from tabard` writes the built-in theme into a new folder with
+tabard's page layouts beside its slide layouts (`kits/acme/layouts/flyer.toml`, `social-square.toml`, `card-front.toml`,
+...); a layout file of the same name in a kit replaces the built-in one in that kit. Change a box, a size or a colour
+role in the copy, delete the files you do not change, and `tabard brand check kits/acme` draws each page layout.
+A headline set in the heading font keeps its lines as close as a heading's (the kit's `[text] heading-line-spacing`),
+whatever its size.
 
 ## A letter
 

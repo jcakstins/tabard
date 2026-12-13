@@ -24,4 +24,5 @@ print(prices.save("prices.pdf") or "no problems")
 ```
 
 - The logo is drawn in the variant the band needs and the title is checked on it: no colour in the script.
-- A flyer's picture area is optional: without one the panel shows.
+- A flyer's picture area is optional: without one the panel shows. `footer="VAT no. 123 456 789"` is an optional line
+  (a legal line, a web address) above the foot band.

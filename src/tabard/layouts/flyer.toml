@@ -1,6 +1,6 @@
 # flyer.toml: an A5 flyer (it scales to A4 or US Letter): the logo and the title on a band of the kit's primary colour, a
 # picture on a quiet panel, a few lines about the offer, and a call to action with the contact details on a band at the foot.
-# tb.Document("Flyer").page(layout="flyer", title=..., picture=tb.image(...), body=..., cta=..., contact=...)
+# tb.Document("Flyer").page(layout="flyer", title=..., picture=tb.image(...), body=..., cta=..., contact=..., footer=...)
 format = 1
 medium = "page"
 description = "A flyer on A5: the logo and a title on a band, a picture, a few lines, a call to action and the contact details on a band at the foot."
@@ -44,8 +44,14 @@ optional = true
 
 [areas.body]               # the offer in a few lines: what, when, where, how much
 takes = "text"
-box = [10, 116, -10, 56]
+box = [10, 116, -10, 46]
 size = "heading"
+
+[areas.footer]             # a legal line or a web address, above the foot band: empty unless given
+takes = "text"
+box = [10, 164, -10, 10]
+size = "caption"
+optional = true
 
 [areas.cta]                # what to do next, on the foot band
 takes = "text"
