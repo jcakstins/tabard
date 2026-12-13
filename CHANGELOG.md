@@ -14,6 +14,7 @@ The release workflow writes each release's section from the Conventional Commits
 
 ### Fixed
 
+- blocks: Align a table column of amounts right — a currency sign before or after (`£1,608.00`, `-€3.50`, `55 €`) and a `k` or `m` (`$12k`) count as part of a number; the table guide shows a totals row of `tb.cell(..., strong=True)`
 - formats: Convert a size in inches exactly — a layout box ending at the edge of a paper of 8.6 in (218.44 mm) was refused as running off it, a float's last digit short
 - png: Draw PNG pages from the PDF with hayro, the reader `tabard preview` uses, not Typst's own renderer — a PNG shows what the PDF shows; a page may be a pixel larger or smaller
 - charts: Draw a chart whose marks are placed in pixels (a `y` with `scale: null`, a table drawn as a chart) whole in a shorter place — its rows below the height tabard fitted it to were cut, without a problem; it now scales whole, its text below the minimum a problem

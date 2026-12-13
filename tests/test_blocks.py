@@ -155,6 +155,25 @@ def test_a_table_takes_dicts_lists_or_a_frame(rows, columns, expected):
     assert (made.columns, made.rows, made.caption) == (*expected, "Latency")
 
 
+@pytest.mark.parametrize(
+    ("cells", "numeric"),
+    [
+        pytest.param(["£55", "£1,608.00", "£69.00"], True, id="a leading pound sign"),
+        pytest.param(["-€3.50", "€12.00"], True, id="a sign before the euro sign"),
+        pytest.param(["€-3.50", "€12.00"], True, id="a sign after the euro sign"),
+        pytest.param(["$12k", "$3k"], True, id="a thousands suffix"),
+        pytest.param(["55 €", "1 608,00 €"], True, id="a trailing currency sign"),
+        pytest.param(["₹4,000", "₹12"], True, id="a rupee sign"),
+        pytest.param(["£55", ""], True, id="an empty cell does not matter"),
+        pytest.param(["£55", "n/a"], False, id="a word in the column"),
+        pytest.param(["£", "£"], False, id="a sign with no amount"),
+        pytest.param(["£55", "Total"], False, id="a label in the amount column"),
+    ],
+)
+def test_a_column_of_amounts_with_a_currency_sign_is_numeric(cells, numeric):
+    assert tb.table([[cell] for cell in cells], columns=["Amount"]).numeric == (numeric,)
+
+
 def test_a_cell_keeps_its_tone_and_strength_in_a_table_and_reads_as_its_text():
     late = tb.cell("Late", tone="danger", strong=True)
     made = tb.table([[late, 3], ["Early", 4]], columns=["state", "n"])

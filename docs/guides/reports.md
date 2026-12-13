@@ -88,6 +88,28 @@ An office printer leaves the outer few millimetres of a sheet blank, so a plain 
 edge. `lint` names a margin narrower than that; `r.save("r.png", show_safe=True)` draws the edge as a dashed line to
 look at.
 
+## Amounts and a totals row
+
+A column of numbers aligns right, and so does a column of amounts with a currency sign before or after (`£1,608.00`,
+`-€3.50`, `55 €`, `$12k`). A totals row is a last row of `tb.cell(..., strong=True)`:
+
+```python
+import tabard as tb
+
+quote = tb.Report("Quote", brand="tabard")
+quote.add(
+    tb.table(
+        [
+            ["Gi, adult", "£65.00"],
+            ["Term of classes", "£1,608.00"],
+            [tb.cell("Total", strong=True), tb.cell("£1,673.00", strong=True)],
+        ],
+        columns=["Item", "Amount"],
+    )
+)
+quote.save("quote.png")
+```
+
 ## Letters, memos, forms: text placed on the page
 
 `tb.Report(..., layout="letter")` sets a report in a page layout: areas placed on the paper (an address, a date, a

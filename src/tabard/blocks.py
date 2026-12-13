@@ -69,9 +69,11 @@ __all__ = [
 
 NOTE_KINDS = ("info", "success", "warning", "danger")
 IMAGE_SUFFIXES = (".png", ".jpg", ".jpeg", ".svg")
-NUMBER = re.compile(r"[+\-−]?\d[\d,.\s]*%?")
-"""A table cell that is a number (a sign, digits with separators, a percent sign): a column of them aligns right, so
-its digits line up."""
+_CURRENCY = "[$\u00a2-\u00a5\u20a0-\u20cf]"  # Unicode's Currency Symbols block, and the Latin-1 ones
+_SIGN = "[+\\-\u2212]"
+NUMBER = re.compile(rf"{_SIGN}?{_CURRENCY}?\s?{_SIGN}?\d[\d,.\s]*[kKmM]?%?\s?{_CURRENCY}?")
+"""A table cell that is a number (a sign, a currency sign before or after, digits with separators, a k or m, a percent
+sign): a column of them aligns right, so its digits line up."""
 POINTS_PER_MM = 72 / 25.4
 """PostScript points per millimetre: 72 to the inch, 25.4 mm to the inch."""
 SVG_UNITS = MappingProxyType(
@@ -489,9 +491,11 @@ def table(
     """A table from `rows`: a list of dicts (columns from the first row's keys; `columns=` picks and orders them), a
     list of lists with `columns=` naming them, or anything with `to_dict("records")` (a pandas DataFrame). Cells are
     shown as `str(cell)` (a `cell(...)` keeps its tone), None as empty: format a number as it should read
-    (`f"{units:,}"` gives 18,400). A column of numbers aligns right. With `markdown=True` each cell is one paragraph of
-    inline Markdown (`**strong**`, `*emphasis*`, `` `code` ``, `[link](https://...)`), drawn as runs; a column of
-    numbers still aligns by the text without marks.
+    (`f"{units:,}"` gives 18,400). A column of numbers aligns right, an amount with a currency sign
+    ("£1,608.00", "-€3.50", "$12k") among them; a totals row is a last row of
+    `cell(..., strong=True)`. With `markdown=True` each cell is one paragraph of inline Markdown (`**strong**`,
+    `*emphasis*`, `` `code` ``, `[link](https://...)`), drawn as runs; a column of numbers still aligns by the text
+    without marks.
 
     >>> branches = table([{"branch": "Millbrook", "visits": 410}, {"branch": "Eastgate", "visits": 365}])
     >>> branches.columns
