@@ -17,11 +17,16 @@ extras (`--with "/…/tabard-….whl[all]"`) without a word, and Python then fin
 uv run --with "tabard[all] @ file://$PWD/$(ls wheels/tabard-0.4.0-*$(uname -m).whl)" python report.py
 ```
 
-Or from source at a release's tag (needs Rust; the build takes about five minutes):
+Or from source (needs Rust): at a release's tag, at `main`, or from a checkout:
 
 ```bash
-pip install "tabard[all] @ git+https://github.com/jcakstins/tabard@v0.4.0"
+pip install "tabard[all] @ git+https://github.com/jcakstins/tabard@v0.4.0"    # a release's tag
+pip install "tabard[all] @ git+https://github.com/jcakstins/tabard"           # main
+pip install ".[all]"                                                          # a checkout, from its folder
 ```
+
+The first build compiles tabard's Rust core and takes 5 to 12 minutes, depending on the machine, with no output
+meanwhile (`pip install -v` shows the compiler's lines): it has not hung.
 
 The core (`pip install tabard`) has no dependency: reports, decks and documents in PDF, PNG, SVG, HTML, PowerPoint and
 Word, kits and the commands. What needs more is an extra; a feature used without its extra raises `ExtraError`, naming

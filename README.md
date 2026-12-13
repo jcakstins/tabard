@@ -116,11 +116,17 @@ gh release download v0.4.0 -R jcakstins/tabard -D wheels
 pip install "$(ls wheels/tabard-0.4.0-*$(uname -m).whl)[all]"
 ```
 
-Or from source at a release's tag (needs Rust; the build takes about five minutes):
+Or from source (needs Rust): at a release's tag, at `main`, or from a checkout:
 
 ```bash
-pip install "tabard[all] @ git+https://github.com/jcakstins/tabard@v0.4.0"
+pip install "tabard[all] @ git+https://github.com/jcakstins/tabard@v0.4.0"    # a release's tag
+pip install "tabard[all] @ git+https://github.com/jcakstins/tabard"           # main
+pip install ".[all]"                                                          # a checkout, from its folder
 ```
+
+The first build compiles tabard's Rust core and takes 5 to 12 minutes, depending on the machine, and the installer shows
+nothing meanwhile (`pip install -v` or `uv pip install -v` shows the compiler's lines): it has not hung. A wheel
+installs in seconds.
 
 `tabard` alone makes reports, decks and documents in every format; the extras `charts`, `diagrams`, `mermaid` and
 `matplotlib` (`all` is the four) add what draws charts and diagrams, `check` the browser check

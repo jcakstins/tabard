@@ -116,6 +116,41 @@ for file in tb.Brand.load(kit).save_logos("lochside-logos"):  # mark-on-light.pn
     print(file)
 ```
 
+### An email signature
+
+An email client draws no web fonts, no `<style>` and no layout of its own, so a signature is a table with inline styles,
+and tabard needs no feature for it: the kit's colours are `brand.color(role)` and its logo is the PNG
+`save_logos` wrote, which you host (clients block pictures embedded in the message). Name the kit's font first and a
+common one after it: a recipient who has the font sees it.
+
+```python
+from pathlib import Path
+
+import tabard as tb
+
+brand = tb.Brand.load("kits/lochside")
+ink, accent = brand.color("text"), brand.color("primary")
+fonts = f'"{brand.font("body").family}", Arial, Helvetica, sans-serif'
+signature = f"""<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Signature</title></head><body>
+<table cellpadding="0" cellspacing="0" style="font-family: {fonts}; font-size: 14px; color: {ink};">
+  <tr>
+    <td style="padding-right: 12px;"><img src="https://lochside.example/mark-on-light.png" width="64" height="64" alt="Lochside" style="display: block;"></td>
+    <td style="border-left: 3px solid {accent}; padding-left: 12px; line-height: 1.4;">
+      <strong style="font-size: 16px;">Ana Berg</strong><br>Harbour Master<br>
+      <a href="tel:+441174960123" style="color: {ink};">+44 117 496 0123</a><br>
+      <a href="mailto:ana@lochside.example" style="color: {ink};">ana@lochside.example</a>
+    </td>
+  </tr>
+</table>
+</body></html>
+"""
+Path("signature.html").write_text(signature, encoding="utf-8")
+```
+
+Set links in the ink colour (`text`), as above: a brand colour for text must read on white at 4.5 to 1, which an accent
+often does not. `tabard check signature.html` opens the file in a browser and names a link or text that fails.
+
 ## Type sizes
 
 A layout's `size` and an element's style name a size, never points: the kit's type scale sets them (a base size per

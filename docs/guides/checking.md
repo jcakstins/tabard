@@ -41,6 +41,12 @@ playwright install chromium-headless-shell      # once: the browser
 tabard check out/report.html out/deck.html
 ```
 
+`chromium-headless-shell` is the one browser the check needs (`playwright install` alone fetches three). Playwright keeps its
+browsers in one cache for the whole machine and a new version removes the ones it no longer lists
+(`Removing unused browser at ...`), also those other projects use. For a cache of its own:
+`PLAYWRIGHT_BROWSERS_PATH=$PWD/.browsers playwright install chromium-headless-shell`, and the same variable when you run
+`tabard check`.
+
 From a release's wheel, uninstalled (the wheel named as tabard's, as in [Getting started](getting-started.md)):
 
 ```text

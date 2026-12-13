@@ -33,9 +33,10 @@ Already installed (`tabard --version` prints a version)? Use it: no `TABARD`, no
 | Linux, x86-64 | `manylinux_..._x86_64.whl` |
 | Linux, ARM | `manylinux_..._aarch64.whl` |
 
-- **A commit of the repository**, if the owner names one instead: `TABARD` is then
-  `"tabard @ git+https://github.com/jcakstins/tabard@<commit>"` (with the quotes). It builds on the machine, which
-  needs [Rust](https://rustup.rs) and about five minutes the first time.
+- **A commit of the repository** (or `main`, or a checkout), if the owner names one instead: `TABARD` is then
+  `"tabard @ git+https://github.com/jcakstins/tabard@<commit>"` (with the quotes; without `@<commit>`, `main`; in a
+  checkout, `".[all]"` from its folder). It builds on the machine, which needs [Rust](https://rustup.rs) and takes 5 to 12
+  minutes the first time, with no output (`-v` shows the compiler's lines): it has not hung.
 
 Never `--with tabard` or `uvx tabard` by name: a package index's `tabard` may not be the owner's, so it could be anyone's code.
 
