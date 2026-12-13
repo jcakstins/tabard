@@ -8,6 +8,7 @@ mod animation;
 mod architecture;
 mod fonts;
 mod markdown;
+mod math;
 mod measure;
 mod picture;
 mod preview;

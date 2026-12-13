@@ -1,0 +1,111 @@
+//! `tabard::check_math` and `tabard::equations` through the public API. The oracles are Typst's math syntax as its
+//! documentation gives it (what is maths) and the safety rule of docs/design.md (nothing else is evaluated).
+
+use tabard::{Error, MAX_MATH_BYTES, check_math, equations};
+
+use crate::common::font;
+
+const STIX: &str = "stix/STIXTwoMath-Regular.otf";
+const COURIER: &str = "courier-prime/CourierPrime-Regular.ttf";
+
+/// Typst math as a paper writes it.
+const MATHS: [&str; 12] = [
+    "sigma_(e q) = sqrt(3/2 s_(i j) s_(i j))",
+    "dot(epsilon) = A sigma^n",
+    "x -> oo",
+    "arrow.r.double",
+    "mat(1, 2; 3, 4)",
+    "mat(delim: \"[\", 1, 2; 3, 4)",
+    "a &= b \\ c &= d",
+    "\"speed\" + 1",
+    "sum_(i=1)^n i = (n(n+1))/2",
+    "f'(x) = lim_(h -> 0) (f(x+h) - f(x))/h",
+    "upright(d) x / (upright(d) t)",
+    "vec(1, 2) times.o vec(3, 4)",
+];
+
+/// What the safety rule keeps out, each with a part of the message that names it.
+const NOT_MATHS: [(&str, &str); 6] = [
+    ("#read(\"x\")", "#"),
+    ("#while true {}", "#"),
+    ("read(\"document.json\")", "read"),
+    ("std.read(\"x\")", "std"),
+    ("speed", "speed"),
+    ("a $ b", "a $ b"),
+];
+
+#[test]
+fn typst_math_syntax_is_an_equation() {
+    for source in MATHS {
+        assert_eq!(check_math(source), Ok(()), "{source}");
+    }
+}
+
+#[test]
+fn what_is_not_maths_is_refused_naming_it() {
+    for (source, named) in NOT_MATHS {
+        match check_math(source) {
+            Err(Error::Math(message)) => assert!(message.contains(named), "{source}: {message}"),
+            other => unreachable!("{source}: {other:?}"),
+        }
+    }
+}
+
+#[test]
+fn a_hostile_size_or_nesting_is_refused_before_the_parser() {
+    let long = "a + ".repeat(MAX_MATH_BYTES);
+    let deep = format!("{}x{}", "(".repeat(5000), ")".repeat(5000));
+    let strings_do_not_nest = format!("\"{}\"", "(".repeat(100));
+    for source in [long, deep] {
+        assert!(matches!(check_math(&source), Err(Error::Math(_))), "{} bytes", source.len());
+    }
+    assert_eq!(check_math(&strings_do_not_nest), Ok(()));
+}
+
+/// The width in points of an SVG document, from its own attribute.
+fn width(svg: &str) -> f64 {
+    let after = svg.split_once("width=\"").map_or("", |(_, rest)| rest);
+    after
+        .split_once("pt\"")
+        .and_then(|(number, _)| number.parse().ok())
+        .unwrap_or_else(|| unreachable!("no width in {}", &svg[..svg.len().min(200)]))
+}
+
+fn drawn(items: &[(&str, bool)], ink: &str) -> Result<Vec<String>, Error> {
+    let items: Vec<_> = items.iter().map(|(source, display)| ((*source).to_owned(), *display)).collect();
+    equations(&items, "STIX Two Math", 11.0, ink, &[font(STIX)])
+}
+
+#[test]
+fn each_equation_is_an_svg_of_its_own_as_wide_as_it_is() {
+    let svgs = drawn(&[("x", false), ("x = 1 + 2 + 3 + 4", false), ("x", true)], "#102030")
+        .unwrap_or_else(|error| unreachable!("{error}"));
+    assert_eq!(svgs.len(), 3);
+    assert!(svgs.iter().all(|svg| svg.starts_with("<svg") || svg.contains("<svg")));
+    assert!(width(&svgs[1]) > 4.0 * width(&svgs[0]));
+    assert!((width(&svgs[0]) - width(&svgs[2])).abs() < 1.0);
+    assert!(svgs[1].contains("#102030"), "the ink is the colour asked for");
+}
+
+#[test]
+fn a_family_without_a_math_table_is_an_error_not_a_fallback() {
+    let items = [("x^2".to_owned(), false)];
+    let result = equations(&items, "Courier Prime", 11.0, "#000000", &[font(COURIER)]);
+    assert!(result.is_err(), "{result:?}");
+}
+
+#[test]
+fn an_equation_that_is_not_maths_is_never_drawn() {
+    let result = drawn(&[("read(\"equations.json\")", false)], "#000000");
+    assert!(matches!(result, Err(Error::Math(_))), "{result:?}");
+}
+
+#[test]
+fn a_source_at_the_cap_that_nests_by_operators_is_drawn_or_refused_never_a_crash() {
+    for source in ["x^".repeat(MAX_MATH_BYTES / 2 - 1), "1/".repeat(MAX_MATH_BYTES / 2 - 1), "sqrt(".repeat(31)] {
+        match drawn(&[(&source, true)], "#000000") {
+            Ok(svgs) => assert_eq!(svgs.len(), 1),
+            Err(error) => assert!(matches!(error, Error::Math(_) | Error::Typeset(_)), "{error:?}"),
+        }
+    }
+}

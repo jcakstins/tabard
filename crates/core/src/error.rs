@@ -18,6 +18,9 @@ pub enum Error {
     Pdf(String),
     /// Frames could not be made into a GIF (none, of different sizes, a delay too long): the message says why.
     Gif(String),
+    /// An equation is not Typst math syntax, or holds something that is not maths (code, a name the math library does
+    /// not define), or is too large: the message names it.
+    Math(String),
 }
 
 impl fmt::Display for Error {
@@ -28,7 +31,8 @@ impl fmt::Display for Error {
             | Self::Markdown(message)
             | Self::Svg(message)
             | Self::Pdf(message)
-            | Self::Gif(message) => formatter.write_str(message),
+            | Self::Gif(message)
+            | Self::Math(message) => formatter.write_str(message),
         }
     }
 }

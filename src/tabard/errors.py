@@ -17,6 +17,7 @@ __all__ = [
     "FontError",
     "InvalidError",
     "MarkdownError",
+    "MathError",
     "TabardError",
     "TypesetError",
     "missing",
@@ -52,6 +53,11 @@ class FontError(TabardError, ValueError):
 
 class MarkdownError(TabardError, ValueError):
     """Markdown text holds what is not text (an image): the message names it."""
+
+
+class MathError(TabardError, ValueError):
+    """An equation is not Typst math syntax, holds what is not maths (code, a name Typst math does not define) or is too
+    large: the message names it."""
 
 
 class ExtraError(TabardError, ModuleNotFoundError):
