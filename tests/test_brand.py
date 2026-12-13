@@ -1214,3 +1214,78 @@ def test_tabard_brand_wins_over_a_kit_found_on_the_way_up(repository, monkeypatc
     write_kit(repository)
     monkeypatch.setenv("TABARD_BRAND", "tabard")
     assert Brand.load().name == "tabard"
+
+
+# --- a kit's logos as PNG files and one sheet ------------------------------------------------------------------------
+
+FULL = (
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 40"><rect width="200" height="40" fill="#FF0000"/></svg>'
+)
+MARK_DARK = (
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40"><rect width="40" height="40" fill="#FFFFFF"/></svg>'
+)
+MARK_LIGHT = (
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40"><rect width="40" height="40" fill="#0000FF"/></svg>'
+)
+LOGOS = KIT.replace(
+    '[logos]\nmark = { on-light = "logos/mark.svg" }\n',
+    '[logos]\nfull = "logos/full.svg"\nmark = { on-light = "logos/mark-light.svg", on-dark = "logos/mark-dark.svg" }\n',
+)
+
+
+def logo_kit(folder: Path) -> Brand:
+    """A kit with a full logo for every ground (red, 200 by 40) and a mark of each variant (blue, white; 40 by 40)."""
+    files = {"logos/full.svg": FULL, "logos/mark-light.svg": MARK_LIGHT, "logos/mark-dark.svg": MARK_DARK}
+    return Brand.load(write_kit(folder, LOGOS, **files))
+
+
+def test_save_logos_writes_each_logo_variant_as_a_png_the_size_of_its_viewbox(tmp_path):
+    brand = logo_kit(tmp_path / "kit")
+    written = brand.save_logos(tmp_path / "out" / "logos", ppi=96)  # a user unit is a pixel at 96 ppi
+    names = sorted(path.name for path in written)
+    assert names == [
+        "full-on-dark.png",
+        "full-on-light.png",
+        "logo-sheet.png",
+        "mark-on-dark.png",
+        "mark-on-light.png",
+    ]
+    assert all(path.parent == tmp_path / "out" / "logos" and path.is_file() for path in written)
+    expected = {
+        "full-on-light.png": ((200, 40), (255, 0, 0)),
+        "mark-on-light.png": ((40, 40), (0, 0, 255)),
+        "mark-on-dark.png": ((40, 40), (255, 255, 255)),
+    }
+    for path in written:
+        if path.name in expected:
+            size, color = expected[path.name]
+            with PILImage.open(path) as image:
+                assert image.size == size
+                assert image.convert("RGB").getpixel((size[0] // 2, size[1] // 2)) == color
+
+
+def test_the_logo_sheet_shows_every_variant_on_the_ground_it_is_made_for(tmp_path):
+    brand = logo_kit(tmp_path / "kit")
+    sheet = next(path for path in brand.save_logos(tmp_path / "out", ppi=96) if path.name == "logo-sheet.png")
+    with PILImage.open(sheet) as image:
+        colors = {rgb for _, rgb in image.convert("RGB").getcolors(maxcolors=1_000_000) or ()}
+        assert image.convert("RGB").getpixel((0, 0)) == tuple(
+            int(brand.color("background")[n : n + 2], 16) for n in (1, 3, 5)
+        )
+    assert {(255, 0, 0), (0, 0, 255), (255, 255, 255)} <= colors, "the full logo, and the mark on each ground"
+
+
+def test_a_raster_logo_is_copied_as_it_is(tmp_path):
+    png = tmp_path / "mark.png"
+    PILImage.new("RGB", (8, 8), (10, 200, 30)).save(png)
+    folder = write_kit(tmp_path / "kit", KIT.replace("logos/mark.svg", "logos/mark.png"))
+    shutil.copyfile(png, folder / "logos" / "mark.png")
+    written = Brand.load(folder).save_logos(tmp_path / "out")
+    assert (tmp_path / "out" / "mark-on-light.png").read_bytes() == png.read_bytes()
+    assert tmp_path / "out" / "logo-sheet.png" in written
+
+
+def test_a_kit_without_logos_has_none_to_save(tmp_path):
+    folder = write_kit(tmp_path / "kit", KIT.replace('[logos]\nmark = { on-light = "logos/mark.svg" }\n', ""))
+    with pytest.raises(InvalidError, match="has no logos"):
+        Brand.load(folder).save_logos(tmp_path / "out")

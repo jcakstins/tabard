@@ -90,6 +90,32 @@ for kit in ("fernhill", "tidewater"):
 A kit that fails a check (a colour pair below WCAG contrast, an unknown key, a missing font) doesn't load, and the
 error names every problem at once. `tabard brand check` draws a specimen of it.
 
+## The logos as images
+
+`brand.logo(name, variant)` is the path of one logo file. `brand.save_logos(folder)` writes all of them as PNG files to
+hand out (a web page, an email signature, a social profile), each variant of each logo, and `logo-sheet.png`, one
+picture of them all, each on the ground it is made for. An SVG is drawn at three pixels to its own unit (`ppi=` changes
+that), its text in the kit's fonts; a PNG, JPEG or WebP logo is copied as it is.
+
+```python
+from pathlib import Path
+
+import tabard as tb
+
+kit = Path("kits/lochside")
+(kit / "logos").mkdir(parents=True, exist_ok=True)
+(kit / "tabard.toml").write_text(
+    'name = "Lochside"\n\n[colors.light]\nprimary = "#1D3557"\n\n[logos]\nmark = "logos/mark.svg"\n', encoding="utf-8"
+)
+(kit / "logos" / "mark.svg").write_text(
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40"><circle cx="20" cy="20" r="18" fill="#1D3557"/></svg>',
+    encoding="utf-8",
+)
+
+for file in tb.Brand.load(kit).save_logos("lochside-logos"):  # mark-on-light.png, mark-on-dark.png, logo-sheet.png
+    print(file)
+```
+
 ## Type sizes
 
 A layout's `size` and an element's style name a size, never points: the kit's type scale sets them (a base size per

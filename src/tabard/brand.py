@@ -33,6 +33,7 @@ from importlib import metadata, resources
 from pathlib import Path
 from types import MappingProxyType
 from typing import Any, ClassVar, Literal, TypeVar, cast, get_args, overload
+from xml.sax.saxutils import escape
 
 from . import engine, formats, layouts
 from .errors import BrandError, FontError, InvalidError, unknown
@@ -94,6 +95,16 @@ SIZES = (*TYPE_ELEMENTS, *LEVELS)
 SPACES = ("margin", "gap", "section", "pad", "band", "cell", "radius", "rule", "logo")
 FONT_ROLES = ("heading", "body", "mono")
 LOGO_VARIANTS = VARIANTS
+LOGO_PPI = 288.0
+"""The resolution `Brand.save_logos` draws an SVG logo at: three pixels to an SVG unit (a unit is a pixel at 96 ppi)."""
+SHEET_TILE = (360, 120)
+"""A tile of the logo sheet, in pixels: the ground one logo variant is shown on."""
+SHEET_PAD = 24
+"""The space round and between the logo sheet's tiles, in pixels; a logo sits inset by half of it in its tile."""
+SHEET_LABEL = 14
+"""The size of the label under each tile of the logo sheet, in pixels."""
+RASTER_TYPES = {".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".webp": "image/webp"}
+"""The media types of the pictures a logo may be besides an SVG, for a data URI."""
 LEGEND_PLACES = ("right", "top", "bottom", "left")
 """Where a chart's legend may sit, beside its plot (as Vega-Lite's legend `orient` names them)."""
 LOGO_PLACES = ("top-left", "top-right", "bottom-left", "bottom-right", "none")
@@ -1264,6 +1275,41 @@ class Brand:
             raise InvalidError(unknown(f"variant of logo {name!r}", variant, {v for n, v in self._logos if n == name}))
         return self._logos[name, variant]
 
+    def save_logos(self, folder: Path | str, *, ppi: float = LOGO_PPI) -> list[Path]:
+        """Write every logo of the kit, in each variant it has, to `folder` (made if it is missing) as
+        `<name>-<variant>.png` (`full-on-light.png`, `mark-on-dark.png`), and `logo-sheet.png`, one picture of them
+        all, each on the ground it is made for, to look at or hand out. An SVG logo is drawn at `ppi` pixels per inch
+        of its own size, its text in the kit's fonts; a PNG, JPEG or WebP logo is copied as it is:
+        `tb.Brand.load("kits/fernhill").save_logos("logos")`.
+
+        Args:
+            folder: Where the files go.
+            ppi: The resolution of the PNG of an SVG logo and of the sheet; the default is three pixels to an SVG unit.
+
+        Returns:
+            The files written: the logos in the order of `[logos]`, then the sheet.
+
+        Raises:
+            InvalidError: the kit has no logos, `ppi` is not above 0, or an SVG logo cannot be drawn.
+        """
+        if not self._logos:
+            raise InvalidError(f"brand {self.name!r} has no logos")
+        out = Path(folder)
+        out.mkdir(parents=True, exist_ok=True)
+        written = []
+        for (name, variant), file in self._logos.items():
+            raster = file.suffix.lower() != ".svg"
+            target = out / f"{name}-{variant}{file.suffix.lower() if raster else '.png'}"
+            target.write_bytes(
+                file.read_bytes()
+                if raster
+                else engine.picture(file.read_text(encoding="utf-8"), self.font_files, ppi).png
+            )
+            written.append(target)
+        sheet = out / "logo-sheet.png"
+        sheet.write_bytes(engine.picture(_logo_sheet(self), self.font_files, ppi).png)
+        return [*written, sheet]
+
     def icon(self, name: str, variant: str = "on-light") -> Path:
         """The SVG file of icon `name` (a name the kit gives in `[icons]`) for a light (`on-light`) or dark (`on-dark`)
         ground: a diagram draws the one its icon tile needs.
@@ -2321,6 +2367,46 @@ def _svg_text(
                     f"{key} {relative!r}: its text is set in {specific[0]!r}, a family the kit does not have "
                     f"(its fonts are {named}): set the text in one of them, or outline it in the logo's editor"
                 )
+
+
+def _logo_sheet(brand: Brand) -> str:
+    """One SVG of every logo of `brand` in each variant it has: a row per logo, a tile per variant on the ground that
+    variant is made for (the page, and the dark mode's page, or the kit's ink where it has no dark mode), each
+    labelled with its name and variant, the logos inlined as data URIs.
+
+    Returns:
+        The SVG.
+    """
+    names = brand.logos
+    light = brand.color("background")
+    ink = brand.color("text")
+    grounds = {"on-light": light, "on-dark": brand.color("background", "dark") if "dark" in brand.modes else ink}
+    (tile_w, tile_h), pad = SHEET_TILE, SHEET_PAD
+    row_h = tile_h + SHEET_LABEL + pad
+    family = escape(brand.font("body").family, {'"': "&quot;"})
+    parts = []
+    for row, name in enumerate(names):
+        for column, ground in enumerate(VARIANTS):
+            if (name, ground) not in brand._logos:  # noqa: SLF001  (its own class)
+                continue
+            x, y = pad + column * (tile_w + pad), pad + row * row_h
+            file = brand._logos[name, ground]  # noqa: SLF001  (its own class)
+            media = "image/svg+xml" if file.suffix.lower() == ".svg" else RASTER_TYPES[file.suffix.lower()]
+            uri = f"data:{media};base64,{base64.b64encode(file.read_bytes()).decode()}"
+            parts.append(
+                f'<rect x="{x}" y="{y}" width="{tile_w}" height="{tile_h}" fill="{grounds[ground]}" '
+                f'stroke="{brand.color("border")}"/>'
+                f'<image href="{uri}" x="{x + pad / 2}" y="{y + pad / 2}" '
+                f'width="{tile_w - pad}" height="{tile_h - pad}" '
+                f'preserveAspectRatio="xMidYMid meet"/>'
+                f'<text x="{x}" y="{y + tile_h + SHEET_LABEL}" font-family="{family}" font-size="{SHEET_LABEL}" '
+                f'fill="{ink}">{escape(name)} · {ground}</text>'
+            )
+    width, height = pad + 2 * (tile_w + pad), pad + len(names) * row_h
+    return (
+        f'<svg xmlns="http://www.w3.org/2000/svg" width="{width}" height="{height}" viewBox="0 0 {width} {height}">'
+        f'<rect width="{width}" height="{height}" fill="{light}"/>{"".join(parts)}</svg>'
+    )
 
 
 def _text_past_view(root: ElementTree.Element, brand: Brand) -> list[str]:

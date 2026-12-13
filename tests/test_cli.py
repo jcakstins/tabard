@@ -7,7 +7,7 @@ import shutil
 import subprocess
 import sys
 from pathlib import Path
-from typing import get_args
+from typing import cast, get_args
 
 import pytest
 from PIL import Image as PILImage
@@ -195,7 +195,9 @@ def test_a_copied_card_layout_draws_the_kit_logo_its_logo_key_names(tmp_path):
         cards.page(layout="card-front", name="Ana Berg")
         assert cards.save(tmp_path / "card.png") == []
         with PILImage.open(tmp_path / "card-1.png") as card:
-            return {rgb[:3] for _, rgb in card.convert("RGB").getcolors(maxcolors=1_000_000)}
+            return {
+                cast(tuple[int, int, int], rgb) for _, rgb in card.convert("RGB").getcolors(maxcolors=1_000_000) or ()
+            }
 
     assert (255, 0, 0) in colors_drawn()
     assert (0, 0, 255) not in colors_drawn()

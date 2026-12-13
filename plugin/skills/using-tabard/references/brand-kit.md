@@ -71,3 +71,5 @@ d.save("harbour.png")
   font) does not load, and the message names every problem: fix each in the kit, never by loosening a check.
 - Look at the specimen and the sample PNGs: brand colour where it should lead, text readable, the logo clear of
   content. A dark mode only if the brand has one (`[colors.dark]`).
+- Logos as images to hand out (a web page, an email signature): `tb.Brand.load("kits/<name>").save_logos("logos")` writes a PNG
+  of each logo and variant and `logo-sheet.png`, one picture of them all.
