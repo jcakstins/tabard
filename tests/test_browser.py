@@ -66,4 +66,4 @@ def test_the_all_extra_installs_every_other_extra():
         if requirement.name == "tabard" and requirement.marker and requirement.marker.evaluate({"extra": "all"})
         for extra in requirement.extras
     }
-    assert included == set(metadata.metadata("tabard").get_all("Provides-Extra")) - {"all"}
+    assert included == set(metadata.metadata("tabard").get_all("Provides-Extra") or []) - {"all"}

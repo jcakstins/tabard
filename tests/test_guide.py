@@ -96,7 +96,7 @@ def test_every_script_in_a_recipe_runs_with_no_problems(topic, tmp_path, capsys)
 def _keywords_tabard_takes() -> set[str]:
     """Every keyword a public function or method of `tabard` takes, and every area a built-in layout has (a page's
     areas are keywords of `Document.page` and `Report.place`)."""
-    names = set()
+    names: set[str] = set()
     for name in tb.__all__:
         exported = getattr(tb, name)
         members = [exported, *(member for _, member in inspect.getmembers(exported, callable))]

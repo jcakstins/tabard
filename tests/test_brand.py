@@ -1272,7 +1272,7 @@ def test_a_logo_png_has_no_paper_behind_it(tmp_path):
     mark = next(path for path in brand.save_logos(tmp_path / "out", ppi=96) if path.name == "mark-on-light.png")
     with PILImage.open(mark) as image:
         rgba = image.convert("RGBA")
-        assert rgba.getpixel((0, 0))[3] == 0, "the corner, outside the circle"
+        assert rgba.getpixel((0, 0)) == (0, 0, 0, 0), "the corner, outside the circle"
         assert rgba.getpixel((20, 20)) == (0, 0, 255, 255), "the circle, opaque"
 
 
