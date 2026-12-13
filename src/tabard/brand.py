@@ -1275,7 +1275,7 @@ class Brand:
             raise InvalidError(unknown(f"variant of logo {name!r}", variant, {v for n, v in self._logos if n == name}))
         return self._logos[name, variant]
 
-    def save_logos(self, folder: Path | str, *, ppi: float = LOGO_PPI) -> list[Path]:
+    def save_logos(self, folder: Path | str, *, ppi: float = LOGO_PPI) -> list[Path]:  # noqa: V105  (public API)
         """Write every logo of the kit, in each variant it has, to `folder` (made if it is missing) as
         `<name>-<variant>.png` (`full-on-light.png`, `mark-on-dark.png`), and `logo-sheet.png`, one picture of them
         all, each on the ground it is made for, to look at or hand out. An SVG logo is drawn at `ppi` pixels per inch
