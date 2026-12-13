@@ -32,7 +32,12 @@ print(post.save("post.png") or "no problems")  # post-1.png, exactly 1080 by 108
 
 invoice = tb.Report("Invoice INV-0231", layout="invoice")
 invoice.place(recipient="Ms Whitlock  \n17 Ashton Vale Road", terms="Please pay within 14 days.")
-invoice.add(tb.table([["Day pass", "12.00"], [tb.cell("Total", strong=True), tb.cell("12.00", strong=True)]], columns=["Item", "Amount"]))
+invoice.add(
+    tb.table(
+        [["Day pass", "12.00"], [tb.cell("Total", strong=True), tb.cell("12.00", strong=True)]],
+        columns=["Item", "Amount"],
+    )
+)
 print(invoice.save("invoice.pdf") or "no problems")
 ```
 
