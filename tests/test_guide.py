@@ -65,6 +65,14 @@ def test_the_plugin_carries_the_same_recipes():
     assert [path.name for path in RECIPES.glob("*.md") if path.read_bytes() != (PLUGIN / path.name).read_bytes()] == []
 
 
+def test_help_prints_the_skills_start_page_then_the_kits_layouts(capsys):
+    """What the skill's `recipes/start.md` says is what `tabard help` prints, so a user who reads the one never meets
+    a command the other lacks; the skill folder holds no link (a copy of it into a project would nest)."""
+    assert main(["help"]) == 0
+    assert capsys.readouterr().out.startswith((PLUGIN / "start.md").read_text(encoding="utf-8"))
+    assert [path for path in PLUGIN.parent.rglob("*") if path.is_symlink()] == []
+
+
 @pytest.mark.parametrize("topic", TOPICS)
 def test_every_script_in_a_recipe_runs_with_no_problems(topic, tmp_path, capsys):
     blocks = re.findall(r"```python\n(.*?)```", (RECIPES / f"{topic}.md").read_text(encoding="utf-8"), re.DOTALL)
