@@ -42,9 +42,10 @@ INSTALL = (
 def preview(
     file: Path, out: Path | None = None, *, ppi: float = PNG_PPI, deadline: float = DEADLINE
 ) -> tuple[list[Path], str | None]:
-    """Draw each page of `file` (.pdf, .pptx, .docx, or a .potx or .dotx template) as `<name>-1.png`, `<name>-2.png`,
-    ... in `out` (default: the file's folder), at `ppi` pixels per inch. An Office reader that takes more than
-    `deadline` seconds is stopped.
+    """Draw each page of `file` (.pdf, .pptx, .docx, or a .potx or .dotx template) as `<file name>-1.png`,
+    `<file name>-2.png`, ... (`deck.potx-1.png`: the whole name, so `deck.dotx` and `deck.pdf` do not overwrite it)
+    in `out` (default: the file's folder), at `ppi` pixels per inch. An Office reader that takes more than `deadline`
+    seconds is stopped.
 
     Returns:
         The PNGs written, in page order, and a note on what they do not show (Quick Look's first page only), or None.
@@ -71,7 +72,7 @@ def preview(
             pages, note = _office(file, Path(scratch), ppi, deadline)
     written = []
     for number, png in enumerate(pages, start=1):
-        path = folder / f"{file.stem}-{number}.png"
+        path = folder / f"{file.name}-{number}.png"
         path.write_bytes(png)
         written.append(path)
     return written, note

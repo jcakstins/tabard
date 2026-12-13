@@ -68,7 +68,7 @@ from pathlib import Path
 args = sys.argv[1:]
 if "{name}" == "qlmanage":
     out, file = Path(args[args.index("-o") + 1]), Path(args[-1])
-    shutil.copyfile(Path({pdf!r}).with_name("cards-1.png"), out / f"{{file.name}}.png")
+    shutil.copyfile(Path({pdf!r}).with_name("cards.pdf-1.png"), out / f"{{file.name}}.png")
 elif "{name}" == "docker" and args[:2] == ["image", "inspect"]:
     sys.exit(0)
 else:
@@ -84,7 +84,7 @@ else:
 
 def test_a_pdf_is_drawn_a_png_per_page_at_its_size(cards, tmp_path):
     written, note = preview(cards, tmp_path / "out", ppi=96)
-    assert [path.name for path in written] == ["cards-1.png", "cards-2.png"]
+    assert [path.name for path in written] == ["cards.pdf-1.png", "cards.pdf-2.png"]
     assert note is None
     pixels = (round(85 / MM_PER_INCH * 96), round(55 / MM_PER_INCH * 96))
     for path in written:
@@ -133,7 +133,7 @@ def test_an_office_file_is_printed_by_the_first_reader_found(installed, note, re
     deck = tmp_path / "deck.pptx"
     deck.write_bytes(b"an Office file")
     written, said = preview(deck, tmp_path / "out")
-    assert [path.name for path in written] == ["deck-1.png", "deck-2.png"]
+    assert [path.name for path in written] == ["deck.pptx-1.png", "deck.pptx-2.png"]
     assert (said is None) if note is None else (note in str(said))
     assert [path.name for path in (tmp_path / "out").iterdir() if not path.name.endswith(".png")] == []
 
@@ -146,18 +146,27 @@ def test_a_template_is_drawn_as_the_document_it_makes(suffix, reader, readers, t
     template = tmp_path / f"brand{suffix}"
     template.write_bytes(b"an Office template")
     written, _ = preview(template, tmp_path / "out")
-    assert [path.name for path in written] == ["brand-1.png", "brand-2.png"]
+    assert [path.name for path in written] == [f"brand{suffix}-1.png", f"brand{suffix}-2.png"]
     assert template.read_bytes() == b"an Office template"
 
 
 def test_quick_look_draws_the_first_page_and_says_so(readers, tmp_path, cards):
-    preview(cards)  # cards-1.png: the picture the stand-in Quick Look draws
+    preview(cards)  # cards.pdf-1.png: the picture the stand-in Quick Look draws
     readers("qlmanage", "docker")
     report = tmp_path / "report.docx"
     report.write_bytes(b"an Office file")
     written, note = preview(report, tmp_path / "out")
-    assert [path.name for path in written] == ["report-1.png"]
+    assert [path.name for path in written] == ["report.docx-1.png"]
     assert "first page only" in str(note)
+
+
+def test_a_template_and_a_document_of_one_name_keep_each_its_own_pngs(readers, tmp_path):
+    """`x.potx` and `x.dotx` (or `x.pdf` and `x.pptx`) are different files: a PNG is named from the whole file name."""
+    readers("soffice")
+    for name in ("brand.potx", "brand.pptx"):
+        (tmp_path / name).write_bytes(b"an Office file")
+    drawn = [path.name for name in ("brand.potx", "brand.pptx") for path in preview(tmp_path / name)[0]]
+    assert drawn == ["brand.potx-1.png", "brand.potx-2.png", "brand.pptx-1.png", "brand.pptx-2.png"]
 
 
 def test_a_reader_that_hangs_is_given_up_on_naming_what_to_install(tmp_path, monkeypatch):
@@ -193,7 +202,7 @@ def test_the_command_prints_each_png_and_the_note(readers, tmp_path, cards, caps
     deck.write_bytes(b"an Office file")
     assert main(["preview", str(deck), "--out", str(tmp_path / "out")]) == 0
     printed = capsys.readouterr()
-    assert printed.out.splitlines() == [str(tmp_path / "out" / "deck-1.png")]
+    assert printed.out.splitlines() == [str(tmp_path / "out" / "deck.pptx-1.png")]
     assert "first page only" in printed.err
 
 

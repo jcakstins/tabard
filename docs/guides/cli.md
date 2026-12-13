@@ -14,7 +14,7 @@ tabard brand check kits/acme       # checks the kit, draws kits/acme/specimen.pd
 recipe of `tabard help` (`report`, `deck`, `letter`, `invoice`, `card`, `postcard`, `badge`, `certificate`, `poster`, `flyer`,
 `social`); `band`, `office` and `print` have none and say where to read instead.
 `tabard preview FILE` draws a `.pdf`, `.pptx`, `.docx`, or a `.potx` or `.dotx` template (as the document it makes) as PNG
-pages beside it (`--out DIR` for another folder): a PDF by tabard itself, an Office file through LibreOffice when
+pages beside it, named from the whole file name (`deck.potx-1.png`, `deck.dotx-1.png`; `--out DIR` for another folder): a PDF by tabard itself, an Office file through LibreOffice when
 installed, else Quick Look on a Mac (the first page only), else LibreOffice in Docker when its image,
 `gotenberg/gotenberg:8.17.3`, is already pulled (`docker pull gotenberg/gotenberg:8.17.3`; nothing is downloaded by
 `preview`). A reader that has not printed in 60 seconds (Quick Look can hang on an Office file) is stopped, and the error
