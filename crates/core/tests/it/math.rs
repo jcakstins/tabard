@@ -1,7 +1,7 @@
 //! `tabard::check_math` and `tabard::equations` through the public API. The oracles are Typst's math syntax as its
 //! documentation gives it (what is maths) and the safety rule of docs/design.md (nothing else is evaluated).
 
-use tabard::{Error, MAX_MATH_BYTES, check_math, equations};
+use tabard::{Error, MAX_MATH_BYTES, check_math, equations, mathml};
 
 use crate::common::font;
 
@@ -108,4 +108,27 @@ fn a_source_at_the_cap_that_nests_by_operators_is_drawn_or_refused_never_a_crash
             Err(error) => assert!(matches!(error, Error::Math(_) | Error::Typeset(_)), "{error:?}"),
         }
     }
+}
+
+fn marked(items: &[(&str, bool)]) -> tabard::Mathml {
+    let items: Vec<_> = items.iter().map(|(source, display)| ((*source).to_owned(), *display)).collect();
+    mathml(&items, &[font(STIX)]).unwrap_or_else(|error| unreachable!("{error}"))
+}
+
+// MathML Core: `x^2` is `<msup>` of an identifier and a number; a display equation says `display="block"`
+#[test]
+fn each_equation_is_a_mathml_element_in_order() {
+    let marked = marked(&[("x^2", true), ("a/b", false), ("sqrt(n)", false)]);
+    assert_eq!(marked.equations.len(), 3);
+    let [power, fraction, root] = &marked.equations[..] else { unreachable!() };
+    assert!(power.starts_with("<math display=\"block\">") && power.contains("<msup>") && power.contains("<mn>2</mn>"));
+    assert!(fraction.starts_with("<math>") && fraction.contains("<mfrac>"));
+    assert!(root.contains("<msqrt>"));
+    assert!(marked.style.contains("mfrac"), "the style sheet Typst gives MathML");
+}
+
+#[test]
+fn mathml_refuses_what_is_not_maths_like_the_drawing_does() {
+    let items = [("read(\"equations.json\")".to_owned(), false)];
+    assert!(matches!(mathml(&items, &[font(STIX)]), Err(Error::Math(_))));
 }

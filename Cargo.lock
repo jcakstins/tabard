@@ -2427,6 +2427,7 @@ dependencies = [
  "ttf2woff2",
  "typst",
  "typst-eval",
+ "typst-html",
  "typst-layout",
  "typst-pdf",
  "typst-svg",

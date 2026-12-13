@@ -21,6 +21,7 @@ pyo3 = { version = "0.30", features = ["abi3-py312"] }
 # The engine (docs/design-decisions.md): Typst compiled in process, and pulldown-cmark for Markdown
 typst = "0.15.1"
 typst-eval = "0.15.1"
+typst-html = "0.15.1"
 typst-layout = "0.15.1"
 typst-pdf = "0.15.1"
 typst-svg = "0.15.1"

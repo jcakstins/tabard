@@ -7,15 +7,15 @@ use crate::Error;
 /// One node of parsed Markdown.
 ///
 /// Kinds: `paragraph`, `heading` (`level`, and `id` when the heading ends in exactly `{#id}`), `list` (`ordered`),
-/// `item`, `strong`, `emphasis`, `code` (its text), `code_block` (its text, and `lang` when the fence names one),
+/// `item`, `strong`, `emphasis`, `code` (its text), `math` (its Typst math source, checked like `check_math`), `code_block` (its text, and `lang` when the fence names one),
 /// `link` (`url`; an email autolink's starts `mailto:`), `text` (its text), `line_break`, `quote`, `rule`, and for a
 /// pipe table `table` (a `table_head`, then `table_row`s, each of `table_cell`s holding inline nodes). Only `code`,
-/// `code_block` and `text` have text; only containers have children.
+/// `math`, `code_block` and `text` have text; only containers have children.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Node {
     /// What the node is: one of the kinds above.
     pub kind: &'static str,
-    /// The literal text of a `text`, `code` or `code_block` node; empty for the others.
+    /// The literal text of a `text`, `code`, `math` or `code_block` node; empty for the others.
     pub text: String,
     /// The kind's attributes, by name.
     pub attrs: Vec<(&'static str, Attr)>,
@@ -55,7 +55,7 @@ const LINK_SCHEMES: [&str; 4] = ["http", "https", "mailto", "tel"];
 /// scheme, and for nesting deeper than `NESTING`.
 pub fn parse_markdown(text: &str) -> Result<Vec<Node>, Error> {
     let mut open = vec![node("root")];
-    for event in Parser::new_ext(text, Options::ENABLE_TABLES) {
+    for event in Parser::new_ext(text, Options::ENABLE_TABLES | Options::ENABLE_MATH) {
         match event {
             Event::Start(tag) => {
                 if open.len() > NESTING {
@@ -90,6 +90,21 @@ pub fn parse_markdown(text: &str) -> Result<Vec<Node>, Error> {
                     ..node("code")
                 },
             ),
+            Event::InlineMath(source) => {
+                crate::check_math(&source)?;
+                add(
+                    &mut open,
+                    Node {
+                        text: source.into_string(),
+                        ..node("math")
+                    },
+                );
+            }
+            Event::DisplayMath(_) => {
+                return Err(Error::Markdown(
+                    "a display equation `$$..$$` in text: make it a block with the `equation` function".to_owned(),
+                ));
+            }
             Event::HardBreak => add(&mut open, node("line_break")),
             Event::Rule => add(&mut open, node("rule")),
             // the other events need an option this parser does not turn on

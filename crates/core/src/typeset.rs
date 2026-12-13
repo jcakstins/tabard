@@ -15,7 +15,7 @@ use typst::routines::SpanMode;
 use typst::syntax::{FileId, RootedPath, Source, Span, SyntaxMode, VirtualPath, VirtualRoot};
 use typst::text::{Font, FontBook};
 use typst::utils::LazyHash;
-use typst::{Library, LibraryExt, World, WorldExt};
+use typst::{Feature, Library, LibraryExt, World, WorldExt};
 use typst_layout::PagedDocument;
 use typst_svg::SvgOptions;
 
@@ -60,18 +60,7 @@ pub fn typeset(
     files: impl IntoIterator<Item = (String, Vec<u8>)>,
     fonts: &[PathBuf],
 ) -> Result<Typeset, Error> {
-    let fonts = fonts::load(fonts)?;
-    let files = files
-        .into_iter()
-        .map(|(path, data)| Ok((file_id(&path)?, Bytes::new(data))))
-        .collect::<Result<_, Error>>()?;
-    let world = Memory {
-        library: LazyHash::new(Library::default()),
-        book: LazyHash::new(FontBook::from_infos(fonts.iter().map(fonts::book_info))),
-        fonts,
-        files,
-        main: file_id(entry)?,
-    };
+    let world = Memory::new(entry, files, fonts, Library::default())?;
     let Warned { output, warnings } = typst::compile::<PagedDocument>(&world);
     typst::comemo::evict(CACHE_AGE);
     let document = output.map_err(|errors| Error::Typeset(describe_all(&world, &errors)))?;
@@ -192,6 +181,26 @@ impl Typeset {
     }
 }
 
+/// The HTML of the Typst file `entry`, compiled as [`typeset`] compiles, for the HTML target (Typst's, with its MathML for
+/// equations): the same files and fonts, nothing else.
+///
+/// # Errors
+///
+/// [`Error::Typeset`] with every diagnostic when the document does not compile or export.
+pub(crate) fn html(
+    entry: &str,
+    files: impl IntoIterator<Item = (String, Vec<u8>)>,
+    fonts: &[PathBuf],
+) -> Result<String, Error> {
+    let library = Library::builder().with_features([Feature::Html].into_iter().collect()).build();
+    let world = Memory::new(entry, files, fonts, library)?;
+    let Warned { output, .. } = typst::compile::<typst_html::HtmlDocument>(&world);
+    typst::comemo::evict(CACHE_AGE);
+    let document = output.map_err(|errors| Error::Typeset(describe_all(&world, &errors)))?;
+    typst_html::html(&document, &typst_html::HtmlOptions { pretty: false })
+        .map_err(|errors| Error::Typeset(describe_all(&world, &errors)))
+}
+
 /// The world a document compiles in: the given files and fonts, nothing else.
 struct Memory {
     library: LazyHash<Library>,
@@ -199,6 +208,29 @@ struct Memory {
     fonts: Vec<Font>,
     files: HashMap<FileId, Bytes>,
     main: FileId,
+}
+
+impl Memory {
+    /// The world of the files `files` (entry `entry`) and the fonts in the files at `fonts`, with `library`.
+    fn new(
+        entry: &str,
+        files: impl IntoIterator<Item = (String, Vec<u8>)>,
+        fonts: &[PathBuf],
+        library: Library,
+    ) -> Result<Self, Error> {
+        let fonts = fonts::load(fonts)?;
+        let files = files
+            .into_iter()
+            .map(|(path, data)| Ok((file_id(&path)?, Bytes::new(data))))
+            .collect::<Result<_, Error>>()?;
+        Ok(Self {
+            library: LazyHash::new(library),
+            book: LazyHash::new(FontBook::from_infos(fonts.iter().map(fonts::book_info))),
+            fonts,
+            files,
+            main: file_id(entry)?,
+        })
+    }
 }
 
 impl World for Memory {

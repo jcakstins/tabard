@@ -20,7 +20,7 @@ pub use animation::gif;
 pub use error::Error;
 pub use fonts::{FontInfo, font_characters, font_info, installed, uncovered, web_font};
 pub use markdown::{Attr, Node, parse_markdown};
-pub use math::{MAX_MATH_BYTES, check_math, equations};
+pub use math::{MAX_MATH_BYTES, Mathml, check_math, equations, mathml};
 pub use picture::{Picture, picture};
 pub use preview::preview;
 pub use typeset::{MAX_PPI, Typeset, measure, typeset};

@@ -187,7 +187,7 @@ fn a_pipe_table_gives_a_head_and_rows_of_cells() {
 fn what_is_not_markdown_comes_back_as_literal_text() {
     let rows = [
         ("a Typst function call", "#read(\"x\")"),
-        ("Typst math", "$x$"),
+        ("a price", "costs $5 and $10"),
         ("a Typst label", "<a>"),
         ("a closing bracket", "a ] b"),
         ("a generic type", "Vec<u8> and Map<K, V>"),
@@ -350,6 +350,40 @@ proptest! {
     #[test]
     fn any_text_parses_or_is_refused_as_markdown(markdown in any::<String>()) {
         let parsed = parse_markdown(&markdown);
-        prop_assert!(matches!(parsed, Ok(_) | Err(Error::Markdown(_))), "{parsed:?}");
+        prop_assert!(matches!(parsed, Ok(_) | Err(Error::Markdown(_) | Error::Math(_))), "{parsed:?}");
+    }
+}
+
+#[test]
+fn dollars_around_maths_make_a_math_node_and_prices_stay_text() {
+    let rows = [
+        ("maths", "a $x^2$ b", vec![text("a "), leaf("math", "x^2"), text(" b")]),
+        ("two", "$a$ and $b$", vec![leaf("math", "a"), text(" and "), leaf("math", "b")]),
+        ("prices", "costs $5 and $10", vec![text("costs $5 and $10")]),
+        ("a price and a space", "pay $ 5 or $ 6", vec![text("pay $ 5 or $ 6")]),
+        ("code keeps it", "`$x$`", vec![leaf("code", "$x$")]),
+        ("an escaped dollar", "a \\$x\\$ b", vec![text("a $x$ b")]),
+        ("in emphasis", "*$x$*", vec![node("emphasis", vec![leaf("math", "x")])]),
+    ];
+    for (name, markdown, expected) in rows {
+        assert_eq!(parse_markdown(markdown), Ok(vec![paragraph(expected)]), "{name}");
+    }
+}
+
+#[test]
+fn maths_in_text_is_checked_like_any_equation() {
+    for (markdown, named) in [("a $#read(\"x\")$ b", "#"), ("$read(\"x\")$", "read")] {
+        match parse_markdown(markdown) {
+            Err(Error::Math(message)) => assert!(message.contains(named), "{markdown}: {message}"),
+            other => unreachable!("{markdown}: {other:?}"),
+        }
+    }
+}
+
+#[test]
+fn display_maths_in_text_points_to_the_equation_block() {
+    match parse_markdown("before $$x^2$$ after") {
+        Err(Error::Markdown(message)) => assert!(message.contains("equation"), "{message}"),
+        other => unreachable!("{other:?}"),
     }
 }

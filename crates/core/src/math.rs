@@ -195,3 +195,65 @@ fn walk(node: &SyntaxNode, library: &Library, source: &str) -> Result<(), Error>
     }
     node.children().try_for_each(|child| walk(child, library, source))
 }
+
+/// The document [`mathml`] compiles for Typst's HTML target.
+const MATHML: &str = r#"#let d = json("equations.json")
+#for e in d.items {
+  math.equation(eval(e.source, mode: "math"), block: e.display)
+}
+"#;
+
+/// Equations as MathML, with the style sheet that lays out what browsers leave to it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Mathml {
+    /// The CSS Typst gives MathML (tables, fractions, accents), for the page's `<style>`: once for all equations.
+    pub style: String,
+    /// One `<math>` element per equation, in order; `display="block"` for a display equation.
+    pub equations: Vec<String>,
+}
+
+/// Each `(source, display)` as a MathML element, drawn by Typst's HTML target.
+///
+/// # Errors
+///
+/// [`Error::Math`] for a source [`check_math`] refuses, naming it; [`Error::Typeset`] when Typst cannot export it.
+pub fn mathml(items: &[(String, bool)], fonts: &[PathBuf]) -> Result<Mathml, Error> {
+    for (source, _) in items {
+        check_math(source)?;
+    }
+    let listed: Vec<_> = items
+        .iter()
+        .map(|(source, display)| serde_json::json!({"source": source, "display": display}))
+        .collect();
+    let data = serde_json::json!({"items": listed});
+    let files = [
+        ("equations.typ".to_owned(), MATHML.as_bytes().to_vec()),
+        ("equations.json".to_owned(), data.to_string().into_bytes()),
+    ];
+    let html = typeset::html("equations.typ", files, fonts)?;
+    let style = between(&html, "<style>", "</style>").unwrap_or_default().to_owned();
+    let mut equations = Vec::new();
+    let mut rest = html.split_once("<body>").map_or("", |(_, body)| body);
+    while let Some(start) = rest.find("<math") {
+        let end = rest[start..]
+            .find("</math>")
+            .map(|end| start + end + "</math>".len())
+            .ok_or_else(|| Error::Typeset("an equation's MathML does not end".to_owned()))?;
+        equations.push(rest[start..end].to_owned());
+        rest = &rest[end..];
+    }
+    if equations.len() != items.len() {
+        return Err(Error::Typeset(format!(
+            "{} equations drawn as MathML, {} asked",
+            equations.len(),
+            items.len()
+        )));
+    }
+    Ok(Mathml { style, equations })
+}
+
+/// The text of `text` between the first `from` and the next `to` after it.
+fn between<'a>(text: &'a str, from: &str, to: &str) -> Option<&'a str> {
+    let (_, after) = text.split_once(from)?;
+    after.split_once(to).map(|(inside, _)| inside)
+}
