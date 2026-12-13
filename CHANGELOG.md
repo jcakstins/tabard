@@ -14,6 +14,7 @@ The release workflow writes each release's section from the Conventional Commits
 
 ### Fixed
 
+- formats: Convert a size in inches exactly — a layout box ending at the edge of a paper of 8.6 in (218.44 mm) was refused as running off it, a float's last digit short
 - png: Draw PNG pages from the PDF with hayro, the reader `tabard preview` uses, not Typst's own renderer — a PNG shows what the PDF shows; a page may be a pixel larger or smaller
 - charts: Draw a chart whose marks are placed in pixels (a `y` with `scale: null`, a table drawn as a chart) whole in a shorter place — its rows below the height tabard fitted it to were cut, without a problem; it now scales whole, its text below the minimum a problem
 - charts: Set only the character a font lacks in another font — a text holding "◆" in Figtree (the brand's body font lacks it, the mono has it) came out wholly in the mono in PDF, PNG and SVG; a chart's or a diagram's text is now cut into runs by the brand font that has each character. Only Mermaid's text is still set whole, and says so (`a drawing's text set whole in another font`)

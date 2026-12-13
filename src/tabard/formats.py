@@ -9,6 +9,7 @@ Dependency direction: the shared layer, above `errors`, whose `InvalidError` it 
 
 import re
 from collections.abc import Mapping
+from decimal import Decimal
 from types import MappingProxyType
 
 from .errors import InvalidError, unknown
@@ -21,8 +22,18 @@ POINTS_PER_INCH = 72
 """PostScript points in an inch, as Typst and Office count them."""
 
 
+def _millimetres(length: Decimal | float | str, unit: float) -> float:
+    """`length` of a unit that is `unit` millimetres, as the float nearest the exact product: 8.6 in is 218.44 mm, not
+    the 218.43999999999997 a float product gives.
+
+    Returns:
+        The length in millimetres.
+    """
+    return float(Decimal(str(length)) * Decimal(str(unit)))
+
+
 def _inches(width: float, height: float) -> tuple[float, float]:
-    return width * MM_PER_INCH, height * MM_PER_INCH
+    return _millimetres(width, MM_PER_INCH), _millimetres(height, MM_PER_INCH)
 
 
 FORMATS: Mapping[str, tuple[float, float]] = MappingProxyType(
@@ -116,7 +127,7 @@ def size(value: str, *, key: str = "format") -> tuple[float, float]:
         width, height = FORMATS[base.strip()]
     elif written is not None and written["unit"] in UNITS:
         unit = UNITS[written["unit"]]
-        width, height = float(written["width"]) * unit, float(written["height"]) * unit
+        width, height = _millimetres(written["width"], unit), _millimetres(written["height"], unit)
         if not (width > 0 and height > 0):
             raise InvalidError(f"{key} {value!r}: each side must be above 0")
     else:

@@ -9,6 +9,7 @@ the PDF drawn by Typst's own reader) is read for its colours where a ground or a
 
 import io
 import zipfile
+from decimal import Decimal
 from pathlib import Path
 from typing import Any, cast
 
@@ -216,6 +217,32 @@ def kit(tmp_path, light_only_kit) -> Path:
     a label (drawn for any paper)."""
     layouts = {"tag-front": FRONT, "tag-back": BACK, "poster": POSTER, "swatch": SWATCH, "label": LABEL}
     return light_only_kit(tmp_path / "kit", **{f"{FOLDER}/{name}.toml": text for name, text in layouts.items()})
+
+
+STRIP = """\
+format = 1
+medium = "page"
+description = "A strip as wide as 8.6 in."
+paper = "8.6x2 in"
+
+[areas.word]
+takes = "text"
+box = [{left}, 0, {width}, 50.8]
+"""
+
+
+@pytest.mark.parametrize("left", ["0", "0.01", "10.1", "50.55", "100.3"])
+def test_a_box_that_exactly_fits_a_paper_set_in_inches_is_on_it(tmp_path, light_only_kit, left):
+    """8.6 in is 218.44 mm: a box ending at that edge fits, however it is split into left and width."""
+    strip = STRIP.format(left=left, width=Decimal("218.44") - Decimal(left))
+    kit = light_only_kit(tmp_path / "kit", **{f"{FOLDER}/strip.toml": strip})
+    tb.Document("D", brand=kit).page(layout="strip", word="A")
+
+
+def test_a_box_a_hundredth_of_a_millimetre_past_the_paper_is_off_it(tmp_path, light_only_kit):
+    kit = light_only_kit(tmp_path / "kit", **{f"{FOLDER}/strip.toml": STRIP.format(left=0, width="218.45")})
+    with pytest.raises(tb.BrandError, match="runs off the paper"):
+        tb.Document("D", brand=kit).page(layout="strip", word="A")
 
 
 def _swatches(folder: Path, count: int) -> list[tuple[tuple[int, int, int], Image]]:
