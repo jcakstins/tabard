@@ -245,3 +245,15 @@ fn a_fonts_characters_are_read_from_its_cmap() {
     }
     assert!(matches!(web_font(&font("missing.ttf"), "a"), Err(Error::Font(_))));
 }
+
+/// A condensed cut keeps the width word in its family: Typst trims it (`Courier Prime Condensed` is `Courier Prime`),
+/// which made the cut and the regular width of the design one family a document could not tell apart. The condensed
+/// file is Courier Prime Regular with its advances at 80 % and its width class (`OS/2`) set to condensed, as fontTools
+/// writes it; the family is what its name table says.
+#[test]
+fn a_condensed_cut_is_a_family_of_its_own() {
+    let regular = font_info(&font("courier-prime/CourierPrime-Regular.ttf")).expect("a font");
+    let condensed = font_info(&font("courier-prime/CourierPrimeCondensed-Regular.ttf")).expect("a font");
+    assert_eq!(regular.family, "Courier Prime");
+    assert_eq!(condensed.family, "Courier Prime Condensed");
+}

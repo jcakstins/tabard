@@ -67,7 +67,7 @@ pub fn typeset(
         .collect::<Result<_, Error>>()?;
     let world = Memory {
         library: LazyHash::new(Library::default()),
-        book: LazyHash::new(FontBook::from_fonts(&fonts)),
+        book: LazyHash::new(FontBook::from_infos(fonts.iter().map(fonts::book_info))),
         fonts,
         files,
         main: file_id(entry)?,

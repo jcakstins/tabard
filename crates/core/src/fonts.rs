@@ -51,7 +51,7 @@ pub struct FontInfo {
 /// [`Error::Font`] naming the path when the file cannot be read or holds no font.
 pub fn font_info(path: &Path) -> Result<FontInfo, Error> {
     let font = faces(path)?.into_iter().next().ok_or_else(|| not_a_font(path))?;
-    let info = font.info();
+    let info = &book_info(&font);
     let (weights, default_weight) = match info.axes.iter().find(|axis| axis.tag == Tag::from_bytes(b"wght")) {
         Some(axis) => (
             (100..=900)
@@ -261,11 +261,12 @@ pub fn installed(family: &str, folders: &[PathBuf]) -> Vec<PathBuf> {
 /// The face's legacy family name (name ID 1): the Windows English (United States) record first, as Office reads it,
 /// else the first other record that decodes.
 fn legacy_family(face: &ttf_parser::Face<'_>) -> Option<String> {
-    let records: Vec<_> = face
-        .names()
-        .into_iter()
-        .filter(|name| name.name_id == ttf_parser::name_id::FAMILY)
-        .collect();
+    name(face, ttf_parser::name_id::FAMILY)
+}
+
+/// The face's name record `id`: the Windows English (United States) record first, else the first other that decodes.
+fn name(face: &ttf_parser::Face<'_>, id: u16) -> Option<String> {
+    let records: Vec<_> = face.names().into_iter().filter(|name| name.name_id == id).collect();
     let english = records.iter().find(|name| {
         name.platform_id == ttf_parser::PlatformId::Windows
             && name.language() == ttf_parser::Language::English_UnitedStates
@@ -283,6 +284,21 @@ fn legacy_family(face: &ttf_parser::Face<'_>) -> Option<String> {
 )]
 fn weight_number(value: f32) -> u16 {
     value.round().clamp(1.0, 1000.0) as u16
+}
+
+/// What Typst's font book holds for `font`: its facts, with the family a width keeps. Typst trims a style word from a
+/// family (`Barlow Condensed` is `Barlow`), so a condensed cut and the regular width of one design are one family and a
+/// document cannot name them apart. A face of another width than normal is set by its typographic family (name ID 16,
+/// else the legacy family, name ID 1), which holds the width word.
+pub(crate) fn book_info(font: &Font) -> typst::text::FontInfo {
+    let mut info = font.info().clone();
+    if info.variant.stretch != typst::text::FontStretch::NORMAL
+        && let Ok(face) = ttf_parser::Face::parse(font.data(), font.index())
+        && let Some(family) = name(&face, ttf_parser::name_id::TYPOGRAPHIC_FAMILY).or_else(|| legacy_family(&face))
+    {
+        info.family = family;
+    }
+    info
 }
 
 /// Every face in the files at `paths`, in order: the only fonts a document can use.

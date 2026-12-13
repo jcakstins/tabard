@@ -20,7 +20,7 @@ from PIL import Image as PILImage
 
 from tabard import Brand, BrandError, InvalidError
 from tabard.brand import ColorRole, Font, contrast
-from tabard.engine import typeset
+from tabard.engine import measure, typeset
 
 LOGO = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><rect width="10" height="10"/></svg>'
 KIT = """\
@@ -931,6 +931,41 @@ def installed(tmp_path, monkeypatch):
 def test_a_font_role_may_name_an_installed_family(installed, tmp_path):
     brand = Brand.load(write_kit(tmp_path / "kit", KIT.replace('heading = "fonts/Sans.ttf"', 'heading = "lexend"')))
     assert brand.font("heading") == Font("Lexend", (installed / "lexend" / "Lexend.ttf",))
+
+
+CONDENSED = FONTS / "courier-prime" / "CourierPrimeCondensed-Regular.ttf"
+"""Courier Prime with narrower advances and a condensed width class: a cut of the design `MONO` is the regular of."""
+
+
+def test_a_condensed_cut_and_the_regular_width_of_one_design_are_two_families(tmp_path):
+    """Typst trims a style word from a family ("Courier Prime Condensed" is "Courier Prime"), so a kit that set its
+    headings in a condensed cut and its mono in the regular width had one family for both and got whichever file the
+    weight picked. Each role names its own family now, and a text set in it takes that cut's widths."""
+    folder = write_kit(tmp_path, KIT.replace('heading = "fonts/Sans.ttf"', 'heading = "fonts/Condensed.ttf"'))
+    shutil.copyfile(CONDENSED, folder / "fonts" / "Condensed.ttf")
+    brand = Brand.load(folder)
+    heading, mono = brand.font("heading"), brand.font("mono")
+    assert (heading.family, mono.family) == ("Courier Prime Condensed", "Courier Prime")
+    files = [*heading.files, *mono.files]
+    narrow, wide = (
+        measure([("Hamburgefonstiv", family, 20.0, 400)], files)[0][0] for family in (heading.family, mono.family)
+    )
+    assert narrow == pytest.approx(0.8 * wide, rel=0.01)  # the file's advances are 80 % of the regular's
+
+
+def test_a_font_role_may_name_an_installed_condensed_family_and_one_that_is_not_there_fails(tmp_path, monkeypatch):
+    fonts = tmp_path / "installed"
+    fonts.mkdir()
+    shutil.copyfile(CONDENSED, fonts / "Condensed.ttf")
+    shutil.copyfile(MONO, fonts / "Regular.ttf")
+    monkeypatch.setenv("TABARD_FONT_PATHS", str(fonts))
+    named = KIT.replace('heading = "fonts/Sans.ttf"', 'heading = "Courier Prime Condensed"')
+    assert Brand.load(write_kit(tmp_path / "kit", named)).font("heading") == Font(
+        "Courier Prime Condensed", (fonts / "Condensed.ttf",)
+    )
+    missing = KIT.replace('heading = "fonts/Sans.ttf"', 'heading = "Courier Prime Narrow"')
+    with pytest.raises(BrandError, match=r"fonts.heading: no font family 'Courier Prime Narrow' is installed"):
+        Brand.load(write_kit(tmp_path / "other", missing))
 
 
 def test_a_family_not_installed_fails_at_load_naming_it(installed, tmp_path):
