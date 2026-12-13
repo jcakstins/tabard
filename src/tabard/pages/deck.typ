@@ -125,7 +125,7 @@
   if a.fill == none { content } else {
     let (l, t, r, b) = a.bleed.map(pt)
     shown(layer, a.piece, block(
-      width: 100%, height: if fixed and not natural { 100% } else { auto }, fill: rgb(a.fill), inset: pt(space.pad),
+      width: 100%, height: if fixed and not natural { 100% } else { auto }, fill: rgb(a.fill), inset: pt(space.band),
       outset: (left: l, top: t, right: r, bottom: b), content,
     ))
   }

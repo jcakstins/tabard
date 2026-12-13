@@ -636,7 +636,7 @@ class _Deck:
         placeholders = {}
         for index, spot in enumerate(sheet.spots, start=1):
             if spot.takes == "logo":
-                tree.logo(spot, sheet.ground)
+                tree.logo(spot)
                 continue
             if spot.takes == "image":
                 placeholders[spot.name] = f'<p:ph type="pic" idx="{index}"/>'
@@ -870,11 +870,11 @@ class _Tree:
             f"<p:spPr>{self.xfrm(box)}{self.geometry(crop, box)}</p:spPr></p:pic>"
         )
 
-    def logo(self, spot: Spot, ground: str) -> None:
+    def logo(self, spot: Spot) -> None:
         """A document page's logo area: the kit's logo as large as the area's box holds at its own shape, where the
-        area aligns it, as Typst draws it, in the variant the page's `ground` needs."""
+        area aligns it, as Typst draws it, in the variant the ground under it needs."""
         deck, box = self.deck, spot.box
-        logo = deck.brand.logo(cast(str, spot.logo), variant(ground))
+        logo = deck.brand.logo(cast(str, spot.logo), variant(spot.ground))
         found = blip(deck.package, self.part, "ppt/media", as_svg(logo), ".svg", deck.brand)
         tall = min(box.height, box.width / found.aspect)
         wide = tall * found.aspect

@@ -187,7 +187,7 @@ sheet.save("cover-sheet.png")
 | `box = [left, top, width, height]` | millimetres from the paper's top-left; a negative left or top counts from the right or bottom edge, a negative width or height reaches that far from it, so one file fits A4 and US Letter; a flow without one runs in the kit's margins |
 | `edge = "top"` or `"bottom"` | a `text`, `report` or `logo` area with no box: in the line in that margin, at its start, its middle (`align = "center"`) or its end (`"right"`); text in `[running]`'s size and colour, a logo `[space.page] logo` tall |
 | `align`, `size`, `color`, `font`, `weight` | where the text sits in its box, its type element or a size in points (`size = 12`; at least the kit's `[type.page] minimum`), role (or `#RRGGBB`), font role, weight (default: the kit's heading weight in the heading font, else 400) |
-| `fill` | a document's page: a role or colour behind the area, its text inset by `[space.page] pad` (a band: the badge's event) |
+| `fill` | a document's page: a role or colour behind the area, its text inset by `[space.page] band` (5 mm in the built-in theme; a kit sets its own); see "Bands and panels" |
 | `optional`, `text`, `lines` | a text area the report may leave empty; its own text (a label, a kit's address; then optional); how many of its text's first lines it shows (`letter-next`'s address) |
 
 Checked when the kit loads: at most one flow; every box on the layout's paper (its own, else the kit's), and each piece
@@ -226,6 +226,50 @@ A page layout has one unit: a piece of `[[art]]` is boxed in millimetres as an a
 the far edge), scales with the layout, and may run off an edge, cut at it. A slide layout's art, and the kit's own
 `[art]` in `tabard.toml`, are boxed in shares of the slide or the paper; a layout file's `medium` says which. With
 `save(..., bleed=3)`, art and pictures that reach an edge run out into the bleed.
+
+## Bands and panels
+
+A band is a rectangle of `[[art]]` under the areas that sit on it (it may run off the edge into a bleed). Name its colour
+and its text's by role (`primary` under `on-primary`): they follow the kit's modes, so a kit whose dark mode sets
+another `primary` changes the band and its text together.
+
+```toml
+# kits/fernhill/.tabard/layouts/notice.toml
+format = 1
+medium = "page"
+description = "A notice: the logo and a headline on a band, the details under it."
+paper = "a5"
+
+[[art]]                    # the band, from the top edge
+shape = "rect"
+color = "primary"
+box = [0, 0, 148, 50]
+
+[areas.logo]               # on the band: drawn in the variant the band needs (on-dark on a dark one)
+takes = "logo"
+box = [10, 10, 60, 14]
+
+[areas.headline]           # on the band: checked on it, not on the paper
+takes = "text"
+box = [10, 28, 128, 14]
+color = "on-primary"
+size = "heading"
+font = "heading"
+
+[areas.details]            # on the paper
+takes = "text"
+box = [10, 60, 128, 60]
+```
+
+- **A logo** is drawn in the variant the ground under it needs: the topmost rectangle of art, or filled area drawn
+  before it, that holds the logo's whole box; else the page's `background`. A picture under it is not read for colour.
+- **Text** is checked (4.5:1, in each of the kit's modes) on its own `fill`, else the topmost rectangle of art that
+  holds its whole box, at that art's `opacity` over the page's `background`, else the `background`. A band that holds
+  only part of a text's box is not under it: the text is read on the paper.
+- **`fill`** is the other way to make a band, on a text area of a document's page: it colours the area's own box, and
+  the text sits in from its edge by `[space.page] band` (5 mm in the built-in theme; a kit sets another, so a 10 mm
+  strip can hold a line of small text with `band = 2`). A band of art has no inset: the area's box is the text's.
+- A report's layout (one with a flow) has bands of art only: its content is set on the paper.
 
 ## In each format
 

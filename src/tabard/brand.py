@@ -91,7 +91,7 @@ TYPE_ELEMENTS = ("display", "title", "heading", "body", "caption", "label", "tab
 LEVELS = ("h1", "h2", "h3", "h4", "h5", "h6")
 """The heading levels, top first: a size may name one (`heading_size`) wherever it names a type element."""
 SIZES = (*TYPE_ELEMENTS, *LEVELS)
-SPACES = ("margin", "gap", "section", "pad", "cell", "radius", "rule", "logo")
+SPACES = ("margin", "gap", "section", "pad", "band", "cell", "radius", "rule", "logo")
 FONT_ROLES = ("heading", "body", "mono")
 LOGO_VARIANTS = VARIANTS
 LEGEND_PLACES = ("right", "top", "bottom", "left")
@@ -1150,8 +1150,9 @@ class Brand:
     def space(self, name: str, medium: str) -> float:
         """The space in millimetres of `name` on a `medium` (page or slide): margin (page edge to content), gap (between
         blocks, paragraphs and side-by-side items), section (above a heading), pad (inside a box: a note, card, metric
-        or code block), cell (the small space: inside a table cell, under a title in a box, between a figure or table
-        and its caption), radius (every box's corners), rule (the width of every line), logo (the height of the logo).
+        or code block), band (inside a layout's filled area), cell (the small space: inside a table cell, under a title
+        in a box, between a figure or table and its caption), radius (every box's corners), rule (the width of every
+        line), logo (the height of the logo).
 
         Returns:
             The space in millimetres.
@@ -2186,19 +2187,23 @@ def _fits(kit: _Kit, brand: Brand, layout: Layout) -> None:
     the darkest and the lightest photo), its art's SVGs in the kit and in the variant its background needs, its
     logo."""
     _pictures(kit, f"{layout.file}: art", layout.art)
+    paper, margin = layout.paper or formats.size(brand.page.paper), brand.space("margin", "page")
     needs: dict[str, str] = {}
     for mode in brand.modes:
         background = _resolve(brand, layout.background, mode)
         needs.setdefault(variant(background), "its background")
-        for pair in layout.readable:
+        for pair in layout.reads(paper, margin):
             text, ground = _resolve(brand, pair.text, mode), _resolve(brand, pair.ground, mode)
-            # a veil at `veil` opacity over any photo: the worst photo beneath is black or white
-            grounds = [ground] if pair.veil == 1 else [mix(beneath, ground, pair.veil) for beneath in (BLACK, WHITE)]
+            # a veil at `veil` opacity over what lies beneath it: a band over the page, else a photo of any colour (the
+            # worst photo beneath is black or white)
+            beneath = [BLACK, WHITE] if pair.beneath is None else [_resolve(brand, pair.beneath, mode)]
+            grounds = [ground] if pair.veil == 1 else [mix(under, ground, pair.veil) for under in beneath]
             ratio = min(contrast(text, on) for on in grounds)
             if ratio < MIN_TEXT_CONTRAST:
+                over = "any photo" if pair.beneath is None else beneath[0]
                 kit.problems.append(
                     f"{layout.file}: {pair.key} {text} on {pair.on} {ground}"
-                    f"{f' at {pair.veil:g} over any photo' if pair.veil < 1 else ''} has contrast {ratio:.2f}:1 in the "
+                    f"{f' at {pair.veil:g} over {over}' if pair.veil < 1 else ''} has contrast {ratio:.2f}:1 in the "
                     f"{mode} mode, below {MIN_TEXT_CONTRAST}:1"
                 )
         if layout.logo != "none":

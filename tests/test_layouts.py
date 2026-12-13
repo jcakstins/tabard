@@ -1691,3 +1691,129 @@ def test_a_margins_own_text_with_a_block_fails_when_a_report_takes_it(light_only
     brand = tb.Brand.load(a_kit(light_only_kit, tmp_path / "kit", {"notice": listed}))
     with pytest.raises(tb.BrandError, match=r"notice\.toml: areas\.notice\.text sits in the bottom margin"):
         tb.Report("Ships", brand=brand, layout="notice")
+
+
+# --- a logo or text on a band: what is behind it decides the logo's variant and what text must read on ---------------
+
+ART_BAND = """\
+format = 1
+medium = "page"
+description = "A band across the top with the logo and a headline on it."
+paper = "a5"
+{page}
+[[art]]
+shape = "rect"
+color = "{band}"
+box = {box}
+
+[areas.logo]
+takes = "logo"
+box = [10, 10, 60, 14]
+
+[areas.headline]
+takes = "text"
+box = [10, 28, 128, 10]
+color = "{text}"
+"""
+BAND_LOGOS = '[logos]\nmark = { on-light = "logos/light.svg", on-dark = "logos/dark.svg" }\n'
+
+
+def a_band_kit(light_only_kit, folder: Path, layout: str) -> Path:
+    """A made-up kit with a logo whose two variants are drawn in two colours, and the page layout `band`."""
+
+    def logo(fill: str) -> str:
+        rect = f'<rect width="40" height="20" fill="{fill}"/>'
+        return f'<svg xmlns="http://www.w3.org/2000/svg" width="40" height="20">{rect}</svg>'
+
+    files = {"logos/light.svg": logo("#101010"), "logos/dark.svg": logo("#EFEFEF")}
+    return a_kit(light_only_kit, folder, {"band": layout}, BAND_LOGOS, **files)
+
+
+def band(*, page: str = "", color: str = "primary", text: str = "on-primary", box: str = "[0, 0, 148, 50]") -> str:
+    return ART_BAND.format(page=page, band=color, text=text, box=box)
+
+
+@pytest.mark.parametrize(
+    ("layout", "variant"),
+    [
+        pytest.param(band(), "dark", id="a dark band on a light page: the on-dark logo"),
+        pytest.param(band(color="sunken", text="text"), "light", id="a light band: the on-light logo"),
+        pytest.param(
+            band(page='background = "primary"', color="sunken", text="text"),
+            "light",
+            id="a light band on a dark page: the band decides, not the page",
+        ),
+        pytest.param(
+            band(box="[0, 0, 148, 20]", text="text"), "light", id="a band that does not hold the logo is not under it"
+        ),
+    ],
+)
+def test_a_logo_takes_the_variant_the_band_under_it_needs(layout, variant, light_only_kit, tmp_path):
+    kit = a_band_kit(light_only_kit, tmp_path / "kit", layout)
+    page = tb.Document("Band", brand=kit)
+    page.page(layout="band", headline="Open day")
+    assert page.save(tmp_path / "band.svg") == []
+    drawn = {c.upper() for file in tmp_path.glob("band*.svg") for c in HEX.findall(file.read_text(encoding="utf-8"))}
+    assert ("#EFEFEF" in drawn, "#101010" in drawn) == (variant == "dark", variant == "light")
+
+
+def test_a_logo_on_a_filled_area_takes_the_variant_the_fill_needs(light_only_kit, tmp_path):
+    layout = (
+        band(color="sunken", text="text", box="[0, 0, 1, 1]").split("[[art]]")[0]
+        + '[areas.ground]\ntakes = "text"\nbox = [0, 0, 148, 50]\nfill = "primary"\ncolor = "on-primary"\n'
+        + 'optional = true\n\n[areas.logo]\ntakes = "logo"\nbox = [10, 10, 60, 14]\n\n'
+        + '[areas.headline]\ntakes = "text"\nbox = [10, 60, 128, 10]\n'
+    )
+    kit = a_band_kit(light_only_kit, tmp_path / "kit", layout)
+    page = tb.Document("Band", brand=kit)
+    page.page(layout="band", headline="Open day", ground="Open")
+    assert page.save(tmp_path / "band.svg") == []
+    drawn = {c.upper() for file in tmp_path.glob("band*.svg") for c in HEX.findall(file.read_text(encoding="utf-8"))}
+    assert ("#EFEFEF" in drawn, "#101010" in drawn) == (True, False)
+
+
+def test_text_that_reads_on_the_band_under_it_loads_on_a_page_it_would_not_read_on(light_only_kit, tmp_path):
+    tb.Brand.load(a_band_kit(light_only_kit, tmp_path / "kit", band()))  # on-primary on primary; on the paper it fails
+
+
+BANDS = {
+    "light text on a light band": (
+        band(color="sunken"),
+        r"areas\.headline\.color #\w+ on art\[0\] #\w+ has contrast [\d.]+:1 in the light mode",
+    ),
+    "text only half on the band is read on the page": (
+        band(box="[0, 0, 148, 33]"),
+        r"areas\.headline\.color #\w+ on background #\w+ has contrast",
+    ),
+    "a band at half strength is read as it shows over the paper": (
+        ART_BAND.format(page="", band="primary", text="on-primary", box="[0, 0, 148, 50]").replace(
+            'color = "primary"', 'color = "primary"\nopacity = 0.2'
+        ),
+        r"areas\.headline\.color #\w+ on art\[0\] #\w+ at 0\.2 over #\w+ has contrast",
+    ),
+}
+
+
+@pytest.mark.parametrize(("layout", "problem"), BANDS.values(), ids=BANDS.keys())
+def test_text_a_band_does_not_let_read_fails_at_load_naming_the_band(layout, problem, light_only_kit, tmp_path):
+    kit = a_band_kit(light_only_kit, tmp_path / "kit", layout)
+    with pytest.raises(tb.BrandError, match=problem):
+        tb.Brand.load(kit)
+
+
+@pytest.mark.parametrize("band_space", [None, 2.0], ids=["the kit's default", "the kit's own band"])
+def test_a_filled_areas_text_sits_in_by_the_kits_band_space(band_space, light_only_kit, tmp_path, spot):
+    strip = (
+        'format = 1\nmedium = "page"\ndescription = "A strip."\npaper = "a5"\n\n[areas.strip]\ntakes = "text"\n'
+        'box = [20, 20, 100, 10]\nfill = "primary"\ncolor = "on-primary"\nsize = "caption"\nalign = "top-left"\n'
+    )
+    more = "" if band_space is None else f"[space.page]\nband = {band_space:g}\n"
+    kit = a_kit(light_only_kit, tmp_path / "kit", {"strip": strip}, more)
+    brand = tb.Brand.load(kit)
+    inset = brand.space("band", "page")
+    assert (inset == 5) == (band_space is None), "the theme's default, and a kit may set its own"
+    page = tb.Document("Strip", brand=kit)
+    page.page(layout="strip", strip="Tuesday")
+    page.save(tmp_path / "strip.pdf")
+    assert spot(tmp_path / "strip.pdf", "Tuesday")[0] == pytest.approx((20 + inset) * MM, abs=0.5)
+    assert (page.lint() == []) == (inset < 5), "a 10 mm strip holds a caption line with a 2 mm inset, not a 5 mm one"

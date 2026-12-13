@@ -322,8 +322,9 @@ class Art:
 
 @dataclass(frozen=True)
 class Readable:
-    """A text colour a layout sets and the ground it must read on (4.5:1): an area's fill, the slide's background, or
-    a veil over a photo, the ground then at `veil` opacity over whatever colour the photo has beneath."""
+    """A text colour a layout sets and the ground it must read on (4.5:1): an area's fill, a band of the layout's art
+    under it, the slide's or page's background, or a veil over a photo, the ground then at `veil` opacity over whatever
+    colour the photo has beneath."""
 
     key: str
     """Where the text is set (`areas.<name>.color`, `number`), for the message."""
@@ -332,6 +333,9 @@ class Readable:
     """Where the ground is set (`background`, `areas.<name>.fill`, `areas.<photo>.overlay`), for the message."""
     ground: str
     veil: float = 1.0
+    beneath: str | None = None
+    """What the ground at `veil` opacity lies over, when the layout knows (the page's background, under a band of art);
+    None: a photo of any colour."""
 
 
 @dataclass(frozen=True, repr=False)
@@ -393,6 +397,37 @@ class Layout:
         if self.paper is None:
             return 1.0
         return min(paper[0] / self.paper[0], paper[1] / self.paper[1])
+
+    def band(self, area: Area, paper: tuple[float, float], margin: float) -> tuple[int, Art] | None:
+        """The band a page layout's `area` sits on: the topmost rectangle of the layout's art (its index and the art)
+        whose box holds the area's whole box. A shape that holds only part of it is not under it: its text is read on
+        what holds all of it. An area in a margin's line (`edge`) has no box, so no band.
+
+        Returns:
+            The band, or None.
+        """
+        if area.edge is not None:
+            return None
+        left, top, width, height = area.on(paper, margin, self.scale(paper))
+        for index in reversed(range(len(self.art))):
+            piece = self.art[index]
+            if piece.shape != "rect":
+                continue
+            x, y, across, down = piece.on(paper, self.scale(paper))
+            if x <= left and y <= top and left + width <= x + across and top + height <= y + down:
+                return index, piece
+        return None
+
+    def reads(self, paper: tuple[float, float], margin: float) -> tuple[Readable, ...]:
+        """Every text colour the layout sets and the ground it sits on, to check in each of the kit's modes: for a
+        page layout on `paper` (its width and height) the band under an area counts (`band`), as does an area's fill.
+
+        Returns:
+            The pairs, in the areas' order.
+        """
+        if self.medium != "page":
+            return self.readable
+        return tuple(_readable(self.areas, self.background, None, lambda area: self.band(area, paper, margin)))
 
     def off(self, paper: tuple[float, float], margin: float) -> list[str]:
         """Each area of a page layout with a box that runs off `paper` (its width and height, and the kit's `margin`,
@@ -1117,9 +1152,15 @@ def _meet(box: tuple[float, float, float, float], edges: tuple[float, float, flo
     return left < edges[2] and left + width > edges[0] and top < edges[3] and top + height > edges[1]
 
 
-def _readable(areas: Mapping[str, Area], background: str, number: str | None) -> Iterator[Readable]:
-    """Every text colour the areas set with its ground: the area's fill, else a veil over the photo it is set on,
-    else the slide's background; and the slide number's, when it shows.
+def _readable(
+    areas: Mapping[str, Area],
+    background: str,
+    number: str | None,
+    band: Callable[[Area], tuple[int, Art] | None] = lambda area: None,
+) -> Iterator[Readable]:
+    """Every text colour the areas set with its ground: the area's fill, else the band of art it sits on (`band`),
+    else a veil over the photo it is set on, else the slide's or page's background; and the slide number's, when it
+    shows.
 
     Yields:
         The pairs, in the areas' order, the number last.
@@ -1132,6 +1173,9 @@ def _readable(areas: Mapping[str, Area], background: str, number: str | None) ->
         for text in dict.fromkeys((area.color, area.label) if area.takes == "metrics" else (area.color,)):
             if area.fill is not None:
                 yield Readable(key, text, f"areas.{area.name}.fill", area.fill)
+            elif (held := band(area)) is not None:
+                index, piece = held
+                yield Readable(key, text, f"art[{index}]", cast(str, piece.color), piece.opacity, beneath=background)
             elif under is not None and under.overlay is not None:
                 yield Readable(key, text, f"areas.{under.name}.overlay", under.overlay, under.overlay_opacity)
             else:

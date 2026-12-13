@@ -1080,7 +1080,7 @@ class _Report:
             )
             return self.anchored(box, text_box, number, spot.name, behind=False)
         if spot.logo is not None:
-            logo = self.brand.logo(spot.logo, variant(sheet.ground))
+            logo = self.brand.logo(spot.logo, variant(spot.ground))
             found, cut, alt = self.blip(as_svg(logo), ".svg", part), "", self.brand.name
             tall = min(box.height, box.width / found.aspect)  # as large as the box holds
             size = (tall * found.aspect, tall)

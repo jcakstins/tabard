@@ -619,7 +619,7 @@ minimum = 7.5            # nothing is set smaller
 [type.slide.steps]       # where a medium's steps differ from [type.steps]
 table = 0
 [space.page]             # millimetres, one rhythm: margin, gap, section (above a heading), pad (inside a box),
-margin = 22              # cell (small space: in a table cell, under a title, above a caption), radius (every corner),
+margin = 22              # band (inside a layout's filled area), cell (small space: in a table cell, under a title, above a caption), radius (every corner),
 gap = 4                  # rule (every line), logo (its height); [space.slide] likewise
 [page]                   # named arrangements, sized by the rest of the file: paper (a format), title (a
 title = "band"           # report's title block: plain, band, cover), running (quiet: the page number; full: title above,
@@ -870,7 +870,7 @@ color = "#FFFFFF"
 (Markdown), `image` (`tb.image`, filling the area), `metrics` (`tb.metric` or `tb.metrics`), or shows `deck` facts (the
 deck fills them, not the call). Area keys: `size`, `color`, `font` (text); `align` (every area; its vertical middle is
 the theme's optical middle, `[slide] body-position`); `fill` (a role or colour behind the area, its content inset by
-`pad`); `rule` and `rule-length`; `bleed` (images and filled areas); `crop`, `overlay` and `overlay-opacity` (images: a veil over the photo
+`band`); `rule` and `rule-length`; `bleed` (images and filled areas); `crop`, `overlay` and `overlay-opacity` (images: a veil over the photo
 for text set on it); `over = "<image area>"` (an area outside the grid, drawn in an image area's box, on top);
 `optional`; `prompt` (what a sample slide, the specimen's and a PowerPoint layout's, shows in the area; default its
 name as a word). A `body` places its items as a slide always has: one fills it; one figure or image beside Markdown sits side
@@ -990,7 +990,7 @@ hide` cannot hide the two its `[page]` names. The kit's corner logo (`[page] log
 flow without a box) with no logo area. Built in too: `letter` and `letter-next` (DIN 5008 form B's geometry).
 A page layout without a flow is a document's page (`Document.page`; a report refuses one, a document one with a
 flow): it may name the `paper` it is drawn for (on another, its boxes and text scale by as much as both sides allow,
-text never below the kit's minimum) and a `background`; an area may `fill` its box (its text inset by the pad); an
+text never below the kit's minimum) and a `background`; an area may `fill` its box (its text inset by `band`); an
 area in the heading font takes the kit's heading weight. Built in: `card-front`, `card-back`, `postcard`,
 `postcard-back`, `badge`, `certificate`, `poster`; `tabard brand check` draws a sample page of each. Checked on load:
 at most one flow, boxes on the layout's paper (its own, else the kit's) and a part of each piece of art on it, sizes in

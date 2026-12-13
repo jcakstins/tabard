@@ -7,6 +7,8 @@ The release workflow writes each release's section from the Conventional Commits
 
 ### Added
 
+- layouts: `[space.page] band` (and `[space.slide]`), the inset of a layout's filled area, named in the kit and set apart from `pad` (a note, a card): 5 mm and 8 mm in the built-in theme, so a 10 mm strip of small text wants `band = 2`
+- docs: a "Bands and panels" section in the pages guide and a `band` recipe (`tabard help band`, and the skill's copy): a band is a rectangle of `[[art]]`, and the logo and text on it read on it
 - cli: `tabard help` with no topic also lists the kit's page layouts and what each is for, built from the layout files' own descriptions
 - deck: `tb.Deck(..., footer="...")` puts a line at the foot of every slide (bottom left, in the running text's look; a kit sets a default with `[running] footer`); in PowerPoint it is a footer placeholder on the master, each layout and each slide
 - office: `save("x.dotx")` and `save("x.potx")` write a Word and a PowerPoint template, the suffix deciding as for every format — the same file as `.docx` and `.pptx` with a template's content type
@@ -19,6 +21,8 @@ The release workflow writes each release's section from the Conventional Commits
 
 ### Fixed
 
+- layouts: A logo area on a band (a rectangle of art, or a filled area drawn before it) is drawn in the variant the band's colour needs, not the page's; in PDF, PNG, SVG, Word and PowerPoint
+- layouts: A page layout's text is checked for contrast on the rectangle of art that holds its whole box, at its opacity over the page's background, not on the page's background alone: light text on a dark band over a light page loads, and light text on a light band fails naming the band
 - docs: Say how to get the agent skill with any install (copy `plugin/skills/using-tabard` into `.claude/skills/` or `.agents/skills/`) and that a source build takes about five minutes; the skill runs an installed `tabard` as it is and no longer assumes uv or says tabard is not on PyPI
 - brand: `brand check` names a logo or icon SVG whose text is set in a family the kit does not have (`logos.main.on-light 'logos/full.svg': its text is set in 'Saira Condensed', a family the kit does not have`); text in a kit font draws as it does in the page
 - fonts: Name a condensed cut by its own family — Typst trims a style word from a family, so `Barlow Condensed` and `Barlow` were one family and a heading set in the condensed files came out in whichever file the weight picked; a face of another width than normal is now the family its name table gives (`Barlow Condensed`)

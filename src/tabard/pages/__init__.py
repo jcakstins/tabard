@@ -188,7 +188,7 @@ class Region:
 
     name: str
     room: Box
-    """The room its grid cells give its content (inside its fill's pad): where a placeholder for it goes."""
+    """The room its grid cells give its content (inside its fill's `band` space): where a placeholder for it goes."""
     placed: tuple[Placed, ...]
     """What fills it, in order: its words (the title, a text or the deck's facts) as one `Text`, each number of a
     metrics area, an image area's picture (cropped, out to the slide's edge where it bleeds), a body's items."""
@@ -248,6 +248,9 @@ class Spot:
     voice: Voice
     color: str
     """Its text's colour as the layout names it: a role, or `#RRGGBB` (`voice` has it resolved, in one mode)."""
+    ground: str
+    """The colour under it, `#RRGGBB`: a filled area drawn before it, else the band of art under it, else the page's
+    ground. A logo is drawn in the variant this needs."""
     text: Text | None = None
     """A text area's Markdown: what the report placed, else the layout's own."""
     lines: tuple[str | None, ...] = ()
@@ -262,7 +265,7 @@ class Spot:
     fill: str | None = None
     """The colour behind a document page's area, `#RRGGBB`; None: the page's."""
     inset: float = 0.0
-    """How far in from its box a filled area's content sits, in points: `[space] pad`, scaled with its layout."""
+    """How far in from its box a filled area's content sits, in points: `[space] band`, scaled with its layout."""
 
 
 @dataclass(frozen=True)
@@ -523,6 +526,16 @@ def _nearer(where: str, near: float, safe: float) -> Problem:
     )
 
 
+def _holds(outer: Box, inner: Box) -> bool:
+    """Whether `outer` holds all of `inner`."""
+    return (
+        outer.x <= inner.x
+        and outer.y <= inner.y
+        and inner.x + inner.width <= outer.x + outer.width
+        and inner.y + inner.height <= outer.y + outer.height
+    )
+
+
 def _sheet(
     layout: Layout, build: "_Build", front: Front, filled: Mapping[str, Text | Image], paper: tuple[float, float]
 ) -> tuple[Sheet, list[dict[str, object]]]:
@@ -549,7 +562,7 @@ def _sheet(
         "top": Box(0, flow.x, 0, flow.width, flow.y),
         "bottom": Box(0, flow.x, foot, flow.width, paper[1] * POINTS_PER_MM - foot),
     }
-    spots = []
+    spots: list[Spot] = []
     for area in layout.areas.values():
         if area.takes == FLOW:
             continue
@@ -567,8 +580,12 @@ def _sheet(
             next((side for side in ("top", "bottom") if side in area.align), "middle"),
         )
         fill = None if area.fill is None else _color(area.fill, brand, mode)
-        inset = 0.0 if fill is None else brand.space("pad", build.medium) * POINTS_PER_MM * scale
-        spot = Spot(area.name, area.takes, box, align, voice, area.color, edge=area.edge, fill=fill, inset=inset)
+        inset = 0.0 if fill is None else brand.space("band", build.medium) * POINTS_PER_MM * scale
+        under = ground  # what the area sits on: the page, a band of art over it, a filled area drawn before it
+        if (band := layout.band(area, paper, margin)) is not None:
+            under = mix(under, _color(cast(str, band[1].color), brand, mode), band[1].opacity)
+        under = next((one.fill for one in reversed(spots) if one.fill is not None and _holds(one.box, box)), under)
+        spot = Spot(area.name, area.takes, box, align, voice, area.color, under, edge=area.edge, fill=fill, inset=inset)
         given = filled.get(area.name)
         if area.takes == "text" and (given is not None or area.text is not None):
             shown_text = cast(Text, given) if given is not None else markdown(cast(str, area.text))
@@ -687,7 +704,7 @@ def _sheet_data(sheet: Sheet, art: list[dict[str, object]], build: "_Build") -> 
         if spot.image is not None:
             data["file"] = _block(spot.image, build, spot.box.width)["file"]
         if spot.logo is not None:
-            data["file"] = _logo(build, build.brand.logo(spot.logo, variant(sheet.ground)))
+            data["file"] = _logo(build, build.brand.logo(spot.logo, variant(spot.ground)))
         if spot.takes == "report":
             data["lines"] = list(spot.lines)
         spots.append(data)
@@ -882,7 +899,7 @@ def _laid(entry: Mapping[str, Any], marked: Mapping[tuple[int, str], Mapping[str
         The slide as laid out.
     """
     brand, number = found.build.brand, entry["number"]
-    pad, rule = (brand.space(name, "slide") * POINTS_PER_MM for name in ("pad", "rule"))
+    pad, rule = (brand.space(name, "slide") * POINTS_PER_MM for name in ("band", "rule"))
     regions = []
     for data in _drawn(entry["areas"]):
         align = (data["h"], data["v"])
@@ -1123,7 +1140,7 @@ def _columns(layout: Layout, brand: Brand, paper: tuple[float, float]) -> tuple[
 
 
 def _width(area: Area, layout: Layout, brand: Brand, paper: tuple[float, float]) -> float:
-    """The width in points `area`'s content has: the columns it spans and the gaps between them, less the `pad`
+    """The width in points `area`'s content has: the columns it spans and the gaps between them, less the `band`
     space on each side when it has a fill.
 
     Returns:
@@ -1131,7 +1148,7 @@ def _width(area: Area, layout: Layout, brand: Brand, paper: tuple[float, float])
     """
     columns, gap = _columns(layout, brand, paper)
     _, column, _, span = area.cells
-    pad = 2 * brand.space("pad", "slide") * POINTS_PER_MM if area.fill is not None else 0
+    pad = 2 * brand.space("band", "slide") * POINTS_PER_MM if area.fill is not None else 0
     return sum(columns[column : column + span]) + gap * (span - 1) - pad
 
 
