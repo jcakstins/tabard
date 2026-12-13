@@ -16,8 +16,8 @@ for name, role in [("Ana Berg", "Harbour Master"), ("Joe Hale", "Chief Pilot")]:
     cards.page(layout="card-front", name=name, role=role, contact="+44 117 496 0123  \nhello@fernhill.example")
     cards.page(layout="card-back", company="Fernhill Harbour", line="fernhill.example")
 cards.save("cards.pdf", bleed=3, marks=True)  # each card with 3 mm of bleed and crop marks
-# five of each card: ten to an A4 sheet, then their backs
-cards.save("sheet.pdf", bleed=3, marks=True, sheet="a4", duplex=True, copies=5)
+# ten of each card, so each person's cards fill an A4 sheet of their own, then its backs
+cards.save("sheet.pdf", bleed=3, marks=True, sheet="a4", duplex=True, copies=10)
 cards.save("cards.png")
 cards.save("cards.pptx")  # to edit: a slide per card, each layout a slide layout
 print(tb.Brand.load("kits/fernhill").pages["card-front"])  # its areas and what each takes
@@ -139,7 +139,9 @@ does not).
 - `duplex=True`, with a sheet: the pages are pairs, a front and its back; each sheet of fronts is followed by a sheet of
   their backs, mirrored, so each back lands behind its front when the sheet turns over its side (PDF).
 - `copies=10`, with a sheet: each page (with `duplex`, each front and back pair) is set that many times, so one card fills
-  a sheet of ten, with crop marks on every cut (PDF).
+  a sheet of ten, with crop marks on every cut (PDF). The copies of a page follow each other, so a `copies` below the
+  sheet's places puts the next card's on the same sheet (five of two cards share one sheet); set `copies` to the
+  places on a sheet (ten on A4) to give each card a sheet of its own, or a multiple of it for several.
 
 A PDF holds no trim box: tell the print shop the bleed you gave.
 

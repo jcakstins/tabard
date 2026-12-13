@@ -658,6 +658,18 @@ def test_duplex_copies_repeat_a_front_with_its_back_each_back_behind_its_front(k
     assert set(_cells(tmp_path / "ten.pdf", 1, colors).values()) == {1}
 
 
+def test_copies_of_the_sheets_places_give_each_card_a_sheet_of_its_own(kit, tmp_path):
+    """Two people's cards, `copies=10` on a ten-up sheet: their fronts, their backs, then the next person's."""
+    swatches = _swatches(tmp_path / "swatches", 4)  # two cards: front and back each
+    cards = tb.Document("Cards", brand=kit)
+    for _, picture in swatches:
+        cards.page(layout="swatch", picture=picture)
+    cards.save(tmp_path / "two.pdf", bleed=3, sheet="a4", duplex=True, copies=10)
+    colors = [color for color, _ in swatches]
+    assert len(PdfReader(tmp_path / "two.pdf").pages) == 4
+    assert [set(_cells(tmp_path / "two.pdf", sheet, colors).values()) for sheet in range(4)] == [{0}, {1}, {2}, {3}]
+
+
 def test_html_draws_each_page_in_every_mode_and_says_what_it_shows(tmp_path):
     cards = tb.Document("Business cards")  # the built-in theme: light and dark
     cards.page(layout="card-front", name="Ana Berg", role="Harbour Master")

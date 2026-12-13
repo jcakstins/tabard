@@ -196,7 +196,9 @@ class Document:
         that format, cut apart along shared lines (10 business cards on A4); `duplex=True` takes the pages as pairs,
         a front and its back, and puts each sheet of fronts before a sheet of their backs, mirrored, so each back lands
         behind its front when the sheet turns over its long edge. `copies=10` sets each page (with `duplex`, each front
-        and back pair) ten times, so one card makes a full sheet of ten, a mark at each cut.
+        and back pair) ten times, so one card makes a full sheet of ten, a mark at each cut. Copies follow each
+        other: set `copies` to the places on a sheet to give each card a sheet of its own; fewer, and the next card's
+        copies share it.
 
         To see where text must stay for a print shop, `show_safe=True` draws a line at each page's safe edge
         (`[print] trim`, inside the trim), in a PDF or PNG made to look at, never to print.
