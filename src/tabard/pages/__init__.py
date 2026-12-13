@@ -583,8 +583,9 @@ def _sheet(
         # text grows and shrinks with its paper, never below the brand's smallest
         base = brand.size(area.size, build.medium) if area.points is None else area.points
         size = max(base * scale, brand.size("minimum", build.medium))
+        leading = text.heading_line_spacing if area.font == "heading" else text.line_spacing  # a headline's lines close
         voice = Voice(
-            area.font, size, _color(area.color, brand, mode), area.weight, text.line_spacing,
+            area.font, size, _color(area.color, brand, mode), area.weight, leading,
             _color(area.color, brand, mode), size,
         )  # fmt: skip
         align = (

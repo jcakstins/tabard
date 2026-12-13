@@ -783,3 +783,27 @@ def test_a_mistake_raises_at_once_naming_what_is_allowed(call, error, message, k
 
 def test_a_document_repr_names_its_title_pages_and_brand(kit):
     assert repr(_tags(kit, ["Ana Berg"])) == "Document('Tags', 2 pages, brand 'Fernhill')"
+
+
+def _headline_pitch(folder: Path, spot: Any, out: Path) -> float:
+    """The distance between the two baselines of a social post's two-line headline in the kit `folder`, in points."""
+    post = tb.Document("Open mat", brand=folder)
+    post.page(layout="social-square", headline="Open mat  \nevery Friday")
+    assert post.save(out / "post.pdf") == []
+    return spot(out / "post.pdf", "every")[1] - spot(out / "post.pdf", "Open mat")[1]
+
+
+def test_a_headline_in_a_page_area_keeps_its_lines_as_close_as_a_heading_s_not_a_paragraph_s(
+    light_only_kit, spot, tmp_path
+):
+    """A display headline set in the heading font takes the kit's `heading-line-spacing`, so a kit that tightens or
+    loosens its headings moves the headline's lines by that share of its size (92 pt), and `line-spacing`, the body's,
+    leaves them where they are."""
+
+    def pitch(name: str, heading: float, body: float) -> float:
+        folder = light_only_kit(tmp_path / name, f"\n[text]\nheading-line-spacing = {heading}\nline-spacing = {body}\n")
+        return _headline_pitch(folder, spot, tmp_path)
+
+    loose, tight = pitch("loose", 0.35, 0.7), pitch("tight", 0.10, 0.7)
+    assert loose - tight == pytest.approx(0.25 * 92, abs=0.5)
+    assert pitch("airy", 0.35, 1.4) == pytest.approx(loose, abs=0.5)
