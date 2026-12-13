@@ -498,18 +498,25 @@ def linked(first: str) -> Diagram:
     return g
 
 
-@pytest.mark.parametrize(
-    "make",
-    [
-        pytest.param(linked, id="a diagram"),
-        pytest.param(
-            lambda first: Diagram.from_mermaid(f'flowchart LR\n  a["{first}"] --> b["Planned"]'), id="Mermaid"
-        ),
-    ],
-)
-def test_a_label_whose_font_lacks_a_character_another_brand_font_has_is_a_problem(make, arrow_kit):
+def test_a_label_whose_font_lacks_a_character_another_brand_font_has_gets_only_that_character_from_it(
+    arrow_kit, tmp_path, font_runs
+):
     """The original case: "◆ In place", which the body font lacks and the mono has, came out wholly in the mono in the
-    PDF and the PNG. Here the body font lacks "→" and the mono has it."""
+    PDF and the PNG. Here the body font (Lexend) lacks "→", the mono (Figtree) has it: only the arrow is the mono's."""
+    assert linked("→ In place").draw(arrow_kit, "light", "page", WIDE).problems == ()
+    report = tb.Report("T", brand=arrow_kit)
+    report.add(tb.figure(linked("→ In place")))
+    assert report.save(tmp_path / "r.pdf") == []
+    runs = font_runs(tmp_path / "r.pdf")
+    [arrow] = {font for font, text in runs if "→" in text}
+    [words] = {font for font, text in runs if "place" in text}
+    assert arrow != words
+    assert not [text for _, text in runs if "→" in text and "place" in text]
+
+
+def test_a_mermaid_label_whose_font_lacks_a_character_another_brand_font_has_is_a_problem(arrow_kit):
+    """Mermaid's texts are not cut into runs by font: its drawing says the whole text is set in the other font."""
+    make = lambda first: Diagram.from_mermaid(f'flowchart LR\n  a["{first}"] --> b["Planned"]')  # noqa: E731
     assert make("In place").draw(arrow_kit, "light", "page", WIDE).problems == ()
     [problem] = make("→ In place").draw(arrow_kit, "light", "page", WIDE).problems
     assert problem.what == "a drawing's text set whole in another font"

@@ -55,7 +55,7 @@ from ..blocks import (
     top_level,
 )
 from ..brand import LEVELS, MIN_TEXT_CONTRAST, SPACES, STYLES, Brand, ColorRole, as_svg, contrast, mix, variant
-from ..drawing import Drawing
+from ..drawing import Drawing, by_font
 from ..errors import InvalidError, unknown
 from ..layouts import BODY, FLOW, TITLE, WORDED, Area, Art, Layout
 from ..problems import BELOW_MINIMUM, GAP, UNCOVERED, Problem, too_small
@@ -1639,7 +1639,8 @@ def _draw_figure(build: _Build, mark: int, drawing: Drawing) -> None:
                 ),
             )
         )
-    build.files[cast(str, data["file"])] = (_framed(drawing.svg) if build.frames else drawing.svg).encode()
+    typeset = by_font(drawing.svg, build.brand)  # usvg falls back to another font for a whole text, not a character
+    build.files[cast(str, data["file"])] = (_framed(typeset) if build.frames else typeset).encode()
     build.svgs[cast(int, data["box"])] = drawing.svg
 
 

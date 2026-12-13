@@ -9,7 +9,7 @@ import sys
 import xml.etree.ElementTree as ElementTree
 from collections.abc import Callable
 from pathlib import Path
-from typing import cast
+from typing import Any, cast
 
 import html5lib
 import pytest
@@ -247,6 +247,26 @@ def pdf_text():
     def read(path: Path, *, pages: bool = False) -> str | list[str]:
         texts = [" ".join(page.extract_text().split()) for page in PdfReader(path).pages]
         return texts if pages else " ".join(texts)
+
+    return read
+
+
+@pytest.fixture
+def font_runs():
+    """`font_runs(path)` is the text a PDF draws, as (the base font's name without its subset tag, text) for each run
+    of characters in one font, in the order pypdf reads them: which font draws which characters."""
+
+    def read(path: Path) -> list[tuple[str, str]]:
+        found: list[tuple[str, str]] = []
+
+        def visit(text: str, _cm: Any, _tm: Any, font: Any, _size: Any) -> None:
+            if font is not None:
+                name = str(font["/BaseFont"]).lstrip("/").split("+")[-1]
+                found.append((name, found.pop()[1] + text) if found and found[-1][0] == name else (name, text))
+
+        for page in PdfReader(path).pages:
+            page.extract_text(visitor_text=visit)
+        return found
 
     return read
 

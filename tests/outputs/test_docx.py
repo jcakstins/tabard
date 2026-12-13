@@ -16,6 +16,7 @@ import re
 import xml.etree.ElementTree as ElementTree
 import zipfile
 from pathlib import Path
+from typing import cast
 
 import pytest
 from docx import Document
@@ -1018,5 +1019,6 @@ def test_a_cell_is_a_run_in_its_tone_and_strength_in_word(tmp_path):
     runs = {"".join(t.text or "" for t in run.iter(f"{W}t")): run for run in body.iter(f"{W}r")}
     late, early = runs["Late"], runs["Early"]
     assert value(late, f"{W}rPr/{W}color") == look.danger[1:].upper()
-    assert late.find(f"{W}rPr/{W}b") is not None or "Semi" in str(late.find(f"{W}rPr/{W}rFonts").attrib), "bold"
+    fonts = cast(ElementTree.Element, late.find(f"{W}rPr/{W}rFonts"))
+    assert late.find(f"{W}rPr/{W}b") is not None or "Semi" in str(fonts.attrib), "bold"
     assert early.find(f"{W}rPr/{W}color") is None

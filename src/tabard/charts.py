@@ -37,7 +37,7 @@ from xml.sax.saxutils import escape
 
 from . import engine, webfonts
 from .brand import ROLES, Brand, ChartStyle
-from .drawing import DataTable, Drawing, Figure, fallbacks
+from .drawing import DataTable, Drawing, Figure
 from .errors import ExtraError, InvalidError, missing
 from .problems import BELOW_MINIMUM, EDGE, UNCOVERED, Problem, too_small
 
@@ -416,23 +416,18 @@ def _drawing(
 
 def _uncovered(svg: str, brand: Brand, where: str) -> list[Problem]:
     """A problem for each text of a drawn chart's `svg` (titles, axis and legend labels, marks) holding characters none
-    of the brand's fonts draws: each shows as an empty box, as no other font stands in; and for each holding characters
-    its own font lacks and another of the brand's has: the whole text is set in that one (`FALLBACK`).
+    of the brand's fonts draws: each shows as an empty box, as no other font stands in.
 
     Returns:
         The problems, in the order the texts are drawn.
     """
     root = ElementTree.fromstring(svg)  # noqa: S314  (drawn on the line by Vega or matplotlib; expat fetches nothing)
-    drawn = dict.fromkeys(
-        ("".join(text.itertext()), text.get("font-family", "")) for text in root.iter(f"{{{SVG}}}text")
-    )
-    texts = [text for text, _ in drawn]
-    problems = [
+    texts = list(dict.fromkeys("".join(text.itertext()) for text in root.iter(f"{{{SVG}}}text")))
+    return [
         Problem(UNCOVERED, where, f"{', '.join(map(repr, chars))} in {text!r}")
         for text, chars in zip(texts, engine.uncovered(texts, brand.font_files), strict=True)
         if chars
     ]
-    return problems + fallbacks(drawn, brand, where)
 
 
 def _natural(svg: str) -> tuple[float, float]:

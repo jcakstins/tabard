@@ -463,13 +463,21 @@ def a_plot_in(brand: tb.Brand, title: str) -> Any:
         pytest.param(a_plot_in, id="a matplotlib figure"),
     ],
 )
-def test_chart_text_whose_font_lacks_a_character_another_brand_font_has_is_a_problem(make, arrow_kit):
+def test_chart_text_whose_font_lacks_a_character_another_brand_font_has_gets_only_that_character_from_it(
+    make, arrow_kit, tmp_path, font_runs
+):
     """The original case: "◆ In place" in a chart, which the body font lacks and the mono has, came out wholly in the
-    mono in the PDF and the PNG. Here the body font lacks "→" and the mono has it."""
-    assert drawn(make(arrow_kit, "Ships per quay"), brand=arrow_kit).problems == ()
-    [problem] = drawn(make(arrow_kit, "→ Ships per quay"), brand=arrow_kit).problems
-    assert problem.what == "a drawing's text set whole in another font"
-    assert "'→'" in problem.why
+    mono in the PDF and the PNG. Here the body font (Lexend) lacks "→" and the mono (Figtree) has it: only the arrow
+    is drawn in the mono, the words in the body font."""
+    assert drawn(make(arrow_kit, "→ Ships per quay"), brand=arrow_kit).problems == ()
+    report = tb.Report("T", brand=arrow_kit)
+    report.add(tb.figure(make(arrow_kit, "→ Ships per quay")))
+    assert report.save(tmp_path / "r.pdf") == []
+    runs = font_runs(tmp_path / "r.pdf")
+    [arrow] = {font for font, text in runs if "→" in text}
+    [words] = {font for font, text in runs if "Ships" in text}
+    assert arrow != words
+    assert not [text for _, text in runs if "→" in text and "Ships" in text]
 
 
 @pytest.mark.parametrize("given", [lambda fig, ax: fig, lambda fig, ax: ax], ids=["the figure", "its axes"])

@@ -492,9 +492,9 @@ def test_a_cell_is_a_run_in_its_tone_and_strength_in_powerpoint(tmp_path):
     deck.slide("Status", tb.table([[tb.cell("Late", tone="danger", strong=True), "Early"]], columns=["State", "Other"]))
     deck.save(tmp_path / "cells.pptx")
     slide = xml(parts(tmp_path / "cells.pptx")["ppt/slides/slide1.xml"])
-    runs = {run.find(f"{A}t").text: run.find(f"{A}rPr") for run in slide.iter(f"{A}r")}
-    assert runs["Late"].find(f"{A}solidFill/{A}srgbClr").attrib["val"] == look.danger[1:].upper()
-    assert look.danger[1:].upper() not in ElementTree.tostring(runs["Early"], encoding="unicode").upper()
-    assert runs["Late"].find(f"{A}latin").attrib["typeface"] != runs["Early"].find(f"{A}latin").attrib["typeface"], (
-        "strong: the brand's strong weight is another face"
-    )
+    runs = {cast(ElementTree.Element, run.find(f"{A}t")).text: run for run in slide.iter(f"{A}r")}
+    late, early = (cast(ElementTree.Element, runs[name].find(f"{A}rPr")) for name in ("Late", "Early"))
+    assert cast(ElementTree.Element, late.find(f"{A}solidFill/{A}srgbClr")).attrib["val"] == look.danger[1:].upper()
+    assert look.danger[1:].upper() not in ElementTree.tostring(early, encoding="unicode").upper()
+    faces = [cast(ElementTree.Element, rpr.find(f"{A}latin")).attrib["typeface"] for rpr in (late, early)]
+    assert faces[0] != faces[1], "strong: the brand's strong weight is another face"

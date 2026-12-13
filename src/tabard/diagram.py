@@ -645,7 +645,8 @@ class Diagram:
             for text, chars in zip(texts, engine.uncovered(texts, brand.font_files), strict=True)
             if chars
         )
-        problems += tuple(fallbacks(((text, brand.font("body").family) for text in texts), brand, where))
+        if isinstance(plan, _Mermaid):  # Mermaid's texts are not cut into runs by font (`by_font`)
+            problems += tuple(fallbacks(((text, brand.font("body").family) for text in texts), brand, where))
         # judged at the brand's size: growing to fill a slide scales every part alike, so it parts or joins nothing
         problems += tuple(Problem(what, where, why) for what, why in plan.overlaps(min(1.0, scale(plan))))
         index = len(levels)

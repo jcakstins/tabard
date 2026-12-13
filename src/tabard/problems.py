@@ -35,7 +35,7 @@ GAP = "part of a page left empty"
 empty: a figure is drawn shorter to stay only while its text keeps the minimum size (`[page] figure-shrink`)."""
 
 FALLBACK = "a drawing's text set whole in another font"
-"""What a chart or a diagram says of a text holding characters its font lacks and another of the brand's fonts has: in
+"""What a Mermaid drawing says of a text holding characters its font lacks and another of the brand's fonts has: in
 a PDF and a PNG the whole text is set in that font, as usvg, which draws a drawing there, falls back for a text, not a
 character."""
 

@@ -770,6 +770,12 @@ silently wrong, writing its own PDF checks and needing Docker to look at a .pptx
 - **PNG pages are the PDF's, drawn by hayro (2026-12-13):** `Typeset::png` draws `Typeset::pdf` as `preview` does, so a
   PNG shows what the PDF shows. `typst-render` drew a glyph of a chart's SVG wrongly at 144 ppi ("token" as "to<en")
   that the PDF and hayro drew right; a page is up to a pixel larger or smaller than before.
+- **A drawing's text is cut into runs by font before Typst sees it (2026-12-13):** usvg shapes a whole line with each
+  font and, when a fallback has every glyph, replaces all of it, so "◆ In place" came out wholly in the mono; a `tspan`
+  that only changes the font does not help (it shapes the whole chunk again). `drawing.by_font` writes each run as a
+  `tspan` at its own `x` (a new chunk), measured with `engine.measure` and anchored at its start. A line with its own
+  elements, a shift or a size that is not a number stays whole; Mermaid's texts (nested spans, sizes from its style
+  sheet) are such, and keep the `FALLBACK` problem.
 
 ## Formats, documents of fixed pages, and print (owner, 2026-12-05)
 

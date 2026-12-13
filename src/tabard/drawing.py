@@ -17,12 +17,27 @@ from . import engine
 from .brand import FONT_ROLES, Brand
 from .problems import FALLBACK, Problem
 
-__all__ = ["DRAWN", "SVG", "DataTable", "Drawing", "Figure", "as_csv", "fallbacks", "prefixed", "renamed", "still"]
+__all__ = [
+    "DRAWN",
+    "SVG",
+    "DataTable",
+    "Drawing",
+    "Figure",
+    "as_csv",
+    "by_font",
+    "fallbacks",
+    "prefixed",
+    "renamed",
+    "still",
+]
 
 FORMULA = ("=", "+", "-", "@", "\t", "\r")
 """How a cell starts that a spreadsheet reads as a formula (OWASP, "CSV Injection")."""
 
 SVG = "http://www.w3.org/2000/svg"
+XML = "http://www.w3.org/XML/1998/namespace"
+SIZE = re.compile(r"(\d+(?:\.\d+)?)(?:px)?")
+"""A font size that is a plain number of user units (CSS Values 4, `px`)."""
 DRAWN = frozenset(
     f"{{{SVG}}}{name}"
     for name in (
@@ -96,8 +111,9 @@ class Figure(Protocol):
 
 def fallbacks(drawn: Iterable[tuple[str, str]], brand: Brand, where: str) -> list[Problem]:
     """A `FALLBACK` problem for each text of `drawn` (a text and its font's family) holding characters its font lacks
-    and another of the brand's fonts has: usvg sets the whole text in that one in PDF and PNG. A character no brand
-    font has is a problem of its own (`UNCOVERED`), as is a family the brand lacks: neither is compared here.
+    and another of the brand's fonts has, which `by_font` cannot cut into runs (Mermaid's, whose texts are nested
+    spans styled by its own style sheet): usvg sets the whole text in that one in PDF, PNG and SVG. A character no
+    brand font has is a problem of its own (`UNCOVERED`), as is a family the brand lacks: neither is compared here.
 
     Returns:
         The problems, in the order of `drawn`, each text once.
@@ -114,6 +130,74 @@ def fallbacks(drawn: Iterable[tuple[str, str]], brand: Brand, where: str) -> lis
             why = f"{', '.join(map(repr, chars))} in {text!r}: {family} lacks them; use characters it has"
             problems.append(Problem(FALLBACK, where, why))
     return problems
+
+
+def by_font(svg: str, brand: Brand) -> str:
+    """`svg` with each text that holds a character its font lacks and another of the brand's fonts has (the first of
+    heading, body, mono) cut into runs, each in the font that has its characters, so only that character falls back.
+    usvg shapes a whole line with each font and replaces all of it by a fallback that has every glyph, so "◆ In place"
+    came out wholly in the mono in PDF, PNG and SVG, and a `tspan` that only changes the font does not help. A run is
+    therefore a `tspan` placed at its own `x`, measured as Typst shapes it (no kerning across a run's edge) and anchored
+    at its start. A character no brand font has stays where it is (`UNCOVERED` names it); a text with elements of its
+    own, a shift (`dx`, `dy`, `rotate`), a `textLength` or a size that is not a plain number stays as it is.
+
+    Returns:
+        The SVG, as it is where no text needs a run of its own.
+    """
+    root = ElementTree.fromstring(svg)  # noqa: S314  (drawn on the line by tabard, or by Vega or matplotlib)
+    parents = {child: parent for parent in root.iter() for child in parent}
+
+    def inherited(text: ElementTree.Element, name: str, default: str) -> str:
+        node: ElementTree.Element | None = text
+        while node is not None:
+            if (value := node.get(name)) is not None:
+                return value
+            node = parents.get(node)
+        return default
+
+    texts = [
+        text
+        for text in root.iter(f"{{{SVG}}}text")
+        if text.text and not len(text) and not {"dx", "dy", "rotate", "textLength"} & text.attrib.keys()
+    ]
+    every = "".join(dict.fromkeys("".join(str(text.text) for text in texts)))
+    has = {
+        font.family: set(every) - set(engine.uncovered([every], font.files)[0])
+        for font in (brand.font(role) for role in FONT_ROLES)
+    }
+    cut: list[tuple[ElementTree.Element, list[tuple[str, str]], float, int]] = []
+    for text in texts:
+        family = inherited(text, "font-family", "")
+        size = SIZE.fullmatch(inherited(text, "font-size", ""))
+        weight = inherited(text, "font-weight", "400")
+        if family not in has or size is None or not weight.isdigit():
+            continue
+        runs: list[tuple[str, str]] = []  # each run of characters and the family that draws it
+        for char in str(text.text):
+            drawer = family
+            if char not in has[family] and char.strip():
+                drawer = next((other for other in has if char in has[other]), family)
+            if runs and runs[-1][1] == drawer:
+                runs[-1] = (runs[-1][0] + char, drawer)
+            else:
+                runs.append((char, drawer))
+        if len(runs) > 1:
+            cut.append((text, runs, float(size[1]), int(weight)))
+    if not cut:
+        return svg
+    asked = [(run, family, size, weight) for _, runs, size, weight in cut for run, family in runs]
+    measured = iter(engine.measure(asked, brand.font_files))
+    for text, runs, _, _ in cut:
+        widths = [next(measured)[0] for _ in runs]
+        share = {"middle": 0.5, "end": 1.0}.get(inherited(text, "text-anchor", "start"), 0.0)
+        x = float(text.get("x", "0")) - sum(widths) * share
+        text.text = None
+        text.set(f"{{{XML}}}space", "preserve")
+        for (run, family), width in zip(runs, widths, strict=True):
+            attributes = {"x": f"{x:g}", "font-family": family, "text-anchor": "start"}
+            ElementTree.SubElement(text, f"{{{SVG}}}tspan", attributes).text = run
+            x += width
+    return ElementTree.tostring(root, encoding="unicode")
 
 
 def as_csv(columns: Sequence[str], rows: Sequence[Sequence[str]], numeric: Sequence[bool] = ()) -> str:
