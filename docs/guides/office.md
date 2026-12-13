@@ -57,6 +57,12 @@ The template is made of what the document holds: a `.potx` saved from a deck wit
 from template" opens with them. For a blank template save a deck with no slides, `tb.Deck("Brand").save("brand.potx")`;
 a `.dotx` likewise carries the report's text, so save an empty `Report` for a blank one.
 
+**Install the kit's fonts first.** A template, like any Office file, names the kit's fonts and does not carry them: on a
+machine without them Word and PowerPoint show a substitute (a serif, often), and the template looks wrong the first time
+it opens. Install the font files from the kit's `fonts/` folder, on every machine that opens the file: double-click a
+font file and choose Install (macOS Font Book, Windows), or copy it to `~/Library/Fonts` (macOS) or `~/.local/share/fonts`
+(Linux), then restart Word or PowerPoint. Hand the folder out with the template.
+
 ## In each app
 
 The files open in PowerPoint, Word, Keynote, Pages and LibreOffice. What differs is the reader's, not the file's:

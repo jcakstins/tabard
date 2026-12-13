@@ -21,8 +21,9 @@ print(r.save("update.docx") or "no problems")  # the brand as the theme and styl
 
 - Text, lists and tables are native and editable; charts, diagrams and photos are pictures. One mode per file
   (`mode="dark"`).
-- Fonts are named, not embedded: a machine without the kit's fonts shows a substitute. Send the font
-  files, or the PDF when the exact look matters. A `.pptx` has no bleed, crop marks or sheets.
+- Fonts are named, not embedded: a machine without the kit's fonts shows a substitute. Install the files in the kit's
+  `fonts/` folder on each machine that opens the file (double-click a font file, Install), or send the PDF when the exact
+  look matters. A `.pptx` has no bleed, crop marks or sheets.
 - Office breaks lines and pages itself, a little differently from the PDF. Look at the file without Office:
   `tabard preview update.pptx` (also a `.potx` or `.dotx`; LibreOffice when installed, else Quick Look on a Mac: page 1
   only). It shows the kit's fonts only where they are installed on this machine.
