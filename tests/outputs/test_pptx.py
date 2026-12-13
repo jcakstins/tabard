@@ -540,6 +540,18 @@ def test_a_potx_is_the_pptx_with_a_template_content_type_the_suffix_decides(tmp_
     assert types == {"d.pptx": PPTX_TYPE, "d.potx": POTX_TYPE}
 
 
+@pytest.mark.parametrize(("slides", "kept"), [(0, 0), (3, 3)], ids=["a blank template", "a template with its slides"])
+def test_a_potx_holds_the_slides_of_the_deck_it_is_saved_from(slides, kept, tmp_path):
+    """The template is the deck as it is: "New from template" starts from its slides, so a blank one is a deck with none
+    (the guide says so)."""
+    deck = tb.Deck("Template")
+    for number in range(slides):
+        deck.slide(f"Slide {number}", "Words.")
+    assert deck.save(tmp_path / "d.potx") == []
+    held = [name for name in parts(tmp_path / "d.potx") if re.fullmatch(r"ppt/slides/slide\d+\.xml", name)]
+    assert len(held) == kept
+
+
 def test_the_logo_is_on_the_slide_master_once_and_a_layout_that_places_no_logo_hides_it(tmp_path, light_only_kit):
     kit = _logo_kit(tmp_path, light_only_kit)
     deck = tb.Deck("Logo", brand=kit)

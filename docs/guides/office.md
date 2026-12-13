@@ -53,6 +53,10 @@ it, with the brand's styles, layouts and logo, not a copy of this one. The suffi
 PowerPoint the kit's logo sits on the slide master once (a layout that places it elsewhere, or over art, keeps its own);
 in Word it is in the header.
 
+The template is made of what the document holds: a `.potx` saved from a deck with slides keeps those slides, so "New
+from template" opens with them. For a blank template save a deck with no slides, `tb.Deck("Brand").save("brand.potx")`;
+a `.dotx` likewise carries the report's text, so save an empty `Report` for a blank one.
+
 ## In each app
 
 The files open in PowerPoint, Word, Keynote, Pages and LibreOffice. What differs is the reader's, not the file's:
