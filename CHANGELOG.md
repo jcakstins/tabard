@@ -17,6 +17,7 @@ The release workflow writes each release's section from the Conventional Commits
 
 ### Fixed
 
+- brand: `brand check` names a logo or icon SVG whose text is set in a family the kit does not have (`logos.main.on-light 'logos/full.svg': its text is set in 'Saira Condensed', a family the kit does not have`); text in a kit font draws as it does in the page
 - fonts: Name a condensed cut by its own family — Typst trims a style word from a family, so `Barlow Condensed` and `Barlow` were one family and a heading set in the condensed files came out in whichever file the weight picked; a face of another width than normal is now the family its name table gives (`Barlow Condensed`)
 - pptx: Put the kit's logo on the slide master once, not on each layout, so a layout added in PowerPoint has it; a layout that places it elsewhere or over art keeps its own and hides the master's
 - brand: A report's title band and cover are the brand's `primary`, with `on-primary` text, as the brand-kit guide says `primary` fills — they were the derived ink (near black) unless a kit set `[cover] background`; a kit whose `primary` is its paper's colour is refused, naming `cover.background`

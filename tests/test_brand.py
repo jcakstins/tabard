@@ -20,7 +20,7 @@ from PIL import Image as PILImage
 
 from tabard import Brand, BrandError, InvalidError
 from tabard.brand import ColorRole, Font, contrast
-from tabard.engine import measure, typeset
+from tabard.engine import measure, picture, typeset
 
 LOGO = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><rect width="10" height="10"/></svg>'
 KIT = """\
@@ -970,6 +970,42 @@ def test_a_font_role_may_name_an_installed_condensed_family_and_one_that_is_not_
     missing = KIT.replace('heading = "fonts/Sans.ttf"', 'heading = "Courier Prime Narrow"')
     with pytest.raises(BrandError, match=r"fonts.heading: no font family 'Courier Prime Narrow' is installed"):
         Brand.load(write_kit(tmp_path / "other", missing))
+
+
+def wordmark(family: str) -> str:
+    """A logo that spells its name in `family`, by an attribute of its own and a style of another element."""
+    return (
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 30"><text x="0" y="22" font-size="20" '
+        f'font-family="{family}">Harbour</text><text x="0" y="29" font-size="6" style="fill:#333;font-family:{family}">'
+        "est. 1990</text></svg>"
+    )
+
+
+def test_a_logos_text_is_set_in_the_kits_own_fonts(tmp_path):
+    """An SVG text names a family; the kit's fonts are the only ones a page has, so the family must be one of them, in
+    any of the three roles, among a list's others and by a generic (sans-serif) after it."""
+    folder = write_kit(
+        tmp_path,
+        KIT.replace('heading = "fonts/Sans.ttf"', 'heading = "fonts/Condensed.ttf"'),
+        **{"logos/mark.svg": wordmark("'Courier Prime Condensed', sans-serif")},
+    )
+    shutil.copyfile(CONDENSED, folder / "fonts" / "Condensed.ttf")
+    brand = Brand.load(folder)
+    files = [file for role in ("heading", "body", "mono") for file in brand.font(role).files]
+    drawn = picture(wordmark("Courier Prime Condensed"), files, 96)
+    assert "<path" in drawn.svg
+    assert "<text" not in drawn.svg
+
+
+@pytest.mark.parametrize("family", ["Saira Condensed", "'Saira Condensed', Arial, sans-serif"])
+def test_a_logos_text_in_a_family_the_kit_lacks_fails_at_load_naming_the_logo_and_the_family(family, tmp_path):
+    folder = write_kit(tmp_path, **{"logos/mark.svg": wordmark(family)})
+    with pytest.raises(BrandError) as failure:
+        Brand.load(folder)
+    message = str(failure.value)
+    assert "logos.mark.on-light" in message
+    assert "logos/mark.svg" in message
+    assert "'Saira Condensed'" in message
 
 
 def test_a_family_not_installed_fails_at_load_naming_it(installed, tmp_path):

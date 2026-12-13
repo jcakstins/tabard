@@ -63,7 +63,9 @@ for kit in ("fernhill", "tidewater"):
 - **Fonts** as files in the kit: one for headings, one for body text, one for code. A role may name an installed family
   instead (`body = "Courier Prime"`): its files are found when the kit loads, which fails naming the family where it is
   not installed (`TABARD_FONT_PATHS`: folders to look in instead of the system's). Files in the kit travel with it.
-  A condensed cut is a family of its own (`Barlow Condensed` next to `Barlow`): name it as its files do.
+  A condensed cut is a family of its own (`Barlow Condensed` next to `Barlow`): name it as its files do. Text in a
+  logo or icon SVG is set in these fonts: `brand check` names an SVG whose `font-family` is none of them, so outline
+  that text in the logo's editor or give the kit the font.
   A system font you name is embedded in the output like a kit's own: check its licence before publishing HTML or PDFs publicly.
 - **Type, space and page:** the type scale, margins and gaps, a report's title block, where the logo sits; how far
   in from a printed page's edge text is safe (`[print]`: `office` for a printer at home or work, `trim` for a print

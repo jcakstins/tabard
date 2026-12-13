@@ -1540,6 +1540,7 @@ def _build(folder: Path, given: Mapping[str, Any], *, plain: bool = False) -> Br
     first, later = (brand.pages[name] for name in page.layouts)
     _flows_agree(kit, brand, first, later, f"[page] title {page.title!r} and running {page.running!r}")
     _kit_art_fits(kit, brand)
+    _svg_text(kit, brand, logos, icons)
     kit.report()
     brand = dataclasses.replace(brand, layouts=_sized(brand, brand.layouts), pages=_sized(brand, brand.pages))
     if plain:
@@ -2260,6 +2261,39 @@ def _flows_agree(kit: _Kit, brand: Brand, first: Layout, later: Layout, where: s
             f"{list(after)} must share their left, width and foot (Word keeps one set of margins), its top not above "
             "theirs"
         )
+
+
+GENERIC_FAMILIES = ("serif", "sans-serif", "monospace", "cursive", "fantasy", "system-ui")
+"""CSS Fonts 4's generic font families: a name that is no family of any file."""
+FONT_FAMILY = re.compile(r"font-family\s*:\s*([^;]+)")
+
+
+def _svg_text(
+    kit: _Kit, brand: Brand, logos: Mapping[tuple[str, str], Path], icons: Mapping[tuple[str, str], Path]
+) -> None:
+    """Each logo and icon's text is set in a family the kit has (its three roles): a page has no other font, so text in
+    another would not draw. A `font-family` list is met by any of its families the kit has; a list of generic families
+    only names no font, so it is not a problem here."""
+    families = {brand.font(role).family for role in FONT_ROLES}
+    have, named = {family.casefold() for family in families}, ", ".join(sorted(families))
+    keys = {path: f"logos.{name}.{variant}" for (name, variant), path in logos.items()}
+    keys |= {path: f"icons.{name}.{variant}" for (name, variant), path in icons.items() if path not in keys}
+    for path, key in keys.items():
+        if path.suffix.lower() not in ICON_SUFFIXES:
+            continue
+        lists = set()
+        for element in ElementTree.parse(path).getroot().iter():  # noqa: S314  (as `_picture`)
+            lists.update(element.attrib.get("font-family", "").split("\0"))
+            lists.update(FONT_FAMILY.findall(element.attrib.get("style", "")))
+        for families in sorted(lists - {""}):
+            names = [name.strip().strip("\"'") for name in families.split(",")]
+            specific = [name for name in names if name and name.casefold() not in GENERIC_FAMILIES]
+            if specific and not any(name.casefold() in have for name in specific):
+                relative = path.relative_to(kit.folder).as_posix() if path.is_relative_to(kit.folder) else str(path)
+                kit.problems.append(
+                    f"{key} {relative!r}: its text is set in {specific[0]!r}, a family the kit does not have "
+                    f"(its fonts are {named}): set the text in one of them, or outline it in the logo's editor"
+                )
 
 
 def _kit_art_fits(kit: _Kit, brand: Brand) -> None:
