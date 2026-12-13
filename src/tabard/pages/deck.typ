@@ -190,17 +190,27 @@
   })
 }
 
-// The slide's number and its logo, each in its corner of the margins, centred in the margin's height; in one corner,
-// the number nearer the content.
+// The slide's number, its footer and its logo, each in its corner of the margins, centred in the margin's height; in one
+// corner, the number nearer the content. The footer takes the width between the margins that the number and the logo
+// leave at the foot, and wraps in it.
 #let chrome(s) = {
   let l = s.layout
   let corners = (:)
+  let (margin, tall) = (pt(space.margin), pt(space.logo))
   if l.number { corners.insert("bottom-right", (("number", running(str(s.number))),)) }
-  if s.footer != none { corners.insert("bottom-left", (("footer", running(s.footer)),)) }
   if l.logo != none {
     corners.insert(l.logo.at, corners.at(l.logo.at, default: ()) + (("logo", image(l.logo.file, height: pt(space.logo))),))
   }
-  let (margin, tall) = (pt(space.margin), pt(space.logo))
+  if s.footer != none {
+    let beside = corners
+    let words = running(s.footer)
+    let footer = context {
+      let taken = beside.pairs().filter(((at, _)) => at.starts-with("bottom")).map(((_, items)) => items).flatten()
+        .filter(item => type(item) != str).map(item => measure(item).width + pt(space.gap)).sum(default: 0pt)
+      box(width: calc.min(page.width - 2 * margin - taken, measure(words).width), words)
+    }
+    corners.insert("bottom-left", (("footer", footer),) + corners.at("bottom-left", default: ()))
+  }
   // with boxes, each item marks where it landed (centred in its place's height): the number, the logo
   let marked(part, item) = if boxes {
     place(top + left, context {

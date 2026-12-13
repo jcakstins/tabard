@@ -47,7 +47,9 @@ size ([Paper sizes](documents.md#paper-sizes)); every output takes it, the Power
 A line at the foot of every slide (a notice, an address) is `tb.Deck(..., footer="Harbour Ltd, harbour.example")`: bottom
 left, in the running text's look, on every layout, beside the slide number. A kit sets one for all its decks with
 `[running] footer = "..."`; the deck's own replaces it. In PowerPoint it is a footer placeholder on the master, each layout
-and each slide, so a slide added there has it.
+and each slide, so a slide added there has it. The line takes the width the number and the logo leave and wraps in it;
+keep it to one line (the foot holds two at most): `lint()` names the slide where it runs into the number, the logo or a
+slide's content (a cover's subtitle), or off the slide.
 
 ## Layouts
 

@@ -872,6 +872,33 @@ def test_a_decks_footer_is_on_every_slide_in_every_layout(layout, tmp_path):
     assert [NOTICE in text for text in _page_texts(tmp_path / "d.pdf")] == [True, True, True]
 
 
+ADDRESS = (
+    "Fernhill Harbour Office · 4 Quay Street, Bristol BS1 4XX · Registered in England no. 01234567 · VAT GB 123 4567 89"
+)
+
+
+@pytest.mark.parametrize(
+    "footer", [NOTICE, ADDRESS], ids=["a notice", "a notice with an address, which wraps in the foot"]
+)
+def test_a_footer_of_normal_length_clears_the_number_and_a_covers_subtitle(footer, tmp_path):
+    deck = tb.Deck("Harbour", footer=footer)
+    deck.slide("Opening", subtitle="The harbour year in one slide", layout="cover")
+    deck.slide("The first point", "A line.")
+    deck.slide("Closing", subtitle="Contact us", layout="end")
+    assert deck.save(tmp_path / "d.pdf") == []
+    assert deck.lint() == []
+
+
+def test_a_footer_too_long_for_the_foot_is_a_problem_naming_each_slide_it_runs_into(tmp_path):
+    deck = tb.Deck("Harbour", footer="A notice that goes on and on about the harbour. " * 12)
+    deck.slide("Opening", subtitle="The harbour year in one slide", layout="cover")
+    deck.slide("The first point", "A line.")
+    problems = [str(problem) for problem in deck.lint()]
+    assert all("the footer" in problem for problem in problems), problems
+    assert any("slide 1 'Opening'" in problem and "area subtitle" in problem for problem in problems), problems
+    assert any("slide 2 'The first point'" in problem for problem in problems), problems
+
+
 def test_a_deck_without_a_footer_shows_none(tmp_path):
     deck = tb.Deck("Harbour")
     deck.slide("The first point", "A line.")

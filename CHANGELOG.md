@@ -22,6 +22,7 @@ The release workflow writes each release's section from the Conventional Commits
 
 ### Fixed
 
+- deck: A footer is laid out in the width the slide number and the logo leave at the foot and wraps in it, so a long notice no longer runs over the number; `lint()` and `save()` report a footer that still runs into the number, the logo or a slide's content (a cover's subtitle), or off the slide, naming the slide
 - layouts: A logo area on a band (a rectangle of art, or a filled area drawn before it) is drawn in the variant the band's colour needs, not the page's; in PDF, PNG, SVG, Word and PowerPoint
 - layouts: A page layout's text is checked for contrast on the rectangle of art that holds its whole box, at its opacity over the page's background, not on the page's background alone: light text on a dark band over a light page loads, and light text on a light band fails naming the band
 - docs: Say how to get the agent skill with any install (copy `plugin/skills/using-tabard` into `.claude/skills/` or `.agents/skills/`) and that a source build takes about five minutes; the skill runs an installed `tabard` as it is and no longer assumes uv or says tabard is not on PyPI

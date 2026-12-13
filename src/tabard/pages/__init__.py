@@ -71,7 +71,7 @@ from ..brand import (
 from ..drawing import Drawing, by_font
 from ..errors import InvalidError, unknown
 from ..layouts import BODY, FLOW, TITLE, WORDED, Area, Art, Layout
-from ..problems import BELOW_MINIMUM, GAP, UNCOVERED, Problem, too_small
+from ..problems import BELOW_MINIMUM, EDGE, GAP, UNCOVERED, Problem, shared, too_small
 
 __all__ = [
     "ASCENT",
@@ -814,6 +814,7 @@ def lay_out_deck(
     marked = {(area["slide"], area["area"]): area for area in areas}
     laid = tuple(_laid(entry, marked, found) for entry in entries)
     problems += _under_kit_art(laid, slides, names, brand, paper)
+    problems += _footer_clashes(laid, names, paper)
     problems += _uncovered(
         [
             (name, text)
@@ -1463,6 +1464,42 @@ def _under_kit_art(
                         )
                     )
     return problems
+
+
+def _footer_clashes(laid: Sequence[Laid], names: Sequence[str], paper: tuple[float, float]) -> list[Problem]:
+    """A problem for each slide whose footer line runs into the slide's number, its logo or the content of one of its
+    areas, or off the foot of the slide: the footer is laid in the width the number and logo leave, so only a footer
+    too long for the margin at the foot gets there.
+
+    Returns:
+        The problems, in the slides' order.
+    """
+
+    def edges(box: Box) -> tuple[float, float, float, float]:
+        return box.x, box.y, box.x + box.width, box.y + box.height
+
+    problems = []
+    for slide, name in zip(laid, names, strict=True):
+        if slide.footer is None:
+            continue
+        footer = edges(slide.footer[1])
+        if footer[3] > paper[1] + EDGE:
+            problems.append(
+                Problem("the footer runs off the slide", name, "shorten it, or the kit's `[running] footer`")
+            )
+        beside = [("the slide number", slide.number), ("the logo", slide.logo)]
+        beside += [(f"area {region.name}", box) for region in slide.regions for box in _boxes(region.placed)]
+        for what, box in beside:
+            if box is not None and shared(footer, edges(box)) is not None:
+                problems.append(Problem(f"the footer runs into {what}", name, "shorten the footer to one line"))
+    return problems
+
+
+def _boxes(placed: Iterable[Placed]) -> Iterator[Box]:
+    """Where each of `placed` landed, its parts' and its caption too."""
+    for one in placed:
+        yield from (box for box in (one.box, one.caption) if box is not None)
+        yield from _boxes(one.parts)
 
 
 def _content(placed: Placed) -> Iterator[Box]:
