@@ -49,6 +49,7 @@ NO_EXAMPLE = {
     "band": "a band is a layout file, and its recipe writes a kit around it: see `tabard help band`",
     "office": "an Office file is saved from the script of the document it holds: see `tabard help office`",
     "print": "print options are arguments of `save()` on any document: see `tabard help print`",
+    "signature": "an email signature is an HTML file its recipe's script writes: see `tabard help signature`",
 }
 """The `tabard help` topics that are no kind of document, with why `tabard example` has no script for them."""
 

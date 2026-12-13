@@ -73,6 +73,15 @@ def test_help_prints_the_skills_start_page_then_the_kits_layouts(capsys):
     assert [path for path in PLUGIN.parent.rglob("*") if path.is_symlink()] == []
 
 
+def test_the_skill_points_to_every_recipe_and_the_start_page_to_the_logo_export(capsys):
+    """A feature is found where a user looks first: `tabard help` names every recipe and `Brand.save_logos`, and the
+    skill's entry page names every recipe file."""
+    skill = (PLUGIN.parent / "SKILL.md").read_text(encoding="utf-8")
+    assert [topic for topic in TOPICS if f"{topic}.md" not in skill] == []
+    assert main(["help"]) == 0
+    assert "save_logos" in capsys.readouterr().out
+
+
 @pytest.mark.parametrize("topic", TOPICS)
 def test_every_script_in_a_recipe_runs_with_no_problems(topic, tmp_path, capsys):
     blocks = re.findall(r"```python\n(.*?)```", (RECIPES / f"{topic}.md").read_text(encoding="utf-8"), re.DOTALL)
