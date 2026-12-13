@@ -28,6 +28,12 @@ The release workflow writes each release's section from the Conventional Commits
 
 ### Fixed
 
+- cli: `tabard preview` stops a reader that has not finished in 60 seconds (`preview.DEADLINE`, `deadline=`; Quick Look hung for minutes on a `.potx`) and says what to install; its PNGs are named from the whole file name (`deck.potx-1.png`), so a `.potx` and a `.dotx` of one stem keep each their own
+- deck: a `.potx` of a kit that has logos and places none (`[page] logo`) returns a problem saying its master has no logo; a deck draws a logo only where the kit places one, in PDF as in PowerPoint
+- cli: `tabard help` lists `brand.save_logos` and a `signature` recipe (the email-signature script, one place, the brands guide points to it), and the skill names every recipe; `tabard help` starts with the skill's start page, a test says so
+- deps: the `all` extra includes `check`, so `tabard[all]` runs `tabard check` (the browser is still `playwright install`)
+- docs: the flyer recipe's larger paper is `format="a4"`, not `paper=`; a test checks every keyword a recipe shows in a comment or in backticks against what tabard takes
+- docs: `copies` of a card sheet follow each other: set it to the places on a sheet (ten on A4) for a sheet per card; install the kit's fonts to open a template (office guide and recipe)
 - docs: an email signature from `Brand.color()` and the logos `save_logos` writes (the brands guide), install from `main` or a checkout with the first build's 5 to 12 silent minutes (README, getting started, the skill's setup page), and that `playwright install` prunes the machine's shared browser cache (checking guide)
 - docs: say how a page draws another of the kit's logos than the first (copy the layout with `tabard brand init --from`, set `logo = "mark"` in its logo area) and that `brand init --from` takes a theme's page layouts too
 - layouts: A text area of a page layout set in the heading font keeps its lines as close as a heading's (`[text] heading-line-spacing`), not a paragraph's: a two-line social headline no longer looks double-spaced
