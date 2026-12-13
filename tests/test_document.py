@@ -240,6 +240,14 @@ def test_a_layout_drawn_for_pixels_saved_as_png_has_exactly_those_pixels(tmp_pat
         assert page.size == (1080, 1080)
 
 
+def test_a_document_saves_as_a_powerpoint_template_by_its_suffix(tmp_path, kit):
+    cards = _tags(kit, ["Ana"])
+    assert cards.save(tmp_path / "tags.pptx", tmp_path / "tags.potx") == []
+    with zipfile.ZipFile(tmp_path / "tags.potx") as template, zipfile.ZipFile(tmp_path / "tags.pptx") as deck:
+        assert b"presentationml.template.main+xml" in template.read("[Content_Types].xml")
+        assert b"presentationml.presentation.main+xml" in deck.read("[Content_Types].xml")
+
+
 def test_a_png_of_paper_still_has_the_default_resolution_and_a_ppi_still_overrides(tmp_path, kit):
     page = tb.Document("Page", brand=kit, format="a6")
     page.page(layout="label", word="A")

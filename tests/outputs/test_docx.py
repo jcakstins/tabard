@@ -92,7 +92,7 @@ def every_text(path: Path) -> str:
     return " ".join("".join(t.text or "" for t in paragraph.iter(f"{W}t")) for paragraph in body.iter(f"{W}p"))
 
 
-# --- what Word reads -------------------------------------------------------------------------------------------------
+# --- what Word reads --------------------------------------------------------------------------------------------------
 
 
 def test_every_word_of_the_report_is_text_in_the_file(saved):
@@ -541,7 +541,7 @@ def test_the_page_number_runs_from_the_second_page(title, first_page, tmp_path):
     assert (sections[0].find(f"{W}titlePg") is not None) == (first_page == "first")
 
 
-# --- pictures, the theme, links --------------------------------------------------------------------------------------
+# --- pictures, the theme, links ---------------------------------------------------------------------------------------
 
 
 def test_figures_and_images_are_pictures_with_an_svg_its_text_outlined_and_a_png(saved):
@@ -1037,3 +1037,29 @@ def test_markdown_cells_are_runs_in_word(tmp_path):
     fonts = cast(ElementTree.Element, runs["Late"].find(f"{W}rPr/{W}rFonts"))
     assert runs["Late"].find(f"{W}rPr/{W}b") is not None or "Semi" in str(fonts.attrib), "strong"
     assert "**" not in "".join(t.text or "" for t in body.iter(f"{W}t")), "the marks are not shown"
+
+
+# --- a Word template: the same file, a template's content type --------------------------------------------------------
+
+DOCX_TYPE = "application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"
+DOTX_TYPE = "application/vnd.openxmlformats-officedocument.wordprocessingml.template.main+xml"
+
+
+def _main_type(path: Path) -> str:
+    """The content type [Content_Types].xml gives the main document part."""
+    overrides = xml(parts(path)["[Content_Types].xml"]).iter(
+        "{http://schemas.openxmlformats.org/package/2006/content-types}Override"
+    )
+    [main] = [one.attrib["ContentType"] for one in overrides if one.attrib["PartName"] == "/word/document.xml"]
+    return main
+
+
+def test_a_dotx_is_the_docx_with_a_template_content_type_the_suffix_decides(tmp_path):
+    report = tb.Report("Letter", subtitle="A template", author="Harbour office")
+    report.add("## Heading", "Words of the report.")
+    assert report.save(tmp_path / "r.docx", tmp_path / "r.dotx") == []
+    assert (_main_type(tmp_path / "r.docx"), _main_type(tmp_path / "r.dotx")) == (DOCX_TYPE, DOTX_TYPE)
+    docx, dotx = parts(tmp_path / "r.docx"), parts(tmp_path / "r.dotx")
+    assert {name: data for name, data in dotx.items() if name != "[Content_Types].xml"} == {
+        name: data for name, data in docx.items() if name != "[Content_Types].xml"
+    }

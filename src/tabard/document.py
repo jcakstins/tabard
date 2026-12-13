@@ -47,7 +47,7 @@ def _pptx(
 
 
 WRITERS: Mapping[str, Callable[["Document", Pages, Path, str | None, paged.Press, float, Fonts], None]] = (
-    MappingProxyType({".pdf": _paged, ".png": _paged, ".svg": _paged, ".html": _proof, ".pptx": _pptx})
+    MappingProxyType({".pdf": _paged, ".png": _paged, ".svg": _paged, ".html": _proof, ".pptx": _pptx, ".potx": _pptx})
 )
 """The writer of each file suffix `save` takes."""
 
@@ -183,7 +183,7 @@ class Document:
         number (`cards.png` gives `cards-1.png`, ..., or `cards-01.png`, ... from 10 pages); `.html` one web page to
         look at, offline, each page drawn as it prints, with its text for screen readers; `.pptx` a PowerPoint file to
         edit, a slide per page at the page's size, each page layout a slide layout and each area's text in a
-        placeholder. Folders on the way are made.
+        placeholder (`.potx` the same as a PowerPoint template). Folders on the way are made.
 
         A PowerPoint file has no bleed, crop marks or sheets (save the PDF for print), sets the text itself (lines may
         break a little differently; a reader without the brand's fonts sees others, as they are named, not embedded)
@@ -239,7 +239,7 @@ class Document:
             press = paged.press(
                 file.suffix.lower(), bleed=bleed, marks=marks, sheet=sheet, duplex=duplex, show_safe=show_safe
             )
-            if file.suffix.lower() == ".pptx" and self._pages:
+            if file.suffix.lower() in (".pptx", ".potx") and self._pages:
                 width, height = self._paper(self._pages[0][0])
                 pptx.check_paper((width * POINTS_PER_MM, height * POINTS_PER_MM))
         pages = self._lay_out(mode or "light", press.bleed, guide=press.guide)

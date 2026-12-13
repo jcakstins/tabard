@@ -7,6 +7,7 @@ The release workflow writes each release's section from the Conventional Commits
 
 ### Added
 
+- office: `save("x.dotx")` and `save("x.potx")` write a Word and a PowerPoint template, the suffix deciding as for every format — the same file as `.docx` and `.pptx` with a template's content type
 - formats: `px` as a unit (`format="1080x1920 px"`, a pixel is a point) and the names `social-square` (1080 by 1080), `social-portrait` (1080 by 1350), `social-story` (1080 by 1920) and `social-link` (1200 by 630); a PNG of a document in pixels is saved at 72 ppi, so it has exactly its pixels (`save(ppi=None)` is 144 for any other format)
 - problems: `save()` and `lint()` return `tb.Problems`, a list that prints one readable line for each problem (`slide 3: content overflows its area (needs 29 pt, has 23 pt)`), not a row of dataclass reprs
 - report: A Markdown pipe table in a string given to `report.add(...)` is a `tb.table` and a ```` ```mermaid ```` fence a Mermaid diagram; the prose around them is unchanged
@@ -16,6 +17,7 @@ The release workflow writes each release's section from the Conventional Commits
 
 ### Fixed
 
+- pptx: Put the kit's logo on the slide master once, not on each layout, so a layout added in PowerPoint has it; a layout that places it elsewhere or over art keeps its own and hides the master's
 - brand: A report's title band and cover are the brand's `primary`, with `on-primary` text, as the brand-kit guide says `primary` fills — they were the derived ink (near black) unless a kit set `[cover] background`; a kit whose `primary` is its paper's colour is refused, naming `cover.background`
 - blocks: Align a table column of amounts right — a currency sign before or after (`£1,608.00`, `-€3.50`, `55 €`) and a `k` or `m` (`$12k`) count as part of a number; the table guide shows a totals row of `tb.cell(..., strong=True)`
 - formats: Convert a size in inches exactly — a layout box ending at the edge of a paper of 8.6 in (218.44 mm) was refused as running off it, a float's last digit short

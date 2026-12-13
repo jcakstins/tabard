@@ -67,7 +67,7 @@ def _docx(
 
 
 WRITERS: Mapping[str, Callable[["Report", Pages, Path, str | None, float, paged.Press, Fonts], None]] = (
-    MappingProxyType({".pdf": _paged, ".png": _paged, ".svg": _paged, ".html": _web, ".docx": _docx})
+    MappingProxyType({".pdf": _paged, ".png": _paged, ".svg": _paged, ".html": _web, ".docx": _docx, ".dotx": _docx})
 )
 """The writer of each file suffix `save` takes."""
 
@@ -264,7 +264,8 @@ class Report:
         `.png` (pages to look at) and `.svg` one file per page beside it, numbered from 1 with as many digits as the
         last number: `report.png` gives `report-1.png`, ..., or `report-01.png`, ... from 10 pages; `.html` one web page
         that reflows to fit the screen and works offline;
-        `.docx` a Word file to edit. Folders on the way are made.
+        `.docx` a Word file to edit, `.dotx` a Word template (the same file, a template's type). Folders on the way
+        are made.
 
         A Word file has the brand as its theme and its styles (Title, Heading 1 to 6, Caption, ...), and the report's
         text, lists and tables as Word's own. What it cannot keep: the PDF's pages (Word lays the text out itself, so
@@ -317,7 +318,7 @@ class Report:
             press = paged.press(
                 file.suffix.lower(), bleed=bleed, marks=marks, sheet=sheet, duplex=False, show_safe=show_safe
             )
-            if file.suffix.lower() == ".docx":
+            if file.suffix.lower() in (".docx", ".dotx"):
                 docx.check_paper((self._paper[0] * POINTS_PER_MM, self._paper[1] * POINTS_PER_MM))
         pages = self._lay_out(mode or "light", press.bleed, guide=press.guide)
         for file in files:

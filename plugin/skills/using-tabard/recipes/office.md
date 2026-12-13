@@ -1,7 +1,8 @@
 # Office files: PowerPoint and Word
 
 Make and check the document first (`save()` returned nothing, the PNGs look right), then save the Office file from the same
-script. A deck or a document saves as `.pptx`, a report as `.docx`.
+script. A deck or a document saves as `.pptx`, a report as `.docx`; `.potx` and `.dotx` write the same file as a
+template (Office's "New from template"), the logo once on the PowerPoint master.
 
 ```python
 import tabard as tb

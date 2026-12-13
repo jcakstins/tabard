@@ -117,6 +117,14 @@ def attribute(value: str) -> str:
 # --- the package ------------------------------------------------------------------------------------------------------
 
 
+TEMPLATES = {
+    ".dotx": ("wordprocessingml.document.main+xml", "wordprocessingml.template.main+xml"),
+    ".potx": ("presentationml.presentation.main+xml", "presentationml.template.main+xml"),
+}
+"""The suffixes of an Office template, each with the content type of its main part as a document or a presentation has
+it, and as a template has it (ECMA-376 Part 2, 10.1.2: the package is the same)."""
+
+
 class Package:
     """An Office file being made: its parts, each with its content type, and the relationships between them. Parts and
     relationships keep the order they were added in, so the same document gives the same file."""
@@ -162,7 +170,12 @@ class Package:
         return self._media[key]
 
     def write(self, path: Path) -> None:
-        """Write the package to `path` as a zip: its content types first, then each part and its relationships."""
+        """Write the package to `path` as a zip: its content types first, then each part and its relationships. A
+        template's suffix (`TEMPLATES`) gives the main part a template's content type: the same package otherwise."""
+        template = TEMPLATES.get(path.suffix.lower())
+        if template is not None:
+            document, made = template
+            self._parts = {name: (kind.replace(document, made), data) for name, (kind, data) in self._parts.items()}
         defaults = {"rels": "application/vnd.openxmlformats-package.relationships+xml", "xml": "application/xml"}
         defaults |= {suffix[1:]: kind for suffix, kind in MEDIA_TYPES.items()}
         types = "".join(f'<Default Extension="{suffix}" ContentType="{kind}"/>' for suffix, kind in defaults.items())

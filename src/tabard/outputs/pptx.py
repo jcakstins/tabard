@@ -7,6 +7,7 @@ and `engine`.
 """
 
 import functools
+from collections import Counter
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, replace
 from pathlib import Path
@@ -129,6 +130,7 @@ def write(
     brand a slide layout (its placeholders where `samples`, a sample slide of each layout in their order, put its
     areas), each slide in its layout's, its content where `pages` put it."""
     deck = _Deck(front, slides, brand, mode, paper, "slide")
+    deck.share_logo(samples.laid)
     layouts = {
         layout.name: deck.layout(number, layout, laid, spread[0])
         for number, (layout, laid, spread) in enumerate(
@@ -213,6 +215,39 @@ class _Deck:
             brand.space(name, medium) * POINTS_PER_MM for name in ("gap", "section", "pad", "cell", "radius", "rule")
         )
         self.notes = False
+        self.logo: tuple[Box, Path] | None = None  # the logo on the master: where, and the file in the variant drawn
+
+    def share_logo(self, laid: Iterable[Laid]) -> None:
+        """Put the logo that most of the layouts `laid` place, at the same box in the same file, on the master: a
+        layout added in PowerPoint then has it, and changing it is one edit."""
+        placed = Counter(self._placed(one) for one in laid if one.logo is not None)
+        self.logo = placed.most_common(1)[0][0] if placed else None
+
+    def _placed(self, laid: Laid) -> tuple[Box, Path]:
+        """Where a layout puts the logo (on its page 0, as every layout's is) and the file in the variant it needs."""
+        return replace(cast(Box, laid.logo), page=0), self.logo_file(laid)
+
+    def logo_file(self, laid: Laid) -> Path:
+        """The kit's logo in the variant a layout's ground needs."""
+        return self.brand.logo(self.brand.logos[0], variant(laid.background))
+
+    def on_master(self, laid: Laid) -> bool:
+        """Whether a layout shows the master's logo: it places that one, and no art of its own covers it (the master's
+        shapes are drawn under a layout's).
+
+        Returns:
+            True where it does.
+        """
+        if laid.logo is None or self.logo != self._placed(laid):
+            return False
+        logo = laid.logo
+        return not any(
+            piece.box.x < logo.x + logo.width
+            and logo.x < piece.box.x + piece.box.width
+            and piece.box.y < logo.y + logo.height
+            and logo.y < piece.box.y + piece.box.height
+            for piece in laid.art
+        )
 
     # --- colours and text ---------------------------------------------------------------------------------------------
 
@@ -453,7 +488,7 @@ class _Deck:
         # a reader finds the master, and with it the colour map and theme, only through this (ECMA-376 Part 1, 13.3.9)
         self.package.relate(part, MASTER, "slideMaster")
         tree = _Tree(self, part, first)
-        tree.art(laid)
+        tree.art(laid, logo=not self.on_master(laid))
         placeholders = {}
         for index, region in enumerate(laid.regions, start=1):
             takes = layout.areas[region.name].takes
@@ -477,10 +512,11 @@ class _Deck:
         if laid.number is not None:
             tree.number_at(laid.number, "‹#›")
         background = f"<p:bg><p:bgPr>{self.color(laid.background)}<a:effectLst/></p:bgPr></p:bg>"
+        hides = "" if self.logo is None or self.on_master(laid) else ' showMasterSp="0"'
         self.package.add(
             part,
             f"{CONTENT}.slideLayout+xml",
-            f'<p:sldLayout {NAMESPACES} preserve="1" userDrawn="1"><p:cSld name={attribute(layout.name)}>'
+            f'<p:sldLayout {NAMESPACES} preserve="1" userDrawn="1"{hides}><p:cSld name={attribute(layout.name)}>'
             f"{background}{tree.xml()}</p:cSld><p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr></p:sldLayout>",
         )
         return _Layout(part, placeholders)
@@ -503,11 +539,14 @@ class _Deck:
             f"<p:otherStyle>{self.level(self.body(), 1)}</p:otherStyle></p:txStyles>"
         )
         background = self.color(self.brand.color("background", self.mode))
+        tree = _Tree(self, part)
+        if self.logo is not None:
+            tree.logo_picture(*self.logo)
         self.package.add(
             part,
             f"{CONTENT}.slideMaster+xml",
             f"<p:sldMaster {NAMESPACES}><p:cSld><p:bg><p:bgPr>{background}<a:effectLst/></p:bgPr></p:bg>"
-            f"{_Tree(self, part).xml()}</p:cSld><p:clrMap {COLOR_MAP}/><p:sldLayoutIdLst>{ids}</p:sldLayoutIdLst>"
+            f"{tree.xml()}</p:cSld><p:clrMap {COLOR_MAP}/><p:sldLayoutIdLst>{ids}</p:sldLayoutIdLst>"
             f"{styles}</p:sldMaster>",
         )
 
@@ -847,8 +886,9 @@ class _Tree:
 
     # --- what a slide holds -------------------------------------------------------------------------------------------
 
-    def art(self, laid: Laid) -> None:
-        """A layout's art, under everything else: SVGs and shapes in their boxes at their opacity; then the logo."""
+    def art(self, laid: Laid, *, logo: bool = True) -> None:
+        """A layout's art, under everything else: SVGs and shapes in their boxes at their opacity; then the logo, unless
+        the master has it (`logo` False)."""
         deck = self.deck
         for index, piece in enumerate(laid.art, start=1):
             if piece.asset is not None:
@@ -863,10 +903,14 @@ class _Tree:
                 box = Box(box.page, box.x + (box.width - side) / 2, box.y + (box.height - side) / 2, side, side)
                 geometry = '<a:prstGeom prst="ellipse"><a:avLst/></a:prstGeom>'
             self.shape(f"art {index}", box, geometry=geometry, fill=deck.color(color, piece.opacity))
-        if laid.logo is not None:
-            logo = deck.brand.logo(deck.brand.logos[0], variant(laid.background))
-            raster = logo.suffix.lower() in RASTERS
-            self.picture("logo", laid.logo, (as_svg(logo), ".svg"), alt=deck.brand.name, raster=raster)
+        if logo and laid.logo is not None:
+            self.logo_picture(laid.logo, deck.logo_file(laid))
+
+    def logo_picture(self, box: Box, file: Path) -> None:
+        """The kit's logo `file` at `box`: on a layout, or the master."""
+        self.picture(
+            "logo", box, (as_svg(file), ".svg"), alt=self.deck.brand.name, raster=file.suffix.lower() in RASTERS
+        )
 
     def region(self, region: Region, takes: str, ph: str | None) -> None:
         """An area of a slide: its fill, rule and veil as shapes, its content in its layout's placeholder (`ph`) where

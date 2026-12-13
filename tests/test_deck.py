@@ -609,7 +609,7 @@ ERRORS = {
     "a suffix names the closest": (
         lambda deck, tmp: deck.save(tmp / "deck.ppt"),
         tb.InvalidError,
-        "suffix '.ppt' is not one of '.html', '.pdf', '.png', '.pptx', '.svg'; did you mean '.pptx'",
+        "suffix '.ppt' is not one of '.html', '.pdf', '.png', '.potx', '.pptx', '.svg'; did you mean '.pptx'",
     ),
     "a deck is not a Word file": (
         lambda deck, tmp: deck.save(tmp / "deck.docx"),

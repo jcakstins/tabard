@@ -1149,7 +1149,7 @@ ERRORS = {
     "a suffix names the closest": (
         lambda report, tmp: report.save(tmp / "r.pfd"),
         tb.InvalidError,
-        "suffix '.pfd' is not one of '.docx', '.html', '.pdf', '.png', '.svg'; did you mean '.pdf'",
+        "suffix '.pfd' is not one of '.docx', '.dotx', '.html', '.pdf', '.png', '.svg'; did you mean '.pdf'",
     ),
     "a resolution is above 0": (
         lambda report, tmp: report.save(tmp / "r.png", ppi=0),

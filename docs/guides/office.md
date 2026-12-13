@@ -1,6 +1,6 @@
 # Office output
 
-A deck or a document saves as PowerPoint (`.pptx`), a report as Word (`.docx`): editable files in the brand, for
+A deck or a document saves as PowerPoint (`.pptx`, a template `.potx`), a report as Word (`.docx`, a template `.dotx`): editable files in the brand, for
 people who work in Office. Make and check the document first (`save()` returned nothing, the pictures look right), then
 save the Office file from the same script.
 
@@ -44,6 +44,14 @@ Lost, by design: exact line breaks (PowerPoint sets the text itself, so a line m
 is a picture; its text is drawn as outlines), a code block's fill and a rule in a slide's text. A PowerPoint file holds
 one mode, as the PDF does, and fonts are named, not embedded: a reader without the brand's fonts gets a warning and the
 app's substitute, so send the kit's font files with the deck, to install before opening it.
+
+## Templates
+
+`r.save("letter.dotx")` and `d.save("deck.potx")` write a Word and a PowerPoint template: the same file as `.docx` and
+`.pptx`, with a template's type, so Office's "New from template" (and the Templates folder) starts a new document from
+it, with the brand's styles, layouts and logo, not a copy of this one. The suffix decides, as for every format. In
+PowerPoint the kit's logo sits on the slide master once (a layout that places it elsewhere, or over art, keeps its own);
+in Word it is in the header.
 
 ## In each app
 

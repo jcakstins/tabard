@@ -509,3 +509,56 @@ def test_markdown_cells_are_runs_in_powerpoint(tmp_path):
     [link] = slide.iter(f"{A}hlinkClick")
     assert relations(files, "ppt/slides/slide1.xml")[link.attrib[f"{R}id"]] == "https://example.test/log"
     assert "**" not in "".join(t.text or "" for t in slide.iter(f"{A}t")), "the marks are not shown"
+
+
+# --- a PowerPoint template, and the logo on its master ----------------------------------------------------------------
+
+MARK = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 10"><rect width="20" height="10" fill="#7B2D8E"/></svg>'
+POTX_TYPE = "application/vnd.openxmlformats-officedocument.presentationml.template.main+xml"
+PPTX_TYPE = "application/vnd.openxmlformats-officedocument.presentationml.presentation.main+xml"
+CONTENT_TYPES = "{http://schemas.openxmlformats.org/package/2006/content-types}"
+
+
+def _logo_kit(tmp_path, light_only_kit):
+    return light_only_kit(
+        tmp_path / "kit",
+        '\n[page]\nlogo = "top-right"\n\n[logos]\nmark = "logos/mark.svg"\n',
+        **{"logos/mark.svg": MARK},
+    )
+
+
+def test_a_potx_is_the_pptx_with_a_template_content_type_the_suffix_decides(tmp_path):
+    deck = tb.Deck("Template")
+    deck.slide("A slide", "Words.")
+    assert deck.save(tmp_path / "d.pptx", tmp_path / "d.potx") == []
+    types = {}
+    for name in ("d.pptx", "d.potx"):
+        overrides = xml(parts(tmp_path / name)["[Content_Types].xml"]).iter(f"{CONTENT_TYPES}Override")
+        [types[name]] = [
+            one.attrib["ContentType"] for one in overrides if one.attrib["PartName"] == "/ppt/presentation.xml"
+        ]
+    assert types == {"d.pptx": PPTX_TYPE, "d.potx": POTX_TYPE}
+
+
+def test_the_logo_is_on_the_slide_master_once_and_a_layout_that_places_no_logo_hides_it(tmp_path, light_only_kit):
+    kit = _logo_kit(tmp_path, light_only_kit)
+    deck = tb.Deck("Logo", brand=kit)
+    deck.slide("A slide", "Words.")
+    assert deck.save(tmp_path / "d.potx") == []
+    saved = parts(tmp_path / "d.potx")
+    assert len(list(xml(saved["ppt/slideMasters/slideMaster1.xml"]).iter(f"{P}pic"))) == 1
+    named = {layout.name: layout for layout in tb.Brand.load(kit).layouts.values()}
+    seen = {}
+    for name, data in saved.items():
+        if name.startswith("ppt/slideLayouts/slideLayout") and name.endswith(".xml"):
+            root = xml(data)
+            seen[root.find(f"{P}cSld").attrib["name"]] = (
+                len(list(root.iter(f"{P}pic"))),
+                root.attrib.get("showMasterSp", "1"),
+            )
+    assert seen.keys() == named.keys()
+    for name, (pictures, shows) in seen.items():
+        if named[name].logo == "top-right":
+            assert (pictures, shows) == (0, "1"), f"{name}: the master's logo shows through"
+        else:
+            assert shows == "0", f"{name}: places no logo at the master's corner, so it hides the master's"
