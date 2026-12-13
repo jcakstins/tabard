@@ -73,7 +73,7 @@ d.save("q3-results.png")  # one picture per slide, to look at
 
 2. **Run it:** `uv run --with TABARD q3-results.py` (the first run downloads Python and tabard; later runs start at
    once).
-3. **Read what `save()` returned.** An empty list means no problems. Otherwise each names the page or slide, the area
+3. **Read what `save()` returned.** An empty list means no problems. Otherwise `print` shows one line for each, which names the page or slide, the area
    and what is wrong: fix each (`references/check-and-fix.md`) and run again. Never hand over a document with problems
    without saying which and why.
 4. **Look at every PNG** (`q3-results-1.png`, `-2.png`, ...; `-01.png` from 10 pages) with your file-reading tool;

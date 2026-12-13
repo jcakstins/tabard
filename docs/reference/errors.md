@@ -4,6 +4,8 @@ What `save()` and `lint()` return, and what a mistake raises: catch `TabardError
 
 ::: tabard.Problem
 
+::: tabard.Problems
+
 ::: tabard.TabardError
 
 ::: tabard.BrandError

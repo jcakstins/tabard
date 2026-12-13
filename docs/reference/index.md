@@ -9,4 +9,4 @@ raises. The guides show how the pieces fit.
 | [Blocks](blocks.md) | `tb.metric`, `tb.metrics`, `tb.note`, `tb.table`, `tb.cell`, `tb.card`, `tb.columns`, `tb.figure`, `tb.image`, `tb.page_break` |
 | [Charts and diagrams](drawings.md) | `tb.chart`, `tb.Diagram`, `tb.Figure`, `tb.Drawing`, `tb.DataTable` |
 | [Brands and paper](brand.md) | `tb.Brand`, `tb.FORMATS` |
-| [Problems and errors](errors.md) | `tb.Problem`, `tb.TabardError` and its subclasses |
+| [Problems and errors](errors.md) | `tb.Problem`, `tb.Problems`, `tb.TabardError` and its subclasses |

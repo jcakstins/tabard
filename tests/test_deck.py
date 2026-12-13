@@ -287,6 +287,25 @@ def test_an_area_that_overflows_is_one_problem_naming_its_slide_and_how_much(tit
     assert int(found[1]) > int(found[2])
 
 
+def test_printing_what_save_or_lint_returns_shows_one_readable_line_for_each_problem(tmp_path):
+    deck = tb.Deck("Overflow")
+    deck.slide("Too long", "Words " * 600)
+    deck.slide("Too tall", tb.note("A line.\n\n" * 30))
+    saved = deck.save(tmp_path / "overflow.pdf")
+    first, second = saved
+    assert str(saved) == f"{first}\n{second}"
+    assert str(first) == f"{first.where}: {first.what} ({first.why})"
+    assert str(deck.lint()) == str(saved)
+
+
+def test_nothing_to_print_when_there_is_no_problem(tmp_path):
+    deck = tb.Deck("Fine")
+    deck.slide("Fits", "A line.")
+    problems = deck.save(tmp_path / "fine.pdf")
+    assert not problems
+    assert (str(problems), problems or "no problems") == ("", "no problems")
+
+
 @pytest.mark.parametrize(
     ("first", "problems"),
     [

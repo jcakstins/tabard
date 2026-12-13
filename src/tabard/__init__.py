@@ -12,7 +12,7 @@ from .drawing import DataTable, Drawing, Figure
 from .embed import Embed, embed
 from .errors import BrandError, ExtraError, FontError, InvalidError, MarkdownError, TabardError, TypesetError
 from .formats import FORMATS
-from .problems import Problem
+from .problems import Problem, Problems
 from .report import Report
 
 __version__ = metadata.version("tabard")
@@ -33,6 +33,7 @@ __all__ = [
     "InvalidError",
     "MarkdownError",
     "Problem",
+    "Problems",
     "Report",
     "TabardError",
     "TypesetError",

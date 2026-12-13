@@ -17,7 +17,7 @@ from .formats import size
 from .layouts import SAMPLE_PHOTO, Layout
 from .outputs import paged, pptx, proof
 from .pages import Pages, lay_out
-from .problems import Problem
+from .problems import Problems
 from .webfonts import Fonts, check_fonts
 
 __all__ = ["Document", "sample"]
@@ -177,7 +177,7 @@ class Document:
         duplex: bool = False,
         show_safe: bool = False,
         fonts: Fonts = "embedded",
-    ) -> list[Problem]:
+    ) -> Problems:
         """Lay the document out and write it to `path` and each of `more`, its format by the suffix: `.pdf` one file,
         ready to print; `.png` and `.svg` one file per page beside it, numbered from 1 with as many digits as the last
         number (`cards.png` gives `cards-1.png`, ..., or `cards-01.png`, ... from 10 pages); `.html` one web page to
@@ -248,9 +248,9 @@ class Document:
         for file in files:
             file.parent.mkdir(parents=True, exist_ok=True)
             WRITERS[file.suffix.lower()](self, pages, file, mode, press, ppi, fonts)
-        return list(pages.problems)
+        return Problems(pages.problems)
 
-    def lint(self, *, mode: Literal["light", "dark"] = "light") -> list[Problem]:  # noqa: V105  (public API)
+    def lint(self, *, mode: Literal["light", "dark"] = "light") -> Problems:  # noqa: V105  (public API)
         """Lay the document out and say what is wrong with it, without writing a file.
 
         Args:
@@ -263,7 +263,7 @@ class Document:
         Raises:
             InvalidError: the document has no pages, `mode` is not light or dark, or the brand has no dark mode.
         """
-        return list(self._lay_out(mode, 0).problems)
+        return Problems(self._lay_out(mode, 0).problems)
 
     def _lay_out(self, mode: str, bleed: float, *, guide: bool = False) -> Pages:
         if not self._pages:

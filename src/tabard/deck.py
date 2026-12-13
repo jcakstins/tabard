@@ -38,7 +38,7 @@ from .formats import points
 from .layouts import BODY, SAMPLE_PHOTO, TITLE, Layout
 from .outputs import paged, pptx, slideshow
 from .pages import Pages, lay_out_deck
-from .problems import Problem
+from .problems import Problems
 from .webfonts import Fonts, check_fonts
 
 __all__ = ["Deck", "sample"]
@@ -186,7 +186,7 @@ class Deck:
         mode: Literal["light", "dark"] | None = None,
         ppi: float = paged.PNG_PPI,
         fonts: Fonts = "embedded",
-    ) -> list[Problem]:
+    ) -> Problems:
         """Lay the deck out and write it to `path` and each of `more`, its format by the suffix: `.pdf` one page per
         slide; `.png` (slides to look at) and `.svg` one file per slide beside it, numbered from 1 with as many digits
         as the last number (`deck.png` gives `deck-1.png`, ..., or `deck-01.png`, ... from 10 slides); `.html` one file
@@ -233,9 +233,9 @@ class Deck:
         for file in files:
             file.parent.mkdir(parents=True, exist_ok=True)
             WRITERS[file.suffix.lower()](self, pages, file, mode, ppi, fonts)
-        return list(pages.problems)
+        return Problems(pages.problems)
 
-    def lint(self, *, mode: Literal["light", "dark"] = "light") -> list[Problem]:  # noqa: V105  (public API)
+    def lint(self, *, mode: Literal["light", "dark"] = "light") -> Problems:  # noqa: V105  (public API)
         """Lay the deck out and say what is wrong with it, without writing a file.
 
         Args:
@@ -249,7 +249,7 @@ class Deck:
         Raises:
             InvalidError: `mode` is not light or dark, the brand has no dark mode, or a link to `#id` names no heading.
         """
-        return list(self._lay_out(mode).problems)
+        return Problems(self._lay_out(mode).problems)
 
     def _lay_out(self, mode: str) -> Pages:
         self._brand.color("background", mode)  # the mode is checked here, naming the allowed ones

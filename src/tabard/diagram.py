@@ -45,6 +45,7 @@ from .problems import (
     TEXT_ON_TEXT,
     UNCOVERED,
     Problem,
+    Problems,
     meeting,
     shared,
     too_small,
@@ -371,7 +372,7 @@ class Diagram:
 
     def save(  # noqa: V105  (public API)
         self, path: str | Path, *, mode: str = "light", medium: str = "page", brand: Brand | Path | str | None = None
-    ) -> list[Problem]:
+    ) -> Problems:
         """Write the diagram at its natural size as a standalone SVG file, its fonts inside: `g.save("flow.svg")`; or
         its scenes as an animated GIF: `g.save("flow.gif")`.
 
@@ -402,12 +403,12 @@ class Diagram:
             frames = _frames(drawing.svg, len(self._scenes), ground, style, kit.style("motion"))
             shown, delays = [svg for svg, _ in frames], [held for _, held in frames]
             file.write_bytes(engine.gif(shown, delays, kit.font_files, GIF_PPI))
-            return list(drawing.problems)
+            return Problems(drawing.problems)
         drawing = self._drawing(kit, mode, medium, None, fonts=True)
         file.write_text(
             webfonts.fallbacks(drawing.svg, kit), encoding="utf-8", newline="\n"
         )  # the same bytes on every system
-        return list(drawing.problems)
+        return Problems(drawing.problems)
 
     @classmethod  # noqa: V105  (public API: vulture names the decorator's line)
     def from_mermaid(

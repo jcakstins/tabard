@@ -7,6 +7,7 @@ The release workflow writes each release's section from the Conventional Commits
 
 ### Added
 
+- problems: `save()` and `lint()` return `tb.Problems`, a list that prints one readable line for each problem (`slide 3: content overflows its area (needs 29 pt, has 23 pt)`), not a row of dataclass reprs
 - report: A Markdown pipe table in a string given to `report.add(...)` is a `tb.table` and a ```` ```mermaid ```` fence a Mermaid diagram; the prose around them is unchanged
 - blocks: `tb.table(rows, columns=, markdown=True)` reads each cell as inline Markdown (strong, emphasis, code, links), drawn as runs in PDF, PNG, SVG, HTML, Word and PowerPoint
 - blocks: `tb.cell(text, tone=, strong=)` sets one table cell apart — `tone` is `accent`, `muted`, `success`, `warning` or `danger`, colours of the brand's `[table]` section, drawn in PDF, PNG, SVG, HTML, Word and PowerPoint

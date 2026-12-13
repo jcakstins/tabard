@@ -20,6 +20,7 @@ __all__ = [
     "UNCOVERED",
     "Outline",
     "Problem",
+    "Problems",
     "meeting",
     "shared",
     "too_small",
@@ -179,3 +180,17 @@ class Problem:
     def __str__(self) -> str:
         """The problem as one line: where, what, and why in brackets."""
         return f"{self.where}: {self.what} ({self.why})"
+
+
+class Problems(list[Problem]):
+    """The problems `lint()` and `save()` return: a list, which prints one problem a line.
+
+    >>> print(Problems([Problem("text overflows", "slide 3", "needs 714 pt, has 406 pt")]))
+    slide 3: text overflows (needs 714 pt, has 406 pt)
+    >>> print(Problems() or "no problems")
+    no problems
+    """
+
+    def __str__(self) -> str:
+        """Each problem as its own line."""
+        return "\n".join(map(str, self))

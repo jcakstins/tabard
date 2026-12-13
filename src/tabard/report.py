@@ -19,7 +19,7 @@ from .formats import size
 from .layouts import TITLES
 from .outputs import docx, paged, web
 from .pages import Pages, lay_out
-from .problems import Problem
+from .problems import Problems
 from .source import as_blocks
 from .webfonts import Fonts, check_fonts
 
@@ -258,7 +258,7 @@ class Report:
         sheet: str | None = None,
         show_safe: bool = False,
         fonts: Fonts = "embedded",
-    ) -> list[Problem]:
+    ) -> Problems:
         """Lay the report out and write it to `path` and each of `more`, its format by the suffix: `.pdf` one file;
         `.png` (pages to look at) and `.svg` one file per page beside it, numbered from 1 with as many digits as the
         last number: `report.png` gives `report-1.png`, ..., or `report-01.png`, ... from 10 pages; `.html` one web page
@@ -320,9 +320,9 @@ class Report:
         for file in files:
             file.parent.mkdir(parents=True, exist_ok=True)
             WRITERS[file.suffix.lower()](self, pages, file, mode, ppi, press, fonts)
-        return list(pages.problems)
+        return Problems(pages.problems)
 
-    def lint(self, *, mode: Literal["light", "dark"] = "light") -> list[Problem]:  # noqa: V105  (public API)
+    def lint(self, *, mode: Literal["light", "dark"] = "light") -> Problems:  # noqa: V105  (public API)
         """Lay the report out and say what is wrong with it, without writing a file.
 
         Args:
@@ -337,7 +337,7 @@ class Report:
             InvalidError: `mode` is not light or dark, the brand has no dark mode, a link to `#id` names no heading, or
                 the page layout needs an area not placed.
         """
-        return list(self._lay_out(mode, 0).problems)
+        return Problems(self._lay_out(mode, 0).problems)
 
     def _lay_out(self, mode: str, bleed: float, *, guide: bool = False) -> Pages:
         self._brand.color("background", mode)  # the mode is checked here, naming the allowed ones

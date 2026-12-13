@@ -33,6 +33,7 @@ from .problems import (
     TEXT_ON_TEXT,
     UNCOVERED,
     Problem,
+    Problems,
     meeting,
     shared,
     within,
@@ -70,7 +71,7 @@ type _Found = tuple[str, str, tuple[float, ...]]
 one run past an edge, in CSS pixels."""
 
 
-def check(file: Path) -> list[Problem]:
+def check(file: Path) -> Problems:
     """Open the saved HTML `file` in each of `VIEWPORTS`, in each colour mode it offers, and walk every live diagram
     the reader sees (each slide's, in a deck): every level, in each of `STATES`, and one told in scenes in `SCENES`.
 
@@ -148,7 +149,7 @@ def check(file: Path) -> list[Problem]:
     problems = [Problem(what, place, _why(states, size)) for (place, what), (states, size) in found.items()]
     if missing := missing_glyphs(file.read_text(encoding="utf-8")):  # each shows in the reader's fallback font
         problems.append(Problem(UNCOVERED, file.name, missing))
-    return sorted([*problems, *failed], key=str)
+    return Problems(sorted([*problems, *failed], key=str))
 
 
 def _load(page: "Page", file: Path) -> None:
