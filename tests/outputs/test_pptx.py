@@ -552,7 +552,8 @@ def test_the_logo_is_on_the_slide_master_once_and_a_layout_that_places_no_logo_h
     for name, data in saved.items():
         if name.startswith("ppt/slideLayouts/slideLayout") and name.endswith(".xml"):
             root = xml(data)
-            seen[root.find(f"{P}cSld").attrib["name"]] = (
+            [slide] = root.iter(f"{P}cSld")
+            seen[slide.attrib["name"]] = (
                 len(list(root.iter(f"{P}pic"))),
                 root.attrib.get("showMasterSp", "1"),
             )

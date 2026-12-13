@@ -2285,12 +2285,12 @@ def _svg_text(
     for path, key in keys.items():
         if path.suffix.lower() not in ICON_SUFFIXES:
             continue
-        lists = set()
+        lists: set[str] = set()
         for element in ElementTree.parse(path).getroot().iter():  # noqa: S314  (as `_picture`)
-            lists.update(element.attrib.get("font-family", "").split("\0"))
+            lists.add(element.attrib.get("font-family", ""))
             lists.update(FONT_FAMILY.findall(element.attrib.get("style", "")))
-        for families in sorted(lists - {""}):
-            names = [name.strip().strip("\"'") for name in families.split(",")]
+        for listed in sorted(lists - {""}):
+            names = [name.strip().strip("\"'") for name in listed.split(",")]
             specific = [name for name in names if name and name.casefold() not in GENERIC_FAMILIES]
             if specific and not any(name.casefold() in have for name in specific):
                 relative = path.relative_to(kit.folder).as_posix() if path.is_relative_to(kit.folder) else str(path)
