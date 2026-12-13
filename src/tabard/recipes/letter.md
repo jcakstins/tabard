@@ -1,7 +1,7 @@
 # Letter, memo, form: a report in a page layout
 
 A letter is a `tb.Report` with `layout="letter"` (DIN 5008 geometry: window envelope, fold and punch marks). The report's
-title is the subject, its date the letter's. `place(area=Markdown)` fills the areas, `add(...)` the text; two spaces at a
+title is the subject, its date the letter's. `place(address=Markdown, ...)` fills the areas, `add(...)` the text; two spaces at a
 line's end break the line.
 
 ```python

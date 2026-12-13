@@ -1,12 +1,17 @@
 """What `tabard help` and `tabard example` print: the recipes (the same text the plugin's skill carries, every script in
 them running clean), a kit's sizes, and a script per kind of document that runs as printed in every built-in theme."""
 
+import contextlib
+import inspect
+import io
 import re
 import runpy
+import tokenize
 from pathlib import Path
 
 import pytest
 
+import tabard as tb
 from tabard import Brand
 from tabard.cli import main
 
@@ -69,6 +74,37 @@ def test_every_script_in_a_recipe_runs_with_no_problems(topic, tmp_path, capsys)
         runpy.run_path(str(script), run_name="__main__")
         printed = capsys.readouterr().out
         assert printed.count("no problems") == code.count('or "no problems"'), printed
+
+
+def _keywords_tabard_takes() -> set[str]:
+    """Every keyword a public function or method of `tabard` takes, and every area a built-in layout has (a page's
+    areas are keywords of `Document.page` and `Report.place`)."""
+    names = set()
+    for name in tb.__all__:
+        exported = getattr(tb, name)
+        members = [exported, *(member for _, member in inspect.getmembers(exported, callable))]
+        for member in members:
+            with contextlib.suppress(TypeError, ValueError):  # a builtin or a type with no signature has no keywords
+                names.update(inspect.signature(member).parameters)
+    brand = Brand.load("tabard")
+    return names | {area for layout in (*brand.pages.values(), *brand.layouts.values()) for area in layout.areas}
+
+
+@pytest.mark.parametrize("topic", TOPICS)
+def test_a_keyword_shown_in_a_recipe_s_comment_or_prose_is_one_tabard_takes(topic):
+    """Only a recipe's script lines run, so a keyword in a comment or in backticks (`paper="a4" on tb.Document`) is
+    checked here: a name no function takes and no layout has is a recipe that teaches an argument that raises."""
+    text = (RECIPES / f"{topic}.md").read_text(encoding="utf-8")
+    prose = re.sub(r"```.*?```", "", text, flags=re.DOTALL)
+    shown = re.findall(r"`([^`\n]*=[^`\n]*)`", prose)
+    for block in re.findall(r"```python\n(.*?)```", text, re.DOTALL):
+        shown += [
+            token.string
+            for token in tokenize.generate_tokens(io.StringIO(block).readline)
+            if token.type == tokenize.COMMENT
+        ]
+    keywords = set(re.findall(r"(?<![\w.\-])([a-z_]+)=(?!=)", "\n".join(shown)))
+    assert keywords - _keywords_tabard_takes() == set()
 
 
 # the built-in theme's type scale, from its tabard.toml: a size is base x ratio^step (ratio 1.25; page base 10.5, slide

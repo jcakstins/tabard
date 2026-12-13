@@ -15,7 +15,7 @@ flyer.page(  # Markdown by area; two spaces at a line's end break it
     cta="£69 for six weeks. First class free.",
     contact="Book at fernhill.example  \nUnit 4, Quay Street, Bristol BS1 4XX",
 )  # picture=tb.image("photo.jpg", alt="...") fills the box under the title, cropped to it
-print(flyer.save("flyer.pdf") or "no problems")  # also .png to look at; paper="a4" on tb.Document for a larger one
+print(flyer.save("flyer.pdf") or "no problems")  # also .png to look at; format="a4" on tb.Document for a larger one
 
 prices = tb.Report("Prices 2027", layout="price-list")
 prices.place(note="Prices include VAT.")
