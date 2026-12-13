@@ -8,7 +8,7 @@ Options of `save()` on a `Report`, `Deck` or `Document` (PDF; bleed also PNG and
 | `marks=True` | crop marks where to cut, outside the bleed |
 | `sheet="a4"` | as many pages as fit side by side on each A4 sheet, cut apart along shared lines |
 | `duplex=True` | with a sheet: pages as front and back pairs, each sheet of backs mirrored behind its fronts |
-| `format=` | on the document: the paper by name (`FORMATS`) or size, `"85x55 mm"`, `"3.5x2 in"`; a layout scales to it |
+| `format=` | on the document: the paper by name (`FORMATS`) or size, `"85x55 mm"`, `"3.5x2 in"`, `"1080x1920 px"` (a pixel is a point; `social-story`, `social-square`, `social-portrait`, `social-link`; a PNG of one has exactly its pixels); a layout scales to it |
 
 ```python
 import tabard as tb

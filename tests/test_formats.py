@@ -13,6 +13,7 @@ import pytest
 from pypdf import PdfReader
 
 import tabard as tb
+from tabard import formats
 
 INCH = 25.4  # millimetres: the international inch
 POINTS = 72 / INCH  # points per millimetre: a point is 1/72 inch
@@ -133,8 +134,47 @@ def test_a_format_that_is_neither_names_the_closest(value, match):
 
 def test_every_name_is_its_own_format_and_none_is_a_turn_of_another_but_two_standard_names():
     turned = {(height, width): name for name, (width, height) in tb.FORMATS.items()}
-    twins = {tuple(sorted((name, turned[size]))) for name, size in tb.FORMATS.items() if size in turned}
+    twins = {
+        tuple(sorted((name, turned[size])))
+        for name, size in tb.FORMATS.items()
+        if size in turned and size[0] != size[1]
+    }  # a square is its own turn
     # ANSI B is tabloid upright and ledger across; a postcard is A6 across; any other turn is "<name> landscape"
     assert twins == {("ledger", "tabloid"), ("a6", "postcard")}
     assert len(set(tb.FORMATS.values())) == len(tb.FORMATS), "one name per size"
     assert all(math.isfinite(side) and side > 0 for size in tb.FORMATS.values() for side in size)
+
+
+# --- pixels: a pixel is a point, 1/72 in ------------------------------------------------------------------------------
+
+SOCIAL = {  # name: width and height in pixels, as the post is made
+    "social-square": (1080, 1080),
+    "social-portrait": (1080, 1350),
+    "social-story": (1080, 1920),
+    "social-link": (1200, 630),
+}
+
+
+@pytest.mark.parametrize(("name", "pixels"), SOCIAL.items())
+def test_the_social_formats_are_their_pixels_at_a_point_to_the_pixel(name, pixels):
+    assert tb.FORMATS[name] == pytest.approx((pixels[0] * INCH / 72, pixels[1] * INCH / 72), abs=1e-9)
+
+
+def test_a_size_in_px_is_a_size_in_points():
+    assert formats.size("1080x1350 px") == pytest.approx((1080 * INCH / 72, 1350 * INCH / 72), abs=1e-9)
+    assert formats.points("1080x1350 px") == (1080, 1350)
+
+
+@pytest.mark.parametrize(
+    ("value", "expected"),
+    [
+        pytest.param("1080x1080 px", True, id="a size in px"),
+        pytest.param("social-story", True, id="a named pixel format"),
+        pytest.param("Social-Link landscape", True, id="any case, turned"),
+        pytest.param("a4", False, id="paper"),
+        pytest.param("85x55 mm", False, id="millimetres"),
+        pytest.param("3.5x2 in", False, id="inches"),
+    ],
+)
+def test_a_format_in_pixels_is_known_by_its_unit_or_its_name(value, expected):
+    assert formats.in_pixels(value) is expected

@@ -211,6 +211,45 @@ def test_a_logo_area_naming_a_logo_the_kit_has_not_fails_at_load(card_kit):
         tb.Brand.load(card_kit)
 
 
+PIXEL_POSTS = {  # a format, and the pixels a PNG of it has
+    "1080x1080 px": (1080, 1080),
+    "social-square": (1080, 1080),
+    "social-portrait": (1080, 1350),
+    "social-story": (1080, 1920),
+    "social-link": (1200, 630),
+    "1200x630 px landscape": (1200, 630),
+}
+
+
+@pytest.mark.parametrize(("format_", "pixels"), PIXEL_POSTS.items(), ids=PIXEL_POSTS.keys())
+def test_a_document_in_a_pixel_format_saved_as_png_has_exactly_those_pixels(format_, pixels, tmp_path, kit):
+    post = tb.Document("Post", brand=kit, format=format_)
+    post.page(layout="label", word="A")
+    assert post.save(tmp_path / "post.png") == []
+    with PILImage.open(tmp_path / "post-1.png") as page:
+        assert page.size == pixels
+
+
+def test_a_layout_drawn_for_pixels_saved_as_png_has_exactly_those_pixels(tmp_path, light_only_kit):
+    layout = STRIP.format(left=0, width=100).replace('paper = "8.6x2 in"', 'paper = "social-square"')
+    kit = light_only_kit(tmp_path / "kit", **{f"{FOLDER}/post.toml": layout})
+    post = tb.Document("Post", brand=kit)
+    post.page(layout="post", word="A")
+    post.save(tmp_path / "post.png")
+    with PILImage.open(tmp_path / "post-1.png") as page:
+        assert page.size == (1080, 1080)
+
+
+def test_a_png_of_paper_still_has_the_default_resolution_and_a_ppi_still_overrides(tmp_path, kit):
+    page = tb.Document("Page", brand=kit, format="a6")
+    page.page(layout="label", word="A")
+    page.save(tmp_path / "a6.png")
+    page.save(tmp_path / "half.png", ppi=72)
+    with PILImage.open(tmp_path / "a6-1.png") as normal, PILImage.open(tmp_path / "half-1.png") as small:
+        assert normal.size == pytest.approx((105 / 25.4 * 144, 148 / 25.4 * 144), abs=1)
+        assert small.size == pytest.approx((105 / 25.4 * 72, 148 / 25.4 * 72), abs=1)
+
+
 @pytest.fixture
 def kit(tmp_path, light_only_kit) -> Path:
     """A made-up kit with a tag's front and back and a swatch (drawn for a business card), a poster (drawn on A4) and

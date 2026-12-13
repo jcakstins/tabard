@@ -77,7 +77,7 @@ card.save("card.png")
 | Suffix | What you get |
 |---|---|
 | `.pdf` | vector pages, real text, the brand's fonts inside |
-| `.png` | one picture per page or slide (`name-1.png`, ...; from 10 pages `name-01.png`, ..., so they sort): previews to look at |
+| `.png` | one picture per page or slide, always numbered, even a single page: `post.png` is saved as `post-1.png` (`name-1.png`, ...; from 10 pages `name-01.png`, ..., so they sort): previews to look at; 144 pixels per inch, or 72 for a format in `px` (`social-story`: exactly 1080 by 1920 pixels) |
 | `.svg` | one vector picture per page or slide |
 | `.html` | a report: one page that reflows; a deck: one file to present from (arrow keys, N for notes, D for dark) |
 

@@ -13,11 +13,11 @@ from .. import engine
 from ..blocks import POINTS_PER_MM
 from ..brand import Brand
 from ..errors import InvalidError
-from ..formats import size
+from ..formats import POINTS_PER_INCH, size
 from ..pages import Pages
 from .html import standalone_svg
 
-__all__ = ["MARK_GAP", "MARK_LENGTH", "MARK_STROKE", "PNG_PPI", "Press", "check_ppi", "press", "write"]
+__all__ = ["MARK_GAP", "MARK_LENGTH", "MARK_STROKE", "PNG_PPI", "Press", "press", "resolution", "write"]
 
 PNG_PPI = 144.0
 """The resolution of PNG pages unless `save` names one, in pixels per inch: twice the 72 points of an inch, sharp on a
@@ -50,14 +50,22 @@ class Press:
     guide: bool = False
 
 
-def check_ppi(ppi: float) -> None:
-    """Check a resolution a caller gives, before anything is laid out.
+def resolution(ppi: float | None, *, pixels: bool) -> float:
+    """The resolution of a PNG page, checked before anything is laid out: `ppi` as the caller gives it; without one, 72
+    for paper in pixels (`formats.in_pixels`: a pixel to each point, so the page has exactly its pixels), else
+    `PNG_PPI`.
+
+    Returns:
+        The pixels per inch.
 
     Raises:
         InvalidError: `ppi` is not above 0.
     """
+    if ppi is None:
+        return float(POINTS_PER_INCH) if pixels else PNG_PPI
     if not ppi > 0:
         raise InvalidError(f"ppi {ppi!r} is not above 0: give the pixels per inch, such as {PNG_PPI:g}")
+    return ppi
 
 
 def press(suffix: str, *, bleed: float, marks: bool, sheet: str | None, duplex: bool, show_safe: bool = False) -> Press:

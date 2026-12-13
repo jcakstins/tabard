@@ -371,6 +371,8 @@ class Layout:
     """A page layout's without a flow: the paper it is drawn for, its width and height in millimetres; on another its
     boxes and its text scale with it (`scale`; text never below the kit's minimum). None: the kit's paper, drawn as it
     is on any."""
+    pixels: bool = False
+    """Whether `paper` is a size in pixels (`formats.in_pixels`): a PNG of its page has exactly its pixels."""
     sizes: Mapping[str, float] = field(default_factory=lambda: MappingProxyType({}), compare=False)
     """The kit's type sizes on the layout's medium in points, by name (`Brand.size`), and its `minimum`, for the
     listing: the brand gives them; empty for a layout read on its own."""
@@ -756,6 +758,7 @@ class _Reader:
             next=follows,
             title=self.check(self.choice, "title", top["title"], TITLES, otherwise=None) if "title" in top else None,
             paper=paper,
+            pixels=paper is not None and formats.in_pixels(top["paper"]),
         )
 
     def paper(self, key: str, value: object) -> tuple[float, float]:

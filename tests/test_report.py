@@ -1102,6 +1102,14 @@ def test_a_title_band_or_cover_is_the_kits_primary_colour_unless_the_kit_says_ot
     assert (right - left, bottom - top) > (100, 20)  # a block of it across the page, not a speck of text
 
 
+def test_a_report_in_a_pixel_format_saved_as_png_has_exactly_those_pixels(tmp_path):
+    report = tb.Report("Story", format="1080x1920 px", title_block="plain")
+    report.add("Words.")
+    report.save(tmp_path / "story.png")
+    with Image.open(tmp_path / "story-1.png") as page:
+        assert page.size == (1080, 1920)
+
+
 def test_the_full_looks_band_still_runs_edge_to_edge(tmp_path, painted):
     brand = tb.Brand.load().replace({"page": {"title": "band"}})
     assert tb.Report("Screen", brand=brand, plain=False).save(tmp_path / "r.png", ppi=PPI) == []

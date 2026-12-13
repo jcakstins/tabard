@@ -15,7 +15,7 @@ from .brand import Brand
 from .charts import Chart
 from .drawing import Figure
 from .errors import BrandError, InvalidError, unknown
-from .formats import size
+from .formats import in_pixels, size
 from .layouts import TITLES
 from .outputs import docx, paged, web
 from .pages import Pages, lay_out
@@ -154,7 +154,8 @@ class Report:
         self._layouts = (
             (pages[first], pages[later]) if layout is None else (pages[layout], pages[pages[layout].next or layout])
         )
-        self._paper = size(self._brand.page.paper if format is None else format)
+        self._format = self._brand.page.paper if format is None else format
+        self._paper = size(self._format)
         margin, gap = (self._brand.space(n, "page") for n in ("margin", "gap"))
         problems = [
             f"{one.file}: {problem}"
@@ -252,7 +253,7 @@ class Report:
         path: str | Path,
         *more: str | Path,
         mode: Literal["light", "dark"] | None = None,
-        ppi: float = paged.PNG_PPI,
+        ppi: float | None = None,
         bleed: float = 0,
         marks: bool = False,
         sheet: str | None = None,
@@ -282,7 +283,9 @@ class Report:
             mode: The brand's light or dark colours. Without one, a PDF, PNG, SVG or Word file is light and an HTML page
                 carries every mode the brand has, with a switch, opening in the reader's own setting; with one, an HTML
                 page carries that mode only.
-            ppi: A PNG page's resolution, in pixels per inch (72 draws a point as a pixel); other formats ignore it.
+            ppi: A PNG page's resolution, in pixels per inch (72 draws a point as a pixel). Without one: 144, or
+                72 for a format in pixels (`social-story`, "1080x1920 px"), so the PNG has exactly its pixels. Other
+                formats ignore it.
             bleed: Millimetres of bleed on every side of each page (PDF, PNG, SVG).
             marks: Crop marks at each page's corners (PDF).
             sheet: The format of the sheet to set the pages on, side by side (PDF).
@@ -306,7 +309,7 @@ class Report:
                 file that is not a PDF or PNG, or with marks or a sheet.
         """
         files = [Path(one) for one in (path, *more)]
-        paged.check_ppi(ppi)
+        ppi = paged.resolution(ppi, pixels=self._in_pixels())
         check_fonts(fonts)
         for file in files:  # a press is the same for every file it is allowed for: checked for each, kept once
             if file.suffix.lower() not in WRITERS:
@@ -321,6 +324,9 @@ class Report:
             file.parent.mkdir(parents=True, exist_ok=True)
             WRITERS[file.suffix.lower()](self, pages, file, mode, ppi, press, fonts)
         return Problems(pages.problems)
+
+    def _in_pixels(self) -> bool:
+        return in_pixels(self._format)
 
     def lint(self, *, mode: Literal["light", "dark"] = "light") -> Problems:  # noqa: V105  (public API)
         """Lay the report out and say what is wrong with it, without writing a file.

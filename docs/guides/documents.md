@@ -102,8 +102,8 @@ optional = true
 ## Paper sizes
 
 `format=` on `Report`, `Deck` and `Document`, `[page] paper` in a kit and `paper` in a page layout take one string: a
-name of `tb.FORMATS`, or a size, `"85x55 mm"` or `"3.5x2 in"`; then `landscape` or `portrait` turns it (`"a4
-landscape"`). Names, each in its usual orientation (paper and envelopes upright; cards, postcards and slides across):
+name of `tb.FORMATS`, or a size, `"85x55 mm"`, `"3.5x2 in"` or `"1080x1080 px"`; then `landscape` or `portrait` turns it
+(`"a4 landscape"`). Names, each in its usual orientation (paper and envelopes upright; cards, postcards and slides across):
 
 | Names | Standard |
 |---|---|
@@ -113,6 +113,12 @@ landscape"`). Names, each in its usual orientation (paper and envelopes upright;
 | `business-card` (85 by 55 mm), `us-business-card` (3.5 by 2 in), `id-1` (85.60 by 53.98 mm) | custom; ISO/IEC 7810 |
 | `postcard` (A6 across), `us-postcard` (6 by 4 in) | ISO 216; custom |
 | `16:9`, `16:10`, `4:3` | slides 7.5 in tall: PowerPoint's Widescreen and Standard |
+| `social-square` (1080 by 1080 px), `social-portrait` (1080 by 1350), `social-story` (1080 by 1920), `social-link` (1200 by 630) | the usual sizes of a post, a story and a link card |
+
+**Pixels.** A pixel (`px`) is a point, 1/72 in: `"1080x1080 px"` is 15 in square. A PNG of a document in pixels is saved
+at 72 pixels per inch when `ppi` is not given, so it has exactly its pixels (`save("post.png")` makes a 1080 by 1920 image
+of `social-story`); a PDF of it is 1080 by 1920 points, and text sizes in its layouts are points, which are its pixels.
+Any other format's PNG is 144 pixels per inch unless `ppi=` says otherwise.
 
 A deck's slides: `tb.Deck(..., format="4:3")` or `"a4 landscape"`; its layouts are grids, so they fit any shape. A
 report on another paper: `tb.Report(..., format="a5")`; its page layouts must fit it (`BrandError` names the box that

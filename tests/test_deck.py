@@ -13,6 +13,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from PIL import Image as PILImage
 from pptx import Presentation
 from pptx.enum.shapes import MSO_SHAPE_TYPE
 from pypdf import PdfReader
@@ -198,6 +199,14 @@ def test_an_svg_slide_brings_a_pictures_drawing_and_never_a_script(tmp_path, svg
     saved = (tmp_path / "deck-1.svg").read_text(encoding="utf-8")
     assert "data:image/svg+xml" not in saved, "the picture is drawn inline"
     assert "tabard-ran" not in saved
+
+
+def test_a_deck_in_a_pixel_format_saved_as_png_has_exactly_those_pixels(tmp_path):
+    deck = tb.Deck("Link card", format="social-link")
+    deck.slide("A link card", "Words.")
+    deck.save(tmp_path / "card.png")
+    with PILImage.open(tmp_path / "card-1.png") as page:
+        assert page.size == (1200, 630)
 
 
 def test_png_writes_one_numbered_file_per_slide(tmp_path):

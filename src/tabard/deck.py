@@ -34,7 +34,7 @@ from .brand import HEADLINE, SLIDE, Brand
 from .charts import Chart
 from .drawing import Figure
 from .errors import InvalidError, unknown
-from .formats import points
+from .formats import in_pixels, points
 from .layouts import BODY, SAMPLE_PHOTO, TITLE, Layout
 from .outputs import paged, pptx, slideshow
 from .pages import Pages, lay_out_deck
@@ -119,6 +119,7 @@ class Deck:
             BrandError: the brand cannot be found or fails its checks.
         """
         self._front = front(title, author=author, date=date)
+        self._format = format
         self._paper = points(format)
         self._brand = Brand.load(brand)
         self._slides: list[Slide] = []
@@ -184,7 +185,7 @@ class Deck:
         path: str | Path,
         *more: str | Path,
         mode: Literal["light", "dark"] | None = None,
-        ppi: float = paged.PNG_PPI,
+        ppi: float | None = None,
         fonts: Fonts = "embedded",
     ) -> Problems:
         """Lay the deck out and write it to `path` and each of `more`, its format by the suffix: `.pdf` one page per
@@ -205,7 +206,9 @@ class Deck:
             mode: The brand's light or dark colours. Without one, a PDF, PNG, SVG or PowerPoint file is light and an
                 HTML file carries every mode the brand has, with a switch, opening in the reader's own setting; with
                 one, an HTML file carries that mode only.
-            ppi: A PNG slide's resolution, in pixels per inch (72 draws a point as a pixel); other formats ignore it.
+            ppi: A PNG slide's resolution, in pixels per inch (72 draws a point as a pixel). Without one: 144, or
+                72 for a format in pixels (`social-story`, "1080x1920 px"), so the PNG has exactly its pixels. Other
+                formats ignore it.
             fonts: Where an HTML file's fonts come from: `embedded` (the brand's files inside it) or `host` (no
                 `@font-face`: its text names the brand's family, then the generic one, for the host's own rules
                 to draw; its policy loads fonts from its own origin, where a diagram's download fetches them to
@@ -222,7 +225,7 @@ class Deck:
                 in a side).
         """
         files = [Path(one) for one in (path, *more)]
-        paged.check_ppi(ppi)
+        ppi = paged.resolution(ppi, pixels=self._in_pixels())
         check_fonts(fonts)
         for file in files:
             if file.suffix.lower() not in WRITERS:
@@ -234,6 +237,9 @@ class Deck:
             file.parent.mkdir(parents=True, exist_ok=True)
             WRITERS[file.suffix.lower()](self, pages, file, mode, ppi, fonts)
         return Problems(pages.problems)
+
+    def _in_pixels(self) -> bool:
+        return in_pixels(self._format)
 
     def lint(self, *, mode: Literal["light", "dark"] = "light") -> Problems:  # noqa: V105  (public API)
         """Lay the deck out and say what is wrong with it, without writing a file.

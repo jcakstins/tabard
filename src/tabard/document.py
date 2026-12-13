@@ -13,7 +13,7 @@ from typing import Literal
 from .blocks import POINTS_PER_MM, Image, Text, front, image, markdown, words
 from .brand import Brand
 from .errors import BrandError, InvalidError, unknown
-from .formats import size
+from .formats import in_pixels, size
 from .layouts import SAMPLE_PHOTO, Layout
 from .outputs import paged, pptx, proof
 from .pages import Pages, lay_out
@@ -170,7 +170,7 @@ class Document:
         path: str | Path,
         *more: str | Path,
         mode: Literal["light", "dark"] | None = None,
-        ppi: float = paged.PNG_PPI,
+        ppi: float | None = None,
         bleed: float = 0,
         marks: bool = False,
         sheet: str | None = None,
@@ -204,7 +204,9 @@ class Document:
             *more: More files to write from the same layout, each in its format (`save("c.pdf", "c.png")`).
             mode: The brand's light or dark colours. Without one, a PDF, PNG, SVG or PowerPoint file is light and an
                 HTML page carries every mode the brand has, with a switch, opening in the reader's own setting.
-            ppi: A PNG page's resolution, in pixels per inch; other formats ignore it.
+            ppi: A PNG page's resolution, in pixels per inch (72 draws a point as a pixel). Without one: 144, or
+                72 for a format in pixels (`social-story`, "1080x1920 px"), so the PNG has exactly its pixels. Other
+                formats ignore it.
             bleed: Millimetres of bleed on every side of each page (PDF, PNG, SVG); 3 is a print shop's usual.
             marks: Crop marks at each page's corners (PDF).
             sheet: The format of the sheet to set the pages on, side by side (PDF).
@@ -229,7 +231,7 @@ class Document:
                 side).
         """
         files = [Path(one) for one in (path, *more)]
-        paged.check_ppi(ppi)
+        ppi = paged.resolution(ppi, pixels=self._in_pixels())
         check_fonts(fonts)
         for file in files:  # a press is the same for every file it is allowed for: checked for each, kept once
             if file.suffix.lower() not in WRITERS:
@@ -249,6 +251,14 @@ class Document:
             file.parent.mkdir(parents=True, exist_ok=True)
             WRITERS[file.suffix.lower()](self, pages, file, mode, press, ppi, fonts)
         return Problems(pages.problems)
+
+    def _in_pixels(self) -> bool:
+        """Whether the paper is in pixels: the format, else the first page's layout's paper, else the kit's."""
+        if self._format is not None:
+            return in_pixels(self._format)
+        if self._pages and self._pages[0][0].paper is not None:
+            return self._pages[0][0].pixels
+        return in_pixels(self._brand.page.paper)
 
     def lint(self, *, mode: Literal["light", "dark"] = "light") -> Problems:  # noqa: V105  (public API)
         """Lay the document out and say what is wrong with it, without writing a file.
