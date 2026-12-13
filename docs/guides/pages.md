@@ -23,7 +23,13 @@ the kit's `primary`, its logo is drawn in the variant a band needs ([Bands and p
 import tabard as tb
 
 flyer = tb.Document("Beginners' course")
-flyer.page(layout="flyer", title="Never tried it? Start here.", body="Six weeks from scratch.", cta="First class free.")
+flyer.page(
+    layout="flyer",
+    title="Never tried it? Start here.",
+    body="Six weeks from scratch.",
+    cta="First class free.",
+    contact="Book at fernhill.example",
+)
 print(flyer.save("flyer.pdf") or "no problems")
 
 post = tb.Document("Open mat", format="social-square")
