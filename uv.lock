@@ -3176,8 +3176,10 @@ source = { editable = "." }
 
 [package.optional-dependencies]
 all = [
+    { name = "axe-playwright-python" },
     { name = "matplotlib" },
     { name = "mini-racer" },
+    { name = "playwright" },
 ]
 charts = [
     { name = "mini-racer" },
@@ -3250,7 +3252,7 @@ requires-dist = [
     { name = "mini-racer", marker = "extra == 'diagrams'", specifier = ">=0.14.1" },
     { name = "mini-racer", marker = "extra == 'mermaid'", specifier = ">=0.14.1" },
     { name = "playwright", marker = "extra == 'check'", specifier = ">=1.55.0" },
-    { name = "tabard", extras = ["charts", "diagrams", "matplotlib", "mermaid"], marker = "extra == 'all'" },
+    { name = "tabard", extras = ["charts", "check", "diagrams", "matplotlib", "mermaid"], marker = "extra == 'all'" },
 ]
 provides-extras = ["charts", "diagrams", "mermaid", "matplotlib", "check", "all"]
 

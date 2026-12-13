@@ -129,7 +129,7 @@ nothing meanwhile (`pip install -v` or `uv pip install -v` shows the compiler's 
 installs in seconds.
 
 `tabard` alone makes reports, decks and documents in every format; the extras `charts`, `diagrams`, `mermaid` and
-`matplotlib` (`all` is the four) add what draws charts and diagrams, `check` the browser check
+`matplotlib` add what draws charts and diagrams, `check` the browser check (`all` is every extra)
 ([Getting started](docs/guides/getting-started.md#install)). Mermaid's own files ship inside tabard; the `mermaid`
 extra adds only V8.
 

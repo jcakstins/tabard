@@ -36,6 +36,6 @@ print(brand.pages["card-front"])   a layout's areas: box in mm, size in pt, alig
   report, `.html`. The format is the suffix.
 - **Extras:** charts need `pip install "tabard[charts]"`, diagrams `"tabard[diagrams]"`, Mermaid diagrams
   (`tb.Diagram.from_mermaid`, any kind, experimental) `"tabard[mermaid]"`, `tb.chart()` `"tabard[matplotlib]"`
-  (`"tabard[all]"`: the four); without one, the first chart or diagram raises `ExtraError` naming it.
+  (`"tabard[all]"`: every extra); without one, the first chart or diagram raises `ExtraError` naming it.
 - **A kit** is a folder with a `tabard.toml`; `brand="folder"` on any document, or `TABARD_BRAND`, or the nearest
   `tabard.toml`. Change the look in the kit, never in the script.

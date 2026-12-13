@@ -61,9 +61,9 @@ check = [
     "axe-playwright-python==0.1.10",
     "playwright>=1.55.0",
 ]
-# everything that draws; not `check`, a QA tool that also needs a browser download
+# every extra (`tabard check` also needs `playwright install chromium-headless-shell`, a download pip does not do)
 all = [
-    "tabard[charts,diagrams,matplotlib,mermaid]",
+    "tabard[charts,check,diagrams,matplotlib,mermaid]",
 ]
 
 # maturin builds the Rust extension `tabard._native._core` (crates/python) and packs it with the Python code of src/

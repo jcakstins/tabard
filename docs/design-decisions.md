@@ -844,8 +844,9 @@ The site makes no third-party request: it is set in the built-in theme's own fon
 `pip install tabard` has no dependency: the Rust extension makes reports, decks and documents in every format, Office
 included. mini-racer (V8, about 64 MB installed, half of the old install) is needed only to lay out diagrams (ELK) and
 draw charts (Vega), so it is an extra, named twice by what it gives: `charts` and `diagrams` carry the same pin, and a
-user types the name of what they draw. `matplotlib` and `check` stay as they were. `all` is everything that draws
-(`charts`, `diagrams`, `matplotlib`), not `check`: a QA tool that needs a browser download of its own (about 220 MB).
+user types the name of what they draw. `matplotlib` and `check` stay as they were. `all` is every extra, `check`
+included (owner, 2026-12-13: a user who installed `all` and found `tabard check` unusable had to guess two packages; pip
+installs only the small Python package, the browser (about 220 MB) stays a `playwright install` that `check` names).
 A feature without its extra raises `ExtraError` (also a `ModuleNotFoundError`) where it first needs it, naming the
 command that installs it (`errors.missing`, one message for every extra); `tabard brand check` leaves the diagram out of
 the specimen and says so. Vega, ELK and Lucide stay in the core wheel (under 1 MB): an extra cannot remove package data,

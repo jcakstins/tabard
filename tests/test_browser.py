@@ -5,8 +5,10 @@ crowded documents that must come back clean and on planted overlaps it must repo
 """
 
 import sys
+from importlib import metadata
 
 import pytest
+from packaging.requirements import Requirement
 
 import tabard as tb
 from tabard.cli import main
@@ -53,3 +55,15 @@ def test_without_its_browser_check_names_the_command_that_installs_it(saved, tmp
     monkeypatch.setenv("PLAYWRIGHT_BROWSERS_PATH", str(tmp_path / "no-browsers"))  # where Playwright finds none
     assert main(["check", str(saved)]) == 1
     assert "playwright install chromium-headless-shell" in capsys.readouterr().err
+
+
+def test_the_all_extra_installs_every_other_extra():
+    """`pip install "tabard[all]"` is all of it: charts, diagrams, Mermaid, matplotlib and what `tabard check` needs."""
+    requirements = [Requirement(line) for line in metadata.requires("tabard") or []]
+    included = {
+        extra
+        for requirement in requirements
+        if requirement.name == "tabard" and requirement.marker and requirement.marker.evaluate({"extra": "all"})
+        for extra in requirement.extras
+    }
+    assert included == set(metadata.metadata("tabard").get_all("Provides-Extra")) - {"all"}
