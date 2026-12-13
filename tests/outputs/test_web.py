@@ -415,3 +415,17 @@ def test_text_in_a_chart_stays_text(tmp_path, page):
     assert len(saved.all("script")) == 1 + len(chart_scripts()) + 1  # the switch's, the engine's, the live charts'
     [metadata, _] = saved.all(f"{SVG}metadata")
     assert json.loads(metadata.text or "")["data"]["values"][0]["quay"] == HOSTILE
+
+
+def test_a_cell_is_in_its_tone_and_strong_in_the_html(tmp_path, page):
+    report = tb.Report("Cells")
+    report.add(tb.table([[tb.cell("Late", tone="danger", strong=True), "Early"]], columns=["State", "Other"]))
+    assert report.save(tmp_path / "cells.html") == []
+    saved = page(tmp_path / "cells.html")
+    late, early = saved.all("td")
+    assert "--table-danger" in late.get("style", "")
+    assert [child.tag for child in late] == ["strong"]
+    assert late[0].text == "Late"
+    assert early.get("style") is None
+    assert len(early) == 0
+    assert "--table-danger:" in saved.css, "the brand's colour for the tone is a property of the page"

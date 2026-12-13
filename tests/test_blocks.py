@@ -26,6 +26,7 @@ from tabard.blocks import (
     Table,
     Text,
     as_block,
+    cell_look,
     markdown,
 )
 
@@ -152,6 +153,18 @@ class Frame:
 def test_a_table_takes_dicts_lists_or_a_frame(rows, columns, expected):
     made = tb.table(rows, columns=columns, caption="Latency")
     assert (made.columns, made.rows, made.caption) == (*expected, "Latency")
+
+
+def test_a_cell_keeps_its_tone_and_strength_in_a_table_and_reads_as_its_text():
+    late = tb.cell("Late", tone="danger", strong=True)
+    made = tb.table([[late, 3], ["Early", 4]], columns=["state", "n"])
+    assert made.rows == (("Late", "3"), ("Early", "4"))  # as text it is its text: columns still align by it
+    assert (cell_look(made.rows[0][0]), cell_look(made.rows[1][0])) == (("danger", True), (None, False))
+
+
+def test_a_cell_names_a_tone_the_brand_has():
+    with pytest.raises(InvalidError, match="tone 'red' is not one of 'accent'"):
+        tb.cell("x", tone="red")  # type: ignore[arg-type]  # the point: a wrong value raises at once
 
 
 def test_a_figure_takes_anything_that_draws_itself():

@@ -213,6 +213,7 @@ page of its own and what `add` adds starts on the next; without one, the report 
 | `tb.metric(value, label, change=)`, `tb.metrics(*metrics)` | numbers to read at a glance, in a row |
 | `tb.note(text, kind=, title=)` | a call-out: `info`, `success`, `warning` or `danger` |
 | `tb.table(rows, columns=, caption=)` | rows as lists or dicts; in a report's HTML a "Download CSV" link under it |
+| `tb.cell(text, tone=, strong=)` | a table cell set apart (`tone="danger"`: `accent`, `muted`, `success`, `warning`, `danger`, colours of the brand's `[table]`; `strong=True`) |
 | `tb.card(title, text)` | a small box with a title |
 | `tb.columns(*items)` | items side by side |
 | `tb.figure(source, caption=)` | a chart, a diagram or a matplotlib figure |

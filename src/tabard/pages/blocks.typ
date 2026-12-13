@@ -217,6 +217,11 @@
     set par(leading: style.text.line_spacing * 1em)
     body
   }
+  // a cell's own tone (a colour of `[table]`) and strength; plain cells are as the table's text
+  let cell(value, look) = {
+    let shown = if look.tone != none { text(fill: rgb(s.at(look.tone)), value) } else { text(value) }
+    if look.strong { text(weight: style.text.strong_weight, shown) } else { shown }
+  }
   let rows(from, to) = table(
     columns: t.widths.map(pt),
     align: (x, _) => if t.numeric.at(x) { right } else { left },
@@ -228,8 +233,8 @@
       if x == 0 { row-start(0, cell) } else { cell }
     })),
     ..t.rows.slice(from, to).enumerate(start: from).map(((y, cells)) => (
-      row-start(y + 1, [#metadata((table: t.mark, row: y)) <tabard-split>] + text(cells.first())),
-      ..cells.slice(1).map(cell => text(cell)),
+      row-start(y + 1, [#metadata((table: t.mark, row: y)) <tabard-split>] + cell(cells.first(), t.looks.at(y).first())),
+      ..cells.slice(1).enumerate(start: 1).map(((x, value)) => cell(value, t.looks.at(y).at(x))),
     )).flatten(),
   )
   // the caption says where it lands too (as row -1): it stays on the last rows' page

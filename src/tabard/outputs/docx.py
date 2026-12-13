@@ -33,6 +33,7 @@ from ..blocks import (
     Run,
     Table,
     Text,
+    cell_look,
     points,
     prose,
     top_level,
@@ -953,7 +954,11 @@ class _Report:
             for x, value in enumerate(values):
                 align = '<w:jc w:val="right"/>' if table.numeric[x] else ""
                 last = WITH_NEXT * (kept and y == len(table.rows))
-                content = self.words((Run(value),), style, before=0, extra=last, later=align, name=named.key)
+                tone, strong = cell_look(value)
+                shown = replace(style, color=getattr(look, tone) if tone else style.color)
+                if strong:
+                    shown = replace(shown, weight=self.text.strong_weight)
+                content = self.words((Run(value),), shown, before=0, extra=last, later=align, name=named.key)
                 rule = look.border if y > 0 else ""  # a rule over every row but the header
                 drawn = _eighths(self.rule) / EIGHTHS if rule else 0  # the rule as Word draws it, over the row
                 held, depth = self.room(style)

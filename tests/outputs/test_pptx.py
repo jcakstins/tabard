@@ -484,3 +484,17 @@ def test_a_deck_without_notes_has_no_notes_master(tmp_path):
     files = parts(tmp_path / "short.pptx")
     assert not [name for name in files if "notes" in name.lower()]
     assert next(itertools.islice(xml(files["ppt/presentation.xml"]).iter(f"{P}notesMasterIdLst"), 1), None) is None
+
+
+def test_a_cell_is_a_run_in_its_tone_and_strength_in_powerpoint(tmp_path):
+    look = tb.Brand.load().style("table", "light", "slide")
+    deck = tb.Deck("Cells")
+    deck.slide("Status", tb.table([[tb.cell("Late", tone="danger", strong=True), "Early"]], columns=["State", "Other"]))
+    deck.save(tmp_path / "cells.pptx")
+    slide = xml(parts(tmp_path / "cells.pptx")["ppt/slides/slide1.xml"])
+    runs = {run.find(f"{A}t").text: run.find(f"{A}rPr") for run in slide.iter(f"{A}r")}
+    assert runs["Late"].find(f"{A}solidFill/{A}srgbClr").attrib["val"] == look.danger[1:].upper()
+    assert look.danger[1:].upper() not in ElementTree.tostring(runs["Early"], encoding="unicode").upper()
+    assert runs["Late"].find(f"{A}latin").attrib["typeface"] != runs["Early"].find(f"{A}latin").attrib["typeface"], (
+        "strong: the brand's strong weight is another face"
+    )

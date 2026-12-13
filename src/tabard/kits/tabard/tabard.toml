@@ -215,6 +215,11 @@ stripes = false
 stripe = "sunken"
 border = "border"
 size = "table"
+accent = "secondary"     # the colours of a `tb.cell(text, tone=...)`
+muted = "text-muted"
+success = "positive"
+warning = "caution"
+danger = "negative"
 split-rows = 2           # a table too long for a page splits leaving at least this many rows on each page
 
 [note]                   # each kind's colour (the note's outline); its fill is that role's -soft

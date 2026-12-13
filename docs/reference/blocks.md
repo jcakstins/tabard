@@ -10,6 +10,8 @@ What a report, a slide or a summary takes besides Markdown strings. [Reports](..
 
 ::: tabard.table
 
+::: tabard.cell
+
 ::: tabard.card
 
 ::: tabard.columns

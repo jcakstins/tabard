@@ -102,7 +102,7 @@ once, with what it needs and has (`slide 3 'Error budget...', area body: content
 400 pt)`); content that runs onto another page is `content overflows the slide`.
 
 Blocks are functions: `tb.note(text, kind="info"|"success"|"warning"|"danger", title=)`, `tb.metric(value, label,
-change=)`, `tb.metrics(*metrics)`, `tb.card(title, text)`, `tb.columns(*items)`, `tb.table(rows, columns=, caption=)`,
+change=)`, `tb.metrics(*metrics)`, `tb.card(title, text)`, `tb.columns(*items)`, `tb.table(rows, columns=, caption=)` (a cell set apart: `tb.cell(text, tone=, strong=)`; the tones are `[table]`'s colours),
 `tb.figure(source, caption=)`, `tb.image(path, alt=, caption=)` (alt required), `tb.page_break()` (a report's: what
 follows starts the next page, weak as Typst's; refused in columns and on a slide, and a summary it runs over is a
 problem). A Markdown hard break (two spaces or `\` at a line's end) is a line break in every output. Every value is shown as written (a

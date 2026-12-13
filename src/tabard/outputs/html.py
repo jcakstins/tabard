@@ -42,6 +42,7 @@ from ..blocks import (
     Run,
     Table,
     Text,
+    cell_look,
     points,
 )
 from ..brand import RASTERS, ROLES, SPACES, STYLES, Brand
@@ -479,12 +480,17 @@ def _table(block: Table) -> str:
         f'<th scope="col"{_number(numeric[index])}>{_escape(name)}</th>' for index, name in enumerate(block.columns)
     )
     body = "".join(
-        "<tr>"
-        + "".join(f"<td{_number(numeric[index])}>{_escape(cell)}</td>" for index, cell in enumerate(row))
-        + "</tr>"
-        for row in block.rows
+        "<tr>" + "".join(_td(cell, numeric[index]) for index, cell in enumerate(row)) + "</tr>" for row in block.rows
     )
     return f"<table>{caption}<thead><tr>{head}</tr></thead><tbody>{body}</tbody></table>"
+
+
+def _td(cell: str, numeric: bool) -> str:  # noqa: FBT001  (private: a column's flag, passed as it is read)
+    """A data cell: its text, in its tone's colour (the page's property for it) and strong, when `cell` has them."""
+    tone, strong = cell_look(cell)
+    text = _escape(cell)
+    style = "" if tone is None else f' style="color: var(--table-{tone})"'
+    return f"<td{_number(numeric)}{style}>{f'<strong>{text}</strong>' if strong else text}</td>"
 
 
 def data_table(data: DataTable, *, downloads: bool = False) -> str:

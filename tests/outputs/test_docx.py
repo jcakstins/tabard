@@ -1007,3 +1007,16 @@ def test_the_same_report_gives_the_same_bytes(tmp_path, a_report):
     report.save(tmp_path / "first.docx")
     report.save(tmp_path / "second.docx")
     assert (tmp_path / "first.docx").read_bytes() == (tmp_path / "second.docx").read_bytes()
+
+
+def test_a_cell_is_a_run_in_its_tone_and_strength_in_word(tmp_path):
+    look = tb.Brand.load().style("table", "light", "page")
+    report = tb.Report("Cells")
+    report.add(tb.table([[tb.cell("Late", tone="danger", strong=True), "Early"]], columns=["State", "Other"]))
+    report.save(tmp_path / "cells.docx")
+    body = xml(parts(tmp_path / "cells.docx")["word/document.xml"])
+    runs = {"".join(t.text or "" for t in run.iter(f"{W}t")): run for run in body.iter(f"{W}r")}
+    late, early = runs["Late"], runs["Early"]
+    assert value(late, f"{W}rPr/{W}color") == look.danger[1:].upper()
+    assert late.find(f"{W}rPr/{W}b") is not None or "Semi" in str(late.find(f"{W}rPr/{W}rFonts").attrib), "bold"
+    assert early.find(f"{W}rPr/{W}color") is None

@@ -46,6 +46,7 @@ from ..blocks import (
     Slide,
     Table,
     Text,
+    cell_look,
     kept,
     markdown,
     points,
@@ -1596,6 +1597,7 @@ def _(block: Table, build: _Build, width: float, room: float | None = None) -> d
         "box": build.locate(block),
         "columns": list(block.columns),
         "rows": [list(row) for row in block.rows],
+        "looks": [[{"tone": tone, "strong": strong} for tone, strong in map(cell_look, row)] for row in block.rows],
         "numeric": list(block.numeric),
         "caption": block.caption,
         "breaks": [],  # rows a report's page breaks before, where a split leaves too few on a page (`_split_tables`)

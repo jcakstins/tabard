@@ -423,12 +423,29 @@ class TableStyle:
     """The colour of the rules between rows."""
     size: float = field(metadata=SIZE)
     """The size of cell and header text."""
+    accent: str = field(metadata=ROLE)  # noqa: V107  (read by writers through Brand.style)
+    """The colour of a `tb.cell` with `tone="accent"`: the brand's `secondary`. The accent and the status tones
+    (`success`, `warning`, `danger`) are marks, not checked as text (the status roles keep 3:1 on `background`, as
+    marks do); `muted` is checked as text."""
+    muted: str = field(metadata=ROLE)  # noqa: V107  (read by writers through Brand.style)
+    """The colour of a `tb.cell` with `tone="muted"`."""
+    success: str = field(metadata=ROLE)  # noqa: V107  (read by writers through Brand.style)
+    """The colour of a `tb.cell` with `tone="success"`."""
+    warning: str = field(metadata=ROLE)  # noqa: V107  (read by writers through Brand.style)
+    """The colour of a `tb.cell` with `tone="warning"`."""
+    danger: str = field(metadata=ROLE)  # noqa: V107  (read by writers through Brand.style)
+    """The colour of a `tb.cell` with `tone="danger"`."""
     header_weight: int = field(metadata=WEIGHT)  # noqa: V107  (read by writers through Brand.style)
     """The weight of the header row's text."""
     split_rows: int = field(metadata=COUNT)
     """The fewest rows a report's table leaves on a page when it must split across pages (it repeats its header on
     each); a table that fits on one page is never split."""
-    READABLE: ClassVar = (("header_text", "header"), ("text", "stripe"), ("text", "@background"))
+    READABLE: ClassVar = (
+        ("header_text", "header"),
+        ("text", "stripe"),
+        ("text", "@background"),
+        ("muted", "@background"),
+    )
 
 
 @dataclass(frozen=True)

@@ -54,6 +54,7 @@ A string is Markdown (headings, **bold**, lists, links, quotes, code). The rest,
 | `tb.metrics(tb.metric(value, label, change=))` | two to four numbers that carry the message |
 | `tb.note(text, kind=, title=)` | a decision, a risk or a next step: `info`, `success`, `warning`, `danger` |
 | `tb.table(rows, columns=, caption=)` | rows as lists or dicts; a caption saying what they show |
+| `tb.cell(text, tone=, strong=)` | one table cell set apart: `tone` is `accent`, `muted`, `success`, `warning` or `danger` (the brand picks the colours); `strong=True` |
 | `tb.columns(*items)`, `tb.card(title, text)` | options or steps side by side |
 | `tb.figure(chart or diagram, caption=)` | a chart (`charts.md`) or a diagram (`diagrams.md`) |
 | `tb.image(path, alt=, caption=)` | a PNG, JPEG or SVG the user gave; `alt` says what it shows |

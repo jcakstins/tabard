@@ -2,7 +2,7 @@
 
 from importlib import metadata
 
-from .blocks import card, columns, figure, image, metric, metrics, note, page_break, table
+from .blocks import card, cell, columns, figure, image, metric, metrics, note, page_break, table
 from .brand import Brand
 from .charts import chart
 from .deck import Deck
@@ -38,6 +38,7 @@ __all__ = [
     "TypesetError",
     "__version__",
     "card",
+    "cell",
     "chart",
     "columns",
     "embed",

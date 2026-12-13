@@ -1295,3 +1295,23 @@ def test_a_deck_and_a_diagram_name_the_characters_their_fonts_lack():
         ("slide 1 'A 群れ'", "'群', 'れ' in 'A 群れ'"),
         ("slide 2 'A diagram', figure 1, diagram 'Flock'", "'群', 'れ' in '群れ'"),
     ]
+
+
+def test_a_cell_is_drawn_in_its_tone_and_strength_in_the_pdf_and_the_svg(tmp_path, strength):
+    brand = tb.Brand.load().replace({"plain": {"table": {"header-weight": 400}}})  # no other text of the page is strong
+    look = brand.plain.style("table", "light", "page")
+    rows = [[tb.cell("Late", tone="danger", strong=True), "Early"]]
+    strong, plain = tb.Report("Cells", brand=brand), tb.Report("Cells", brand=brand)
+    strong.add(tb.table(rows, columns=["State", "Other"]))
+    plain.add(tb.table([["Late", "Early"]], columns=["State", "Other"]))
+    strong.save(tmp_path / "strong.pdf")
+    plain.save(tmp_path / "plain.pdf")
+    strong.save(tmp_path / "strong" / "cells.svg")
+    plain.save(tmp_path / "plain" / "cells.svg")
+    assert "Figtree-SemiBold" in fonts_of(tmp_path / "strong.pdf"), "strong: the brand's strong weight"
+    assert "Figtree-SemiBold" not in fonts_of(tmp_path / "plain.pdf")
+    svg, other = (
+        next((tmp_path / name).glob("cells-*.svg")).read_text(encoding="utf-8") for name in ("strong", "plain")
+    )
+    assert strength(svg, look.danger) is not None, "the tone: the table style's colour for it"
+    assert strength(other, look.danger) is None

@@ -34,6 +34,7 @@ from ..blocks import (
     Slide,
     Table,
     Text,
+    cell_look,
     prose,
     top_level,
 )
@@ -1043,11 +1044,12 @@ class _Tree:
             weight, color = (look.header_weight, look.header_text) if y == 0 else (REGULAR, look.text)
             found = []
             for x, cell in enumerate(cells):
+                tone, strong = cell_look(cell)
                 style = _Style(
                     "body",
                     look.size,
-                    color,
-                    weight,
+                    getattr(look, tone) if tone else color,
+                    deck.text.strong_weight if strong else weight,
                     deck.text.line_spacing,
                     align="right" if table.numeric[x] else "left",
                 )

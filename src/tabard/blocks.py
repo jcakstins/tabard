@@ -14,6 +14,7 @@ from collections.abc import Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, replace
 from pathlib import Path
 from types import MappingProxyType
+from typing import Literal, Self, get_args
 
 from . import engine
 from .charts import Chart, as_figure
@@ -44,6 +45,8 @@ __all__ = [
     "Text",
     "as_block",
     "card",
+    "cell",
+    "cell_look",
     "columns",
     "figure",
     "front",
@@ -378,11 +381,51 @@ class Table:
         return tuple(any(column) and all(NUMBER.fullmatch(cell) for cell in column if cell) for column in body)
 
 
+Tone = Literal["accent", "muted", "success", "warning", "danger"]
+"""A table cell's colour, named by role: the brand's `[table]` section gives each its colour."""
+
+
+class Cell(str):
+    """A table cell's text with a tone and a strength: a `str`, so it reads, sorts and aligns as its text."""
+
+    tone: Tone | None
+    strong: bool
+
+    def __new__(cls, text: str, tone: Tone | None, *, strong: bool) -> Self:
+        made = super().__new__(cls, text)
+        made.tone, made.strong = tone, strong
+        return made
+
+
+def cell(text: object, *, tone: Tone | None = None, strong: bool = False) -> Cell:
+    """A table cell set apart: `tone` colours its text by role (`accent`, `muted`, `success`, `warning`, `danger`; the
+    brand's `[table]` section says which colours), `strong` sets it in the strong weight. Use it as any cell of
+    `table`.
+
+    >>> table([[cell("Late", tone="danger", strong=True), 3]], columns=["state", "visits"]).rows[0][0]
+    'Late'
+
+    Returns:
+        The cell, to put in a row of `table`.
+
+    Raises:
+        InvalidError: `tone` is not one of the tones.
+    """
+    if tone is not None and tone not in get_args(Tone):
+        raise InvalidError(unknown("tone", tone, get_args(Tone)))
+    return Cell("" if text is None else str(text), tone, strong=strong)
+
+
+def cell_look(text: str) -> tuple[Tone | None, bool]:
+    """The tone and strength of a table cell: those `cell` gave it, none and not strong for any other text."""
+    return (text.tone, text.strong) if isinstance(text, Cell) else (None, False)
+
+
 def table(rows: object, *, columns: Sequence[str] | None = None, caption: str | None = None) -> Table:
     """A table from `rows`: a list of dicts (columns from the first row's keys; `columns=` picks and orders them), a
     list of lists with `columns=` naming them, or anything with `to_dict("records")` (a pandas DataFrame). Cells are
-    shown as `str(cell)`, None as empty: format a number as it should read (`f"{units:,}"` gives 18,400). A column
-    of numbers aligns right.
+    shown as `str(cell)` (a `cell(...)` keeps its tone), None as empty: format a number as it should read
+    (`f"{units:,}"` gives 18,400). A column of numbers aligns right.
 
     >>> branches = table([{"branch": "Millbrook", "visits": 410}, {"branch": "Eastgate", "visits": 365}])
     >>> branches.columns
@@ -417,7 +460,11 @@ def table(rows: object, *, columns: Sequence[str] | None = None, caption: str | 
             if isinstance(row, Mapping | str) or not isinstance(row, Sequence) or len(row) != len(names):
                 raise InvalidError(f"row {index} must be a list of {len(names)} cells (one per column), not {row!r}")
         cells = [list(row) for row in records]
-    return Table(names, tuple(tuple("" if cell is None else str(cell) for cell in row) for row in cells), caption)
+    return Table(names, tuple(tuple(_text(value) for value in row) for row in cells), caption)
+
+
+def _text(value: object) -> str:
+    return value if isinstance(value, Cell) else "" if value is None else str(value)
 
 
 def _keys(row: object) -> object:

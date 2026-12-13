@@ -15,14 +15,17 @@ r.summary(
 )
 r.add(
     "## By month",
-    tb.table([["July", "2 h 40 min"], ["September", "1 h 45 min"]], columns=["Month", "First response"]),
+    tb.table(
+        [["July", "2 h 40 min"], ["September", tb.cell("1 h 45 min", tone="success", strong=True)]],
+        columns=["Month", "First response"],
+    ),
     tb.note("Saturday has no cover yet.", kind="warning", title="Watch"),
 )
 print(r.save("report.pdf") or "no problems")
 r.save("report.png")  # report-1.png, ... (report-01.png from 10 pages): look at each
 ```
 
-- Blocks: `tb.metrics`, `tb.note(kind=info|success|warning|danger)`, `tb.table`, `tb.columns(tb.card(..))`,
+- Blocks: `tb.metrics`, `tb.note(kind=info|success|warning|danger)`, `tb.table` (`tb.cell(text, tone="danger"|"success"|..., strong=True)` for one cell), `tb.columns(tb.card(..))`,
   `tb.figure(chart_or_diagram, caption=)`, `tb.image(path, alt=)`, `tb.page_break()`.
 - `.docx` for Word (`tabard help office`), `.html` for a page that reflows; both from the same script. After saving
   `.html`, run `tabard check report.html`: it names what overlaps, is cut or fails axe-core, on a desktop and a phone, light and dark.
