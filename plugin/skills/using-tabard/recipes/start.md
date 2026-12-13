@@ -28,7 +28,7 @@ print(brand.pages["card-front"])   a layout's areas: box in mm, size in pt, alig
   optical middle, a little above centre); `bottom-left`, `bottom`, `bottom-right`. `print(layout)` says each area's.
 - **Art** in a page layout (`[[art]]`) is boxed in millimetres, as its areas are; in a slide layout, in shares of the
   slide. It may run off an edge and is cut at it. **Pictures** fill their box and are cropped to it (cover), never
-  stretched: give a picture of the box's shape.
+  stretched: give a picture of the box's shape, or set `fit = "contain"` on a piece of `[[art]]` to show it whole.
 - **A logo area** draws the kit's first logo, or the one its `logo = "<name>"` names from `[logos]`, in the variant made
   for the ground it sits on (the `on-dark` one on a dark ground). A logo is drawn whole, as large as its box holds.
 - **A page layout's area** may give its own size in points (`size = 12`), never below the kit's minimum.

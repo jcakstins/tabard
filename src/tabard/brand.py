@@ -2100,10 +2100,17 @@ def _art(kit: _Kit, key: str, value: object, names: Names) -> tuple[Art, ...]:
 
 
 def _pictures(kit: _Kit, key: str, pieces: Sequence[Art]) -> None:
-    """Each file the art at `key` names is a picture inside the kit (`_picture`)."""
+    """Each file the art at `key` names is a picture inside the kit (`_picture`), and one fitted whole (`contain`) has a
+    shape to fit: a view box."""
     for index, piece in enumerate(pieces):
         for path in dict.fromkeys(piece.asset.values() if piece.asset is not None else ()):
-            kit.check(None, _picture, kit, f"{key}[{index}].asset", path)
+            found = kit.check(None, _picture, kit, f"{key}[{index}].asset", path)
+            shape = None if found is None or piece.fit != "contain" else ElementTree.fromstring(as_svg(found))  # noqa: S314  (checked as SVG)
+            if shape is not None and view_box(shape) is None:
+                kit.problems.append(
+                    f"{key}[{index}].asset {path!r} has no view box (viewBox, four numbers), so it has no shape to "
+                    'fit whole: give it one, or leave fit = "cover"'
+                )
 
 
 def _layouts(kit: _Kit, where: Mapping[str, Any], names: Names, page: Page) -> dict[str, Layout]:

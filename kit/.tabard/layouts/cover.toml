@@ -1,0 +1,11 @@
+format = 1
+medium = "page"
+description = "x"
+paper = "a5"
+[[art]]
+asset = "art/square.svg"
+box = [10, 10, 100, 40]
+fit = "contain"
+[areas.headline]
+takes = "text"
+box = [10, 100, 128, 10]

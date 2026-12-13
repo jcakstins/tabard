@@ -1817,3 +1817,103 @@ def test_a_filled_areas_text_sits_in_by_the_kits_band_space(band_space, light_on
     page.save(tmp_path / "strip.pdf")
     assert spot(tmp_path / "strip.pdf", "Tuesday")[0] == pytest.approx((20 + inset) * MM, abs=0.5)
     assert (page.lint() == []) == (inset < 5), "a 10 mm strip holds a caption line with a 2 mm inset, not a 5 mm one"
+
+
+# --- art that holds a picture whole: fit = "contain" ----------------------------------------------------------------
+
+CONTAIN = """\
+format = 1
+medium = "page"
+description = "A picture of art, in a box of another shape."
+paper = "a5"
+
+[[art]]
+asset = "art/square.svg"
+box = [10, 10, 100, 40]
+{fit}
+[areas.headline]
+takes = "text"
+box = [10, 100, 128, 10]
+"""
+SQUARE = (
+    '<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 20 20">'
+    '<rect width="20" height="20" fill="#AA2233"/></svg>'
+)
+NO_VIEW_BOX = SQUARE.replace(' viewBox="0 0 20 20"', "")
+
+
+def a_contain_kit(light_only_kit, folder: Path, fit: str) -> Path:
+    return a_kit(light_only_kit, folder, {"cover": CONTAIN.format(fit=fit)}, **{"art/square.svg": SQUARE})
+
+
+@pytest.mark.parametrize(
+    ("fit", "drawn"),
+    [
+        pytest.param("", (10, 10 - 30, 100, 100), id="by default it covers its box, cut at it"),
+        pytest.param('fit = "cover"\n', (10, 10 - 30, 100, 100), id="cover says so"),
+        pytest.param('fit = "contain"\n', (40, 10, 40, 40), id="contain is whole, at its own shape, centred"),
+    ],
+)
+def test_art_covers_its_box_or_is_contained_whole_in_it(fit, drawn, light_only_kit, tmp_path):
+    kit = a_contain_kit(light_only_kit, tmp_path / "kit", fit)
+    page = tb.Document("Art", brand=kit)
+    page.page(layout="cover", headline="Words")
+    assert page.save(tmp_path / "art.svg") == []
+    [file] = tmp_path.glob("art*.svg")
+    x, y, width, height = box_of(file.read_text(encoding="utf-8"), "#AA2233")
+    assert (x, y, width, height) == pytest.approx(tuple(side * MM for side in drawn), abs=0.5)
+
+
+def test_contained_art_is_whole_in_a_powerpoint_layout_too(light_only_kit, tmp_path):
+    kit = a_contain_kit(light_only_kit, tmp_path / "kit", 'fit = "contain"\n')
+    page = tb.Document("Art", brand=kit)
+    page.page(layout="cover", headline="Words")
+    assert page.save(tmp_path / "art.pptx") == []
+    with zipfile.ZipFile(tmp_path / "art.pptx") as pptx:
+        layout = pptx.read("ppt/slideLayouts/slideLayout1.xml").decode()
+    emu = 36000  # a millimetre, ECMA-376 20.1.2.1
+    placed = re.search(r'<p:pic>.*?<a:off x="(\d+)" y="(\d+)"/><a:ext cx="(\d+)" cy="(\d+)"', layout)
+    assert placed is not None
+    assert tuple(int(side) / emu for side in placed.groups()) == pytest.approx((40, 10, 40, 40), abs=0.1)
+
+
+BAD_FIT = {
+    "a fit that is none of the two": (
+        CONTAIN.format(fit='fit = "stretch"\n'),
+        r"art\[0\]\.fit 'stretch' is not one of 'contain', 'cover'",
+    ),
+    "a fit on a shape, which has none": (
+        CONTAIN.replace('asset = "art/square.svg"', 'shape = "rect"\ncolor = "primary"').format(
+            fit='fit = "contain"\n'
+        ),
+        r"art\[0\]\.fit: only a picture of art has a fit",
+    ),
+}
+
+
+@pytest.mark.parametrize(("layout", "problem"), BAD_FIT.values(), ids=BAD_FIT.keys())
+def test_a_fit_that_breaks_a_rule_fails_at_load_naming_its_file_and_key(layout, problem, light_only_kit, tmp_path):
+    folder = a_kit(light_only_kit, tmp_path / "kit", {"cover": layout}, **{"art/square.svg": SQUARE})
+    with pytest.raises(tb.BrandError, match=problem):
+        tb.Brand.load(folder)
+
+
+def test_an_svg_with_no_view_box_has_no_shape_to_fit_whole(light_only_kit, tmp_path):
+    folder = a_kit(
+        light_only_kit,
+        tmp_path / "kit",
+        {"cover": CONTAIN.format(fit='fit = "contain"\n')},
+        **{"art/square.svg": NO_VIEW_BOX},
+    )
+    with pytest.raises(tb.BrandError, match=r"art\[0\]\.asset 'art/square.svg' has no view box"):
+        tb.Brand.load(folder)
+
+
+def test_the_kits_own_art_has_no_fit(light_only_kit, tmp_path):
+    kit = light_only_kit(
+        tmp_path / "kit",
+        '[art]\npage = [{ asset = "art/square.svg", box = [0, 0, 1, 1], fit = "contain" }]\n',
+        **{"art/square.svg": SQUARE},
+    )
+    with pytest.raises(tb.BrandError, match=r"fit"):
+        tb.Brand.load(kit)

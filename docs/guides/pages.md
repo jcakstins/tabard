@@ -182,7 +182,7 @@ sheet.save("cover-sheet.png")
 | `next` | the layout of the pages after the first; default: itself |
 | `title` | `plain`, `band` or `cover`: the first page opens its flow with the report's title block, as a report's own pages do ([Reports](reports.md)); default: none |
 | `paper`, `background` | a layout without a flow (a document's page): the format it is drawn for, scaled to another; its ground, a role (`background`: the paper, white in the plain look) or `#RRGGBB` |
-| `[[art]]`, `kit-art` | shapes (`shape`, `color`) and pictures (`asset`: a file of the kit, or `{ on-light = ..., on-dark = ... }`, the one the page's ground needs) under the areas, each boxed as an area is (`box`, below), at an `opacity`; it may run off the edge, into a bleed, but not lie wholly off; the kit's `[art] page` under them unless `kit-art = false` |
+| `[[art]]`, `kit-art` | shapes (`shape`, `color`) and pictures (`asset`: a file of the kit, or `{ on-light = ..., on-dark = ... }`, the one the page's ground needs) under the areas, each boxed as an area is (`box`, below), at an `opacity`, a picture with a `fit` (`cover`, the default, or `contain`); it may run off the edge, into a bleed, but not lie wholly off; the kit's `[art] page` under them unless `kit-art = false` |
 | `[areas.<name>]` | `takes`: `text` (Markdown, by keyword to `place` or `page`), `image` (`tb.image`), `logo` (the kit's first, or the one `logo = "<name>"` names from `[logos]`; in the variant its ground needs, as large as its box holds), `report` (`show` the document's `title`, `subtitle`, `author`, `date`, `page`: its number), `flow` (one area at most: where a report's content runs; none: a document's page) |
 | `box = [left, top, width, height]` | millimetres from the paper's top-left; a negative left or top counts from the right or bottom edge, a negative width or height reaches that far from it, so one file fits A4 and US Letter; a flow without one runs in the kit's margins |
 | `edge = "top"` or `"bottom"` | a `text`, `report` or `logo` area with no box: in the line in that margin, at its start, its middle (`align = "center"`) or its end (`"right"`); text in `[running]`'s size and colour, a logo `[space.page] logo` tall |
@@ -216,7 +216,10 @@ millimetres, its size by name and in points in that kit (or its own points), and
 An area in a margin's line (`edge`) takes `left`, `center` or `right`: its start, middle or end.
 
 **Pictures and art.** A picture keeps its shape, never stretched. An image area's picture, and a piece of art's,
-covers its box, centred, what reaches past it cut off: give a picture of about the box's shape. A logo is drawn whole,
+covers its box, centred, what reaches past it cut off: give a picture of about the box's shape. A piece of art with
+`fit = "contain"` is drawn whole instead, at its own shape, centred in its box (its SVG needs a `viewBox`): for a logo or
+a mark in a box of another shape. It is a choice of each piece of a layout's `[[art]]`, not a rule for every SVG: a kit's
+own art (`contours.svg`, a pattern) covers a large box on purpose. A logo is drawn whole,
 as large as its box holds, where `align` puts it (`center` centres it); a logo area draws the kit's first logo, or the
 one its `logo` names from `[logos]` (`logo = "stacked"`), in the variant made for the ground under it (`on-dark` on a
 dark one). So in PDF, PNG, SVG, a document's HTML pages, Word and PowerPoint; a report's web page sets an image area's

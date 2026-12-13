@@ -55,7 +55,19 @@ from ..blocks import (
     shown,
     top_level,
 )
-from ..brand import LEVELS, MIN_TEXT_CONTRAST, SPACES, STYLES, Brand, ColorRole, as_svg, contrast, mix, variant
+from ..brand import (
+    LEVELS,
+    MIN_TEXT_CONTRAST,
+    SPACES,
+    STYLES,
+    Brand,
+    ColorRole,
+    as_svg,
+    contrast,
+    mix,
+    variant,
+    view_box,
+)
 from ..drawing import Drawing, by_font
 from ..errors import InvalidError, unknown
 from ..layouts import BODY, FLOW, TITLE, WORDED, Area, Art, Layout
@@ -1317,10 +1329,26 @@ def _art(art: Art, build: _Build, background: str, box: tuple[float, ...]) -> di
     }
     if art.asset is not None:
         name = data["asset"] = art.asset[variant(background)]
+        if art.fit == "contain":
+            root = ElementTree.fromstring(as_svg(build.brand.folder / name))  # noqa: S314  (the kit's own, checked at load)
+            data["box"] = _contained(box, view_box(root))
         # named by the file and the opacity: art never shares a file unless it is the same picture, as strong; an SVG
         data["file"] = f"art/{art.opacity:g}/{posixpath.normpath(name)}.svg"
         build.files[cast(str, data["file"])] = _faded(as_svg(build.brand.folder / name), art.opacity)
     return data
+
+
+def _contained(box: tuple[float, ...], view: tuple[float, float, float, float] | None) -> list[float]:
+    """`box` (left, top, width, height) shrunk to the shape of a picture with view box `view` (checked at load), centred
+    in it: the largest of that shape it holds, so the picture shows whole.
+
+    Returns:
+        The smaller box.
+    """
+    left, top, width, height = box
+    _, _, wide, tall = cast(tuple[float, ...], view)
+    scale = min(width / wide, height / tall)
+    return [left + (width - wide * scale) / 2, top + (height - tall * scale) / 2, wide * scale, tall * scale]
 
 
 def _logo(build: _Build, path: Path) -> str:

@@ -74,6 +74,8 @@ PLACES: Mapping[str, str] = MappingProxyType(
 """Where each of `ALIGNS` sets an area's content, in words, for a layout's listing."""
 CROPS = ("rect", "rounded", "circle")
 SHAPES = ("rect", "circle")
+FITS = ("cover", "contain")
+"""How a picture of art fills its box: cut to cover it (the default), or whole inside it, at its own shape."""
 VARIANTS: tuple[str, ...] = ("on-light", "on-dark")
 """The variants of a logo or a piece of art: for a light ground and for a dark one."""
 RESERVED = ("layout", "notes")
@@ -306,6 +308,9 @@ class Art:
     """How strongly it is drawn: 0 (not at all) to 1."""
     mm: bool = False
     """Whether `box` is in millimetres (a page layout's art, read by its `medium`), else in shares."""
+    fit: str = "cover"
+    """A picture's fit (`FITS`): `cover` fills the box, cut to it; `contain` draws it whole at its own shape, centred
+    in the box."""
 
     def on(self, paper: tuple[float, float], scale: float = 1.0) -> tuple[float, float, float, float]:
         """Its box on `paper` (its width and height; in millimetres for a box in millimetres): in shares, times the
@@ -722,7 +727,7 @@ class _Reader:
             rows=rows,
             gap=self.check(self.choice, "gap", top.get("gap", "gap"), self.names.spaces, otherwise="gap"),
             background=background,
-            art=tuple(self.art("art", top.get("art", []))),
+            art=tuple(self.art("art", top.get("art", []), layout=True)),
             kit_art=self.check(self.flag, "kit-art", top.get("kit-art", True), otherwise=True),
             logo=self.check(
                 self.choice, "logo", top.get("logo", self.names.logo), self.names.corners, otherwise="none"
@@ -783,7 +788,7 @@ class _Reader:
             rows=(),
             gap="gap",
             background=background,
-            art=tuple(self.art("art", top.get("art", []), mm=True)),
+            art=tuple(self.art("art", top.get("art", []), mm=True, layout=True)),
             kit_art=self.check(self.flag, "kit-art", top.get("kit-art", True), otherwise=True),
             logo="none",
             number=False,
@@ -956,19 +961,19 @@ class _Reader:
             for index, item in enumerate(value)
         )
 
-    def art(self, key: str, value: object, *, mm: bool = False) -> Iterator[Art]:
-        """The art at `key`, its boxes in millimetres when `mm` (a page layout's), else in shares."""
+    def art(self, key: str, value: object, *, mm: bool = False, layout: bool = False) -> Iterator[Art]:
+        """The art at `key`, boxed in millimetres when `mm`, else in shares; a layout's own may set its `fit`."""
         if not isinstance(value, list):
             self.problems.append(f"{key} must be a list of tables ([[{key}]]), not {value!r}")
             return
-        read = functools.partial(self.piece, mm=mm)
+        read = functools.partial(self.piece, mm=mm, layout=layout)
         for index, table in enumerate(value):
             piece = self.check(read, f"{key}[{index}]", table, otherwise=None)
             if piece is not None:
                 yield piece
 
-    def piece(self, key: str, table: object, *, mm: bool) -> Art:
-        given = self.keys(key, table, ("asset", "shape", "color", "box", "opacity"))
+    def piece(self, key: str, table: object, *, mm: bool, layout: bool) -> Art:
+        given = self.keys(key, table, ("asset", "shape", "color", "box", "opacity", *(("fit",) if layout else ())))
         if ("asset" in given) == ("shape" in given):
             raise self.fail(f"{key} takes an asset (a picture of the kit) or a shape (rect, circle), not both")
         box = self.box(f"{key}.box", given.get("box")) if mm else self.shares(f"{key}.box", given.get("box"))
@@ -977,16 +982,19 @@ class _Reader:
             shape = self.choice(f"{key}.shape", given["shape"], SHAPES)
             if "color" not in given:
                 raise self.fail(f"{key} draws a {shape}: give it a color")
+            if "fit" in given:
+                raise self.fail(f"{key}.fit: only a picture of art has a fit, not a {shape}")
             return Art(None, shape, self.color(f"{key}.color", given["color"]), box, opacity, mm=mm)
         if "color" in given:
             raise self.fail(f"{key}.color colours a shape; an asset has colours of its own")
+        fit = self.choice(f"{key}.fit", given.get("fit", FITS[0]), FITS)
         asset = given["asset"]
         variants = (
             dict.fromkeys(VARIANTS, asset) if isinstance(asset, str) else self.keys(f"{key}.asset", asset, VARIANTS)
         )
         if not variants or not all(isinstance(part, str) for part in variants.values()):
             raise self.fail(f"{key}.asset must name a picture of the kit, or one per variant, not {asset!r}")
-        return Art(MappingProxyType(dict(variants)), None, None, box, opacity, mm=mm)
+        return Art(MappingProxyType(dict(variants)), None, None, box, opacity, mm=mm, fit=fit)
 
     def shares(self, key: str, box: object) -> tuple[float, float, float, float]:
         """A box in shares of the slide or page: on it in part, reaching past an edge by at most `REACH`.
