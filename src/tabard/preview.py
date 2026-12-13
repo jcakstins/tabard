@@ -27,6 +27,11 @@ as the document."""
 OFFICE = (".pptx", ".docx", *TEMPLATES)
 """The Office files a reader prints to PDF first."""
 
+DEADLINE = 60.0
+"""Seconds a reader (LibreOffice, Quick Look, Docker) may take to print an Office file: past it `preview` stops it and
+raises an `InvalidError`. LibreOffice prints a file in a few seconds, its first start included; Quick Look on a Mac can
+run for minutes on a PowerPoint or Word file and print nothing."""
+
 INSTALL = (
     "no Office reader found to draw it: install LibreOffice (https://www.libreoffice.org; on macOS put "
     "/Applications/LibreOffice.app/Contents/MacOS on PATH) so `soffice` runs, or pull the Docker image "
@@ -34,16 +39,19 @@ INSTALL = (
 )
 
 
-def preview(file: Path, out: Path | None = None, *, ppi: float = PNG_PPI) -> tuple[list[Path], str | None]:
+def preview(
+    file: Path, out: Path | None = None, *, ppi: float = PNG_PPI, deadline: float = DEADLINE
+) -> tuple[list[Path], str | None]:
     """Draw each page of `file` (.pdf, .pptx, .docx, or a .potx or .dotx template) as `<name>-1.png`, `<name>-2.png`,
-    ... in `out` (default: the file's folder), at `ppi` pixels per inch.
+    ... in `out` (default: the file's folder), at `ppi` pixels per inch. An Office reader that takes more than
+    `deadline` seconds is stopped.
 
     Returns:
         The PNGs written, in page order, and a note on what they do not show (Quick Look's first page only), or None.
 
     Raises:
-        InvalidError: the file does not exist, is not a PDF, PowerPoint or Word file or template, cannot be read, or
-            no Office reader is found for it.
+        InvalidError: the file does not exist, is not a PDF, PowerPoint or Word file or template, cannot be read,
+            no Office reader is found for it, or the reader does not finish in `deadline` seconds.
     """
     if not file.is_file():
         raise InvalidError(f"{file} is not a file")
@@ -60,7 +68,7 @@ def preview(file: Path, out: Path | None = None, *, ppi: float = PNG_PPI) -> tup
     else:
         # in the output folder, not the system's temporary one: Docker Desktop shares the user's folders only
         with tempfile.TemporaryDirectory(dir=folder, prefix=".tabard-preview-") as scratch:
-            pages, note = _office(file, Path(scratch), ppi)
+            pages, note = _office(file, Path(scratch), ppi, deadline)
     written = []
     for number, png in enumerate(pages, start=1):
         path = folder / f"{file.stem}-{number}.png"
@@ -69,14 +77,14 @@ def preview(file: Path, out: Path | None = None, *, ppi: float = PNG_PPI) -> tup
     return written, note
 
 
-def _office(file: Path, scratch: Path, ppi: float) -> tuple[list[bytes], str | None]:
+def _office(file: Path, scratch: Path, ppi: float, deadline: float) -> tuple[list[bytes], str | None]:
     """The pages of the Office file `file` as PNGs, by the first reader found, working in `scratch`.
 
     Returns:
         The PNGs and a note on what they do not show, or None.
 
     Raises:
-        InvalidError: no reader is found, or the one found writes nothing.
+        InvalidError: no reader is found, the one found writes nothing, or it does not finish in `deadline` seconds.
     """
     copy = scratch / f"{file.stem}{TEMPLATES.get(file.suffix.lower(), file.suffix)}"
     shutil.copyfile(file, copy)
@@ -84,36 +92,43 @@ def _office(file: Path, scratch: Path, ppi: float) -> tuple[list[bytes], str | N
     soffice = shutil.which("soffice") or shutil.which("libreoffice")
     if soffice is not None:
         # S603: LibreOffice with our own folder and the user's file as one argument each, no shell
-        _run([soffice, "--headless", "--convert-to", "pdf", "--outdir", str(scratch), str(copy)], "LibreOffice")
+        _run(
+            [soffice, "--headless", "--convert-to", "pdf", "--outdir", str(scratch), str(copy)], "LibreOffice", deadline
+        )
         return _printed(printed, "LibreOffice", ppi), None
     qlmanage = shutil.which("qlmanage")  # Quick Look's command: macOS has it, no other system does
     if qlmanage is not None:
-        _run([qlmanage, "-t", "-s", "1600", "-o", str(scratch), str(copy)], "Quick Look")
+        _run([qlmanage, "-t", "-s", "1600", "-o", str(scratch), str(copy)], "Quick Look", deadline, hint=INSTALL)
         drawn = scratch / f"{copy.name}.png"
         if not drawn.is_file():
             raise InvalidError(f"{file}: Quick Look drew nothing; {INSTALL}")
         note = "Quick Look draws the first page only, as macOS sees it: install LibreOffice to see every page"
         return [drawn.read_bytes()], note
     docker = shutil.which("docker")
-    if docker is not None and _run([docker, "image", "inspect", IMAGE], "Docker", check=False):
+    if docker is not None and _run([docker, "image", "inspect", IMAGE], "Docker", deadline, check=False):
         mount = ["--rm", "--network", "none", "-v", f"{scratch}:/work", "-e", "HOME=/tmp", "--entrypoint", "soffice"]
         command = ["--headless", "--convert-to", "pdf", "--outdir", "/work", f"/work/{copy.name}"]
-        _run([docker, "run", *mount, IMAGE, *command], "LibreOffice in Docker")
+        _run([docker, "run", *mount, IMAGE, *command], "LibreOffice in Docker", deadline)
         note = "LibreOffice in Docker has none of the kit's fonts: it shows substitutes"
         return _printed(printed, "LibreOffice in Docker", ppi), note
     raise InvalidError(f"{file}: {INSTALL}")
 
 
-def _run(command: list[str], reader: str, *, check: bool = True) -> bool:
-    """Run `command` (a reader's, without a shell) and say whether it succeeded.
+def _run(command: list[str], reader: str, deadline: float, *, check: bool = True, hint: str = "") -> bool:
+    """Run `command` (a reader's, without a shell) for at most `deadline` seconds and say whether it succeeded.
 
     Returns:
         True when it exited with 0.
 
     Raises:
-        InvalidError: `check` and it failed, with what it printed.
+        InvalidError: `check` and it failed, with what it printed; or it did not finish in time, with `hint`.
     """
-    done = subprocess.run(command, capture_output=True, encoding="utf-8", errors="replace", check=False)  # noqa: S603  (an argument list of a tool found on PATH and file paths, no shell)
+    try:
+        done = subprocess.run(  # noqa: S603  (an argument list of a tool found on PATH and file paths, no shell)
+            command, capture_output=True, encoding="utf-8", errors="replace", check=False, timeout=deadline
+        )
+    except subprocess.TimeoutExpired as error:
+        raise InvalidError(f"{reader} did not finish in {deadline:g} s{f': {hint}' if hint else ''}") from error
     if check and done.returncode:
         raise InvalidError(f"{reader} failed ({done.returncode}): {(done.stderr or done.stdout).strip()}")
     return done.returncode == 0

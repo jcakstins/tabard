@@ -17,7 +17,8 @@ recipe of `tabard help` (`report`, `deck`, `letter`, `invoice`, `card`, `postcar
 pages beside it (`--out DIR` for another folder): a PDF by tabard itself, an Office file through LibreOffice when
 installed, else Quick Look on a Mac (the first page only), else LibreOffice in Docker when its image,
 `gotenberg/gotenberg:8.17.3`, is already pulled (`docker pull gotenberg/gotenberg:8.17.3`; nothing is downloaded by
-`preview`).
+`preview`). A reader that has not printed in 60 seconds (Quick Look can hang on an Office file) is stopped, and the error
+names what to install: LibreOffice (`brew install --cask libreoffice` on a Mac).
 
 An Office file names its fonts and does not embed them, so a reader draws the kit's only where they are installed: install
 the kit's `fonts/` first (macOS: Font Book; Linux: `~/.local/share/fonts`), or the preview shows the reader's substitutes

@@ -5,6 +5,7 @@ import os
 import stat
 import struct
 import sys
+import time
 from pathlib import Path
 
 import pytest
@@ -157,6 +158,24 @@ def test_quick_look_draws_the_first_page_and_says_so(readers, tmp_path, cards):
     written, note = preview(report, tmp_path / "out")
     assert [path.name for path in written] == ["report-1.png"]
     assert "first page only" in str(note)
+
+
+def test_a_reader_that_hangs_is_given_up_on_naming_what_to_install(tmp_path, monkeypatch):
+    """Quick Look on a Mac without LibreOffice can run for minutes on an Office file and print nothing: `preview`
+    waits its `deadline`, then fails, naming the reader and what to install, and leaves no scratch folder."""
+    folder = tmp_path / "bin"
+    folder.mkdir()
+    hang = folder / "qlmanage"
+    hang.write_text(f"#!{sys.executable}\nimport time\ntime.sleep(60)\n", encoding="utf-8")
+    hang.chmod(hang.stat().st_mode | stat.S_IEXEC)
+    monkeypatch.setenv("PATH", str(folder))
+    deck = tmp_path / "deck.potx"
+    deck.write_bytes(b"an Office file")
+    started = time.monotonic()
+    with pytest.raises(InvalidError, match=r"Quick Look did not finish in 1 s.*install LibreOffice"):
+        preview(deck, tmp_path / "out", deadline=1)
+    assert time.monotonic() - started < 30
+    assert list((tmp_path / "out").iterdir()) == []
 
 
 def test_without_a_reader_it_says_what_to_install(readers, tmp_path):
