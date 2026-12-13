@@ -6,6 +6,7 @@ problems (empty: none); `save("r.pdf", "r.png", "r.html")` writes them all from 
 once. A wrong argument raises at once and names the allowed values.
 
 ```text
+tabard help                  this page, and the kit's page layouts and what each is for
 tabard help TOPIC            a recipe: report deck letter card postcard badge certificate poster office print
 tabard help sizes            every type size name, in points, for the kit
 tabard example KIND          a complete script to run (same kinds as the recipes; --kit DIR for a kit)

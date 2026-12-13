@@ -41,7 +41,7 @@ from .document import sample as page_sample
 from .engine import has_v8
 from .errors import InvalidError, TabardError, missing, unknown
 from .formats import points, size
-from .guide import KINDS, TOPICS, example, recipe, sizes
+from .guide import KINDS, TOPICS, example, page_layouts, recipe, sizes
 from .pages import join, lay_out, lay_out_deck
 from .preview import preview
 
@@ -76,7 +76,9 @@ def main(argv: list[str] | None = None) -> int:
     )
     check.set_defaults(run=_check)
     helping = commands.add_parser("help", help="how to make each kind of document: start here")
-    helping.add_argument("topic", nargs="?", help=f"one of {', '.join((*TOPICS, 'sizes'))}; none: the start page")
+    helping.add_argument(
+        "topic", nargs="?", help=f"one of {', '.join((*TOPICS, 'sizes'))}; none: the start page and the page layouts"
+    )
     helping.add_argument("--kit", help="the kit whose sizes to list (default: the kit tabard finds)")
     helping.set_defaults(run=_help)
     sample_script = commands.add_parser("example", help="print a complete script for a kind of document, to run")
@@ -197,12 +199,17 @@ def _check(args: argparse.Namespace) -> int:
 
 
 def _help(args: argparse.Namespace) -> int:
-    """Print the start page, a topic's recipe, or the kit's type sizes (`sizes`).
+    """Print the start page and the kit's page layouts, a topic's recipe, or the kit's type sizes (`sizes`).
 
     Returns:
         The exit code: 0.
     """
-    print(sizes(Brand.load(args.kit)) if args.topic == "sizes" else recipe(args.topic), end="")
+    if args.topic == "sizes":
+        print(sizes(Brand.load(args.kit)), end="")
+    elif args.topic is None:
+        print(recipe(), page_layouts(Brand.load(args.kit)), sep="\n", end="")
+    else:
+        print(recipe(args.topic), end="")
     return 0
 
 

@@ -6,8 +6,10 @@ entry point; the details it reads only when a request needs them (reports, decks
 made from a company's existing reports and decks, PowerPoint and Word, checks).
 
 It runs the same on Windows, macOS and Linux: the agent needs only [uv](https://docs.astral.sh/uv/), which brings
-Python and tabard. Until tabard is on PyPI, it installs tabard from a wheel file the owner gives you (one per system,
-built by the repository's `Platforms` workflow), never by name.
+Python and tabard; with tabard already installed (`tabard --version`) it uses that and needs no uv. Otherwise it installs
+tabard from a wheel file the owner gives you (one per system, built by the repository's `Platforms` workflow), never by
+name. Copy the skill into your project with any install: `plugin/skills/using-tabard` into `.claude/skills/` (Claude
+Code) or `.agents/skills/` (other agents).
 
 ## Any agent, in a repository that uses tabard
 

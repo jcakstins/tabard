@@ -7,6 +7,7 @@ The release workflow writes each release's section from the Conventional Commits
 
 ### Added
 
+- cli: `tabard help` with no topic also lists the kit's page layouts and what each is for, built from the layout files' own descriptions
 - deck: `tb.Deck(..., footer="...")` puts a line at the foot of every slide (bottom left, in the running text's look; a kit sets a default with `[running] footer`); in PowerPoint it is a footer placeholder on the master, each layout and each slide
 - office: `save("x.dotx")` and `save("x.potx")` write a Word and a PowerPoint template, the suffix deciding as for every format — the same file as `.docx` and `.pptx` with a template's content type
 - formats: `px` as a unit (`format="1080x1920 px"`, a pixel is a point) and the names `social-square` (1080 by 1080), `social-portrait` (1080 by 1350), `social-story` (1080 by 1920) and `social-link` (1200 by 630); a PNG of a document in pixels is saved at 72 ppi, so it has exactly its pixels (`save(ppi=None)` is 144 for any other format)
@@ -18,6 +19,7 @@ The release workflow writes each release's section from the Conventional Commits
 
 ### Fixed
 
+- docs: Say how to get the agent skill with any install (copy `plugin/skills/using-tabard` into `.claude/skills/` or `.agents/skills/`) and that a source build takes about five minutes; the skill runs an installed `tabard` as it is and no longer assumes uv or says tabard is not on PyPI
 - brand: `brand check` names a logo or icon SVG whose text is set in a family the kit does not have (`logos.main.on-light 'logos/full.svg': its text is set in 'Saira Condensed', a family the kit does not have`); text in a kit font draws as it does in the page
 - fonts: Name a condensed cut by its own family — Typst trims a style word from a family, so `Barlow Condensed` and `Barlow` were one family and a heading set in the condensed files came out in whichever file the weight picked; a face of another width than normal is now the family its name table gives (`Barlow Condensed`)
 - pptx: Put the kit's logo on the slide master once, not on each layout, so a layout added in PowerPoint has it; a layout that places it elsewhere or over art keeps its own and hides the master's

@@ -1,7 +1,7 @@
 # Command line
 
 ```bash
-tabard help                        # start here: what to make and how, the facts that are not obvious
+tabard help                        # start here: what to make and how, the facts that are not obvious, and the kit's page layouts
 tabard help card                   # a recipe: report, deck, letter, card, postcard, badge, certificate, poster, office, print
 tabard help sizes                  # every type size name, in points, for the kit tabard finds (--kit for another)
 tabard example card                # a complete script making business cards in the kit, printed to run as it is

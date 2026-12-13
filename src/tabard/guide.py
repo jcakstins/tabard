@@ -56,6 +56,19 @@ def recipe(topic: str | None = None) -> str:
     return (RECIPES / f"{topic or 'start'}.md").read_text(encoding="utf-8")
 
 
+def page_layouts(brand: Brand) -> str:
+    """The page layouts of `brand` (a report's `layout=`, a `Document`'s), each with what it is for: built from the
+    layout files' own descriptions, so the list cannot drift from them.
+
+    Returns:
+        A Markdown list.
+    """
+    rows = [f"- `{name}`: {layout.description}" for name, layout in brand.pages.items()]
+    return "\n".join(
+        (f"## Page layouts of {brand.name}", "", "A report's `layout=`, a `Document`'s `layout=`:", "", *rows, "")
+    )
+
+
 def sizes(brand: Brand) -> str:
     """Every type size name a layout's `size` or a kit's `[text]` takes, with its size in points on a page and on a
     slide in `brand`, and each medium's minimum.

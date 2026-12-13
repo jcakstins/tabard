@@ -21,7 +21,7 @@ uv lands in `~/.local/bin` (Windows: `%USERPROFILE%\.local\bin`). Source: docs.a
 
 ## Where tabard comes from
 
-Until tabard is published on PyPI, install it only from what the owner gives (`TABARD` in `SKILL.md`):
+Already installed (`tabard --version` prints a version)? Use it: no `TABARD`, no uv. Otherwise install it only from what the owner gives (`TABARD` in `SKILL.md`):
 
 - **A wheel file** (no build, nothing else needed): pick the one built for the user's system by the end of its name.
 
@@ -35,9 +35,9 @@ Until tabard is published on PyPI, install it only from what the owner gives (`T
 
 - **A commit of the repository**, if the owner names one instead: `TABARD` is then
   `"tabard @ git+https://github.com/jcakstins/tabard@<commit>"` (with the quotes). It builds on the machine, which
-  needs [Rust](https://rustup.rs) and a few minutes the first time.
+  needs [Rust](https://rustup.rs) and about five minutes the first time.
 
-Never `--with tabard` or `uvx tabard` by name: on PyPI that name is not the owner's yet, so it could be anyone's code.
+Never `--with tabard` or `uvx tabard` by name: a package index's `tabard` may not be the owner's, so it could be anyone's code.
 
 ## When it does not start
 

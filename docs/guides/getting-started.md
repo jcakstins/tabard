@@ -17,7 +17,7 @@ extras (`--with "/…/tabard-….whl[all]"`) without a word, and Python then fin
 uv run --with "tabard[all] @ file://$PWD/$(ls wheels/tabard-0.4.0-*$(uname -m).whl)" python report.py
 ```
 
-Or from source at a release's tag (needs Rust):
+Or from source at a release's tag (needs Rust; the build takes about five minutes):
 
 ```bash
 pip install "tabard[all] @ git+https://github.com/jcakstins/tabard@v0.4.0"

@@ -7,6 +7,7 @@ from pathlib import Path
 
 import pytest
 
+from tabard import Brand
 from tabard.cli import main
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -28,6 +29,16 @@ def test_help_without_a_topic_prints_the_start_page_naming_every_topic(capsys):
     start = capsys.readouterr().out
     assert start.startswith("# tabard: start here")
     assert all(topic in start for topic in [*TOPICS, "sizes"])
+
+
+def test_help_without_a_topic_lists_each_page_layout_of_the_kit_and_what_it_is_for(capsys):
+    """A layout a user may pick (`Document(layout=...)`, a report's `layout=`) is found from `tabard help`, with the
+    description its file gives, in the kit given (`--kit`), its own layouts included."""
+    assert main(["help", "--kit", "tabard"]) == 0
+    start = capsys.readouterr().out
+    pages = Brand.load("tabard").pages
+    assert pages
+    assert all(f"`{name}`: {layout.description}" in start for name, layout in pages.items())
 
 
 @pytest.mark.parametrize("topic", TOPICS)

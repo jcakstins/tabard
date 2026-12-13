@@ -16,12 +16,16 @@ request needs.
 Every command here runs the same on Windows, macOS and Linux as long as each runs on its own: one command per call,
 never joined with `&&` or `;`.
 
-1. Run `uv --version`. Missing: tell the user, and with their OK install it as `references/setup.md` says.
-2. **Where tabard comes from.** tabard is not on PyPI yet, so the name `tabard` there is not the owner's: never
-   install it by name. Ask the user for the tabard wheel the owner gave them (a file like
+1. **Is tabard already installed?** Run `tabard --version`. It prints a version: use it as it is. Below, `tabard ...`
+   is then the command itself and a script runs with `python script.py` (or `uv run script.py`); read every
+   `uvx --from TABARD tabard ...` as `tabard ...` and every `uv run --with TABARD script.py` as `python script.py`.
+   Not found: go on to 2.
+2. Run `uv --version`. Missing: tell the user, and with their OK install it as `references/setup.md` says.
+3. **Where tabard comes from.** Install only what the owner gave: never `tabard` by name from a package index, which
+   may not be the owner's package. Ask the user for the tabard wheel (a file like
    `tabard-0.4.0-cp312-abi3-macosx_11_0_arm64.whl`); given several, pick the one built for their system
    (`references/setup.md`). Below, `TABARD` stands for that file's path. Quote it if it has spaces.
-3. Check it works:
+4. Check it works:
 
 ```shell
 uvx --from TABARD tabard --version

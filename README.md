@@ -116,7 +116,7 @@ gh release download v0.4.0 -R jcakstins/tabard -D wheels
 pip install "$(ls wheels/tabard-0.4.0-*$(uname -m).whl)[all]"
 ```
 
-Or from source at a release's tag (needs Rust):
+Or from source at a release's tag (needs Rust; the build takes about five minutes):
 
 ```bash
 pip install "tabard[all] @ git+https://github.com/jcakstins/tabard@v0.4.0"
@@ -134,8 +134,9 @@ One call per block and no sizes to get wrong. A wrong argument raises at once, n
 `tabard help` (a recipe per kind of document), `tabard example card` (a script to run in the kit), `tabard preview`
 (PNG pages of a PDF, PowerPoint or Word file) and `tabard check` (what overlaps, is cut or fails axe-core in saved HTML, in a browser).
 Claude Code:
-`/plugin install tabard --marketplace jcakstins/tabard`, then `/tabard:using-tabard`; other agents:
-[AI agents](docs/guides/ai-agents.md).
+`/plugin install tabard --marketplace jcakstins/tabard`, then `/tabard:using-tabard`. Any install: copy the folder
+`plugin/skills/using-tabard` into `.claude/skills/` (Claude Code) or `.agents/skills/` (other agents) in your project; the
+agent then runs `tabard` as installed. More: [AI agents](docs/guides/ai-agents.md).
 
 ## Under the hood
 
