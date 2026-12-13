@@ -7,6 +7,38 @@ pages in a layout of their own; without a flow it is a page of its own, a card o
 named, areas and art boxed in millimetres, colours by role, sizes by type element (or in points), so it takes the
 brand's look in every kit.
 
+## Ready-made layouts
+
+Built in, in every kit: fill them, do not write a layout. Each reads in every built-in kit and both modes; its bands are
+the kit's `primary`, its logo is drawn in the variant a band needs ([Bands and panels](#bands-and-panels)).
+
+| Layout | Made with | What it holds |
+|---|---|---|
+| `flyer` | `tb.Document(...).page(layout="flyer", ...)` | A5: logo and `title` on a band, `picture`, `body`, `cta` and `contact` on a foot band |
+| `price-list` | `tb.Report(title, layout="price-list")` | the title in a band, the logo, a table that runs over pages, a `note` |
+| `invoice` | `tb.Report(title, layout="invoice")` | A4, a quote or an invoice: `sender`, `recipient`, `reference`, the line items (a table with a totals row), `terms`, `payment`; `invoice-next` for later pages |
+| `social-square`, `social-portrait`, `social-story` | `tb.Document(title, format="social-square")` | 1080 px wide posts: logo, `headline`, `picture` |
+
+```python
+import tabard as tb
+
+flyer = tb.Document("Beginners' course")
+flyer.page(layout="flyer", title="Never tried it? Start here.", body="Six weeks from scratch.", cta="First class free.")
+print(flyer.save("flyer.pdf") or "no problems")
+
+post = tb.Document("Open mat", format="social-square")
+post.page(layout="social-square", headline="Open mat every Friday")
+print(post.save("post.png") or "no problems")  # post-1.png, exactly 1080 by 1080 px
+
+invoice = tb.Report("Invoice INV-0231", layout="invoice")
+invoice.place(recipient="Ms Whitlock  \n17 Ashton Vale Road", terms="Please pay within 14 days.")
+invoice.add(tb.table([["Day pass", "12.00"], [tb.cell("Total", strong=True), tb.cell("12.00", strong=True)]], columns=["Item", "Amount"]))
+print(invoice.save("invoice.pdf") or "no problems")
+```
+
+`tabard help flyer`, `invoice` and `social` give each as a full script. Print a layout (`print(tb.Brand.load().pages["flyer"])`) to
+see its areas; a kit's own file of the same name in `.tabard/layouts/` replaces it.
+
 ## A letter
 
 `letter` is built in: the letterhead, the address in a DL window envelope's place, the date and references beside it,

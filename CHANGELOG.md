@@ -7,6 +7,7 @@ The release workflow writes each release's section from the Conventional Commits
 
 ### Added
 
+- layouts: Built-in page layouts for a small business: `flyer` (A5), `price-list`, `invoice` (a quote or an invoice, with `invoice-next`), and `social-square`, `social-portrait` and `social-story` (their pixel formats); each reads in every built-in kit and mode, and `tabard help flyer`, `invoice` and `social` give a script each
 - layouts: `fit = "contain"` on a layout's `[[art]]` draws a picture whole, at its own shape, centred in its box (its SVG needs a `viewBox`), in every format; `cover`, cutting it to fill the box, stays the default, as a kit's own decorative art covers a large box on purpose
 - layouts: `[space.page] band` (and `[space.slide]`), the inset of a layout's filled area, named in the kit and set apart from `pad` (a note, a card): 5 mm and 8 mm in the built-in theme, so a 10 mm strip of small text wants `band = 2`
 - docs: a "Bands and panels" section in the pages guide and a `band` recipe (`tabard help band`, and the skill's copy): a band is a rectangle of `[[art]]`, and the logo and text on it read on it

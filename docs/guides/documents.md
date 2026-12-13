@@ -1,5 +1,7 @@
 # Documents and print
 
+The ready-made page layouts (a flyer, a price list, an invoice, social posts) are listed in [Pages](pages.md#ready-made-layouts).
+
 A page layout without a flow is a page of its own: a business card, a postcard, a badge, a certificate, a poster.
 `tb.Document` takes one such page per call, its areas filled by name, as a slide's are. Its layouts are page layouts
 ([the format](pages.md#the-format)); this page is about the pages and how they go to print.
