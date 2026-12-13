@@ -552,6 +552,17 @@ def test_a_potx_holds_the_slides_of_the_deck_it_is_saved_from(slides, kept, tmp_
     assert len(held) == kept
 
 
+def test_a_potx_of_a_kit_with_logos_and_no_page_logo_says_its_master_has_none(tmp_path, light_only_kit):
+    """A deck draws no logo where the kit places none (`[page] logo`), in PDF as in PowerPoint; a template is only its
+    master, so a template without a logo is told, naming the key that places one. A deck with slides is not."""
+    kit = light_only_kit(tmp_path / "kit", '\n[logos]\nmark = "logos/mark.svg"\n', **{"logos/mark.svg": MARK})
+    problems = tb.Deck("Logo", brand=kit).save(tmp_path / "d.potx")
+    assert [(problem.where, "[page] logo" in problem.why) for problem in problems] == [("slide master", True)]
+    deck = tb.Deck("Logo", brand=kit)
+    deck.slide("A slide", "Words.")
+    assert deck.save(tmp_path / "d.pptx", tmp_path / "d.pdf") == []
+
+
 def test_the_logo_is_on_the_slide_master_once_and_a_layout_that_places_no_logo_hides_it(tmp_path, light_only_kit):
     kit = _logo_kit(tmp_path, light_only_kit)
     deck = tb.Deck("Logo", brand=kit)

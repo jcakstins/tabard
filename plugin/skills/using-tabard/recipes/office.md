@@ -2,7 +2,8 @@
 
 Make and check the document first (`save()` returned nothing, the PNGs look right), then save the Office file from the same
 script. A deck or a document saves as `.pptx`, a report as `.docx`; `.potx` and `.dotx` write the same file as a
-template (Office's "New from template"), the logo once on the PowerPoint master. A template holds what the
+template (Office's "New from template"), the kit's logo once on the PowerPoint master
+(set `[page] logo` in the kit: with none the master has no logo, and `save()` says so). A template holds what the
 document holds: for a blank `.potx` save a `tb.Deck(...)` with no slides.
 
 ```python

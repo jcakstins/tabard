@@ -15,6 +15,7 @@ __all__ = [
     "LABEL_ON_LABEL",
     "LABEL_ON_NODE",
     "LINE_ON_TEXT",
+    "NO_MASTER_LOGO",
     "TEXT_ON_EDGE",
     "TEXT_ON_TEXT",
     "UNCOVERED",
@@ -60,6 +61,10 @@ node it does not belong to, or text running out of its own shape."""
 LINE_ON_TEXT = "a line runs through a text"
 """What `tabard check` says of a line a diagram draws (a link, a branch, a lifeline) that shows through a text's
 letters: nothing opaque painted over the line covers it there, as the patch under a link's label does."""
+
+NO_MASTER_LOGO = "the template's master has no logo"
+"""What a `.potx` says when its kit has logos and places none: a deck draws a logo where the kit places one
+(`[page] logo`, or a layout's logo area), and a template is that master and its layouts."""
 
 EDGE = 0.5
 """How far two boxes may share, across or down, in the unit they are measured in (points, CSS pixels), and still only

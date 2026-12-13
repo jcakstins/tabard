@@ -44,6 +44,7 @@ from ..brand import RASTERS, Brand, as_svg, variant
 from ..errors import InvalidError
 from ..layouts import BODY, TITLE, Layout
 from ..pages import Box, Laid, Pages, Placed, Region, Sheet, Spot, Voice
+from ..problems import NO_MASTER_LOGO, Problem
 from .ooxml import (
     RECTANGLE,
     RELATIONSHIPS,
@@ -126,10 +127,16 @@ def write(
     *,
     mode: str,
     paper: tuple[float, float],
-) -> None:
+) -> list[Problem]:
     """Write `slides`, laid out as `pages`, to `path` as a PowerPoint file in `brand`'s `mode`: every layout of the
     brand a slide layout (its placeholders where `samples`, a sample slide of each layout in their order, put its
-    areas), each slide in its layout's, its content where `pages` put it."""
+    areas), each slide in its layout's, its content where `pages` put it.
+
+    Returns:
+        The problem of a template (`.potx`) of a kit that has logos and none on the master: a deck draws a logo only
+        where the kit places one (`[page] logo`, or a layout's logo area), so the template, which is the master and
+        its layouts, has none to show. Else none.
+    """
     deck = _Deck(front, slides, brand, mode, paper, "slide")
     deck.share_logo(samples.laid)
     layouts = {
@@ -142,6 +149,10 @@ def write(
     for number, (entry, laid, spread) in enumerate(zip(slides, pages.laid, pages.slides, strict=True), start=1):
         deck.slide(number, entry, laid, layouts[entry.layout.name], spread[0])
     deck.finish(path, len(slides))
+    if path.suffix.lower() == ".potx" and brand.logos and deck.logo is None:
+        why = 'the kit has logos but places none: set [page] logo, such as "top-left"'
+        return [Problem(NO_MASTER_LOGO, "slide master", why)]
+    return []
 
 
 def write_pages(

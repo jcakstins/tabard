@@ -5,7 +5,7 @@ Dependency direction: the assemble layer, beside `report`. It imports `outputs` 
 `blocks` (to turn what a slide takes into blocks), `layouts`, `brand`, `errors` and `problems`.
 """
 
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
 from types import MappingProxyType
 from typing import Literal
@@ -38,29 +38,31 @@ from .formats import in_pixels, points
 from .layouts import BODY, SAMPLE_PHOTO, TITLE, Layout
 from .outputs import paged, pptx, slideshow
 from .pages import Pages, lay_out_deck
-from .problems import Problems
+from .problems import Problem, Problems
 from .webfonts import Fonts, check_fonts
 
 __all__ = ["Deck", "sample"]
 
 
-def _paged(deck: "Deck", pages: Pages, path: Path, mode: str | None, ppi: float, fonts: Fonts) -> None:
+def _paged(deck: "Deck", pages: Pages, path: Path, mode: str | None, ppi: float, fonts: Fonts) -> Sequence[Problem]:
     paged.write(pages, path, deck._brand, ppi=ppi, press=paged.Press())  # noqa: SLF001  (its own module)
+    return ()
 
 
-def _slideshow(deck: "Deck", pages: Pages, path: Path, mode: str | None, ppi: float, fonts: Fonts) -> None:
+def _slideshow(deck: "Deck", pages: Pages, path: Path, mode: str | None, ppi: float, fonts: Fonts) -> Sequence[Problem]:
     slideshow.write(deck._front, deck._slides, deck._brand, deck._paper, path, mode=mode, fonts=fonts)  # noqa: SLF001  (its own module)
+    return ()
 
 
-def _pptx(deck: "Deck", pages: Pages, path: Path, mode: str | None, ppi: float, fonts: Fonts) -> None:
+def _pptx(deck: "Deck", pages: Pages, path: Path, mode: str | None, ppi: float, fonts: Fonts) -> Sequence[Problem]:
     brand = deck._brand  # noqa: SLF001  (its own module)
     # every layout of the brand becomes a PowerPoint layout, its placeholders where its sample slide's areas landed
     samples = [sample(layout, brand) for layout in brand.layouts.values()]
     laid = lay_out_deck(deck._front, samples, brand, mode or "light", deck._paper)  # noqa: SLF001  (its own module)
-    pptx.write(deck._front, deck._slides, pages, laid, brand, path, mode=mode or "light", paper=deck._paper)  # noqa: SLF001  (its own module)
+    return pptx.write(deck._front, deck._slides, pages, laid, brand, path, mode=mode or "light", paper=deck._paper)  # noqa: SLF001  (its own module)
 
 
-WRITERS: Mapping[str, Callable[["Deck", Pages, Path, str | None, float, Fonts], None]] = MappingProxyType(
+WRITERS: Mapping[str, Callable[["Deck", Pages, Path, str | None, float, Fonts], Sequence[Problem]]] = MappingProxyType(
     {".pdf": _paged, ".png": _paged, ".svg": _paged, ".html": _slideshow, ".pptx": _pptx, ".potx": _pptx}
 )
 """The writer of each file suffix `save` takes."""
@@ -196,8 +198,9 @@ class Deck:
         slide; `.png` (slides to look at) and `.svg` one file per slide beside it, numbered from 1 with as many digits
         as the last number (`deck.png` gives `deck-1.png`, ..., or `deck-01.png`, ... from 10 slides); `.html` one file
         to present from, offline: arrow keys move, N shows the notes, F fills the screen, D switches light and dark;
-        `.pptx` a PowerPoint file to edit, `.potx` a PowerPoint template (the same file, a template's type, the logo
-        once on its master). Folders on the way are made.
+        `.pptx` a PowerPoint file to edit, `.potx` a PowerPoint template (the same file, a template's type, the kit's
+        logo once on its master where the kit places one, `[page] logo`; else the problems say so). Folders on the way
+        are made.
 
         A PowerPoint file has the brand as its theme, each of the brand's layouts as a slide layout, and each slide's
         text and tables as text and tables, where the PDF has them. What it cannot keep: exact line breaks (PowerPoint
@@ -238,10 +241,11 @@ class Deck:
             if file.suffix.lower() in (".pptx", ".potx"):
                 pptx.check_paper(self._paper)
         pages = self._lay_out(mode or "light")
+        problems = list(pages.problems)
         for file in files:
             file.parent.mkdir(parents=True, exist_ok=True)
-            WRITERS[file.suffix.lower()](self, pages, file, mode, ppi, fonts)
-        return Problems(pages.problems)
+            problems += WRITERS[file.suffix.lower()](self, pages, file, mode, ppi, fonts)
+        return Problems(problems)
 
     def _in_pixels(self) -> bool:
         return in_pixels(self._format)

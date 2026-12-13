@@ -51,7 +51,9 @@ app's substitute, so send the kit's font files with the deck, to install before 
 `.pptx`, with a template's type, so Office's "New from template" (and the Templates folder) starts a new document from
 it, with the brand's styles, layouts and logo, not a copy of this one. The suffix decides, as for every format. In
 PowerPoint the kit's logo sits on the slide master once (a layout that places it elsewhere, or over art, keeps its own);
-in Word it is in the header.
+in Word it is in the header. The kit decides where a logo goes, as for a PDF deck: `[page] logo = "top-left"` (or another
+corner) puts it on every slide and the master; a kit that has logos and leaves it at `none` makes a template with none,
+and `save()` says so.
 
 The template is made of what the document holds: a `.potx` saved from a deck with slides keeps those slides, so "New
 from template" opens with them. For a blank template save a deck with no slides, `tb.Deck("Brand").save("brand.potx")`;
