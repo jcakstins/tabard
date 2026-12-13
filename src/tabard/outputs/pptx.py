@@ -35,6 +35,7 @@ from ..blocks import (
     Table,
     Text,
     cell_look,
+    cell_runs,
     prose,
     top_level,
 )
@@ -1054,7 +1055,7 @@ class _Tree:
                     align="right" if table.numeric[x] else "left",
                 )
                 found.append(
-                    f"<a:tc><a:txBody><a:bodyPr/><a:lstStyle/>{deck.words((Run(cell),), style, self.part, before=0)}"
+                    f"<a:tc><a:txBody><a:bodyPr/><a:lstStyle/>{deck.words(cell_runs(cell), style, self.part, before=0)}"
                     f'</a:txBody><a:tcPr marL="{margin}" marR="{margin}" marT="{tight}" marB="{tight}" anchor="t">'
                     f"{lines}{shade}</a:tcPr></a:tc>"
                 )

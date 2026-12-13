@@ -159,6 +159,29 @@ fn each_block_construct_gives_its_node() {
     }
 }
 
+/// A pipe table is a `table` of a `table_head` and `table_row`s, each of `table_cell`s holding inline nodes.
+#[test]
+fn a_pipe_table_gives_a_head_and_rows_of_cells() {
+    let cell = |children| node("table_cell", children);
+    assert_eq!(
+        parsed("| Name | Visits |\n|---|--:|\n| **Mill** | `410` |\n| East | 365 |"),
+        vec![node(
+            "table",
+            vec![
+                node("table_head", vec![cell(vec![text("Name")]), cell(vec![text("Visits")])]),
+                node(
+                    "table_row",
+                    vec![
+                        cell(vec![node("strong", vec![text("Mill")])]),
+                        cell(vec![leaf("code", "410")])
+                    ]
+                ),
+                node("table_row", vec![cell(vec![text("East")]), cell(vec![text("365")])]),
+            ]
+        )]
+    );
+}
+
 /// Typst and HTML syntax in agent text: never code, never dropped.
 #[test]
 fn what_is_not_markdown_comes_back_as_literal_text() {

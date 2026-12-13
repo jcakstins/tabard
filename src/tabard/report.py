@@ -2,7 +2,7 @@
 HTML page.
 
 Dependency direction: the assemble layer, beside `deck`. It imports `outputs` (the writers), `pages` (the layout),
-`blocks` (to turn what `add` takes into blocks), `brand`, `errors` and `problems`.
+`source` (to turn what `add` takes into blocks), `brand`, `errors` and `problems`.
 """
 
 from collections.abc import Callable, Mapping
@@ -10,7 +10,7 @@ from pathlib import Path
 from types import MappingProxyType
 from typing import Literal
 
-from .blocks import POINTS_PER_MM, Block, Heading, Image, Paragraph, Text, as_block, front, markdown
+from .blocks import POINTS_PER_MM, Block, Heading, Image, Paragraph, Text, front, markdown
 from .brand import Brand
 from .charts import Chart
 from .drawing import Figure
@@ -20,6 +20,7 @@ from .layouts import TITLES
 from .outputs import docx, paged, web
 from .pages import Pages, lay_out
 from .problems import Problem
+from .source import as_blocks
 from .webfonts import Fonts, check_fonts
 
 __all__ = ["Report"]
@@ -229,12 +230,13 @@ class Report:
             TypeError: an item is none of those.
             MarkdownError: a string holds a Markdown image; use `image(path, alt=...)`.
         """
-        self._summary.extend(as_block(item) for item in items)
+        self._summary.extend(block for item in items for block in as_blocks(item))
 
     def add(self, *items: Block | Figure | Chart | str) -> None:  # noqa: V105  (public API)
         """Add content, in order: a string is Markdown (headings, lists, emphasis, links, code; `{#id}` at the end of
-        a heading names it for `[links](#id)`), a block (`note`, `metrics`, `table`, `columns`, `figure`, `image`,
-        ...) is placed as it is, and a figure becomes `figure(item)`.
+        a heading names it for `[links](#id)`; a pipe table is a `table`, a ```mermaid fence a diagram), a block
+        (`note`, `metrics`, `table`, `columns`, `figure`, `image`, ...) is placed as it is, and a figure becomes
+        `figure(item)`.
 
         Args:
             *items: The content to add.
@@ -243,7 +245,7 @@ class Report:
             TypeError: an item is none of those.
             MarkdownError: a string holds a Markdown image; use `image(path, alt=...)`.
         """
-        self._blocks.extend(as_block(item) for item in items)
+        self._blocks.extend(block for item in items for block in as_blocks(item))
 
     def save(  # noqa: V105  (public API)
         self,

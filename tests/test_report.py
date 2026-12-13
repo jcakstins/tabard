@@ -1315,3 +1315,32 @@ def test_a_cell_is_drawn_in_its_tone_and_strength_in_the_pdf_and_the_svg(tmp_pat
     )
     assert strength(svg, look.danger) is not None, "the tone: the table style's colour for it"
     assert strength(other, look.danger) is None
+
+
+def test_markdown_cells_are_runs_in_the_pdf(tmp_path):
+    brand = tb.Brand.load().replace({"plain": {"table": {"header-weight": 400}}})  # no other text of the page is strong
+    report = tb.Report("Cells", brand=brand)
+    report.add(tb.table([["**Late** [log](https://example.test/log)"]], columns=["State"], markdown=True))
+    report.save(tmp_path / "cells.pdf")
+    assert "Figtree-SemiBold" in fonts_of(tmp_path / "cells.pdf"), "strong: the brand's strong weight"
+    pages = PdfReader(tmp_path / "cells.pdf").pages
+    assert "Late log" in "".join(page.extract_text() for page in pages)
+    uris = [cast(Any, link.get_object())["/A"]["/URI"] for page in pages for link in page.get("/Annots", [])]
+    assert uris == ["https://example.test/log"]
+
+
+def test_a_pipe_table_and_a_mermaid_fence_in_added_text_are_a_table_and_a_diagram(tmp_path):
+    text = (
+        "Before the table:\n\n| Branch | Visits |\n|---|--:|\n| **Mill** | 410 |\n\nBetween.\n\n"
+        "```mermaid\nflowchart LR\n  a[Intake] --> b[Done]\n```\n\nAfter."
+    )
+    report = tb.Report("Mixed")
+    report.add(text)
+    assert report.save(tmp_path / "mixed.html") == []
+    html = (tmp_path / "mixed.html").read_text(encoding="utf-8")
+    order = [
+        html.index(word) for word in ("Before the table", "<table", "Mill", "Between.", "<svg", "Intake", "After.")
+    ]
+    assert order == sorted(order), "the prose around them stays, in order"
+    assert "```" not in html
+    assert "<strong>Mill</strong>" in html, "a pipe table's cells are Markdown"

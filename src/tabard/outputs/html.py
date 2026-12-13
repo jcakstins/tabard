@@ -43,6 +43,7 @@ from ..blocks import (
     Table,
     Text,
     cell_look,
+    cell_runs,
     points,
 )
 from ..brand import RASTERS, ROLES, SPACES, STYLES, Brand
@@ -486,9 +487,9 @@ def _table(block: Table) -> str:
 
 
 def _td(cell: str, numeric: bool) -> str:  # noqa: FBT001  (private: a column's flag, passed as it is read)
-    """A data cell: its text, in its tone's colour (the page's property for it) and strong, when `cell` has them."""
+    """A data cell: its runs, in its tone's colour (the page's property for it) and strong, when `cell` has them."""
     tone, strong = cell_look(cell)
-    text = _escape(cell)
+    text = _runs(cell_runs(cell))
     style = "" if tone is None else f' style="color: var(--table-{tone})"'
     return f"<td{_number(numeric)}{style}>{f'<strong>{text}</strong>' if strong else text}</td>"
 

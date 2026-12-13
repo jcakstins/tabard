@@ -424,6 +424,7 @@ layers = [
     "report | deck | document | embed",  # assemble: documents' content in order, saved and linted; a figure for a site
     "outputs",  # write: the files of each output kind
     "pages",  # paginate: documents laid out as fixed pages (Typst)
+    "source",  # describe: Markdown text as blocks, its Mermaid fences drawn as diagrams
     "diagram",  # describe: diagrams as graphs, drawn as the content model's figures
     "mermaid",  # describe: Mermaid diagrams drawn by Mermaid in the brand, for `diagram`
     "blocks",  # describe: the content model; a chart given as a figure becomes one through `charts`

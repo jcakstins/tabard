@@ -776,6 +776,13 @@ silently wrong, writing its own PDF checks and needing Docker to look at a .pptx
   `tspan` at its own `x` (a new chunk), measured with `engine.measure` and anchored at its start. A line with its own
   elements, a shift or a size that is not a number stays whole; Mermaid's texts (nested spans, sizes from its style
   sheet) are such, and keep the `FALLBACK` problem.
+- **Markdown tables and Mermaid fences are blocks, cut where `add` takes the text (2026-12-13):** the core parses pipe
+  tables (`table`, `table_head`, `table_row`, `table_cell`); `blocks.markdown_parts` cuts a string at its top-level
+  tables and ```` ```mermaid ```` fences, and `source.as_blocks` draws a fence with `Diagram.from_mermaid`, a layer above
+  `diagram` (`blocks` cannot import it). `Text` stays prose, so no writer learned a nested table: one in a list, quote,
+  note or card is refused, naming `report.add(text)` and `table(..., markdown=True)`. A table's cells are `Cell`s that
+  carry their runs, a `str` of their plain text, so a column of numbers still aligns and `shown` still reads them; the
+  four writers draw `cell_runs` where they drew the text. A deck's strings are unchanged: they stay Markdown prose.
 
 ## Formats, documents of fixed pages, and print (owner, 2026-12-05)
 

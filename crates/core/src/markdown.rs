@@ -1,6 +1,6 @@
 //! Markdown, as an agent writes it, parsed into a neutral tree: text stays text, never code of any kind.
 
-use pulldown_cmark::{CodeBlockKind, Event, LinkType, Parser, Tag, TagEnd};
+use pulldown_cmark::{CodeBlockKind, Event, LinkType, Options, Parser, Tag, TagEnd};
 
 use crate::Error;
 
@@ -8,8 +8,9 @@ use crate::Error;
 ///
 /// Kinds: `paragraph`, `heading` (`level`, and `id` when the heading ends in exactly `{#id}`), `list` (`ordered`),
 /// `item`, `strong`, `emphasis`, `code` (its text), `code_block` (its text, and `lang` when the fence names one),
-/// `link` (`url`; an email autolink's starts `mailto:`), `text` (its text), `line_break`, `quote`, `rule`. Only `code`, `code_block` and `text` have text; only
-/// containers have children.
+/// `link` (`url`; an email autolink's starts `mailto:`), `text` (its text), `line_break`, `quote`, `rule`, and for a
+/// pipe table `table` (a `table_head`, then `table_row`s, each of `table_cell`s holding inline nodes). Only `code`,
+/// `code_block` and `text` have text; only containers have children.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Node {
     /// What the node is: one of the kinds above.
@@ -54,7 +55,7 @@ const LINK_SCHEMES: [&str; 4] = ["http", "https", "mailto", "tel"];
 /// scheme, and for nesting deeper than `NESTING`.
 pub fn parse_markdown(text: &str) -> Result<Vec<Node>, Error> {
     let mut open = vec![node("root")];
-    for event in Parser::new(text) {
+    for event in Parser::new_ext(text, Options::ENABLE_TABLES) {
         match event {
             Event::Start(tag) => {
                 if open.len() > NESTING {
@@ -112,6 +113,11 @@ fn opened(tag: Tag<'_>) -> Result<Node, Error> {
             ..node("list")
         },
         Tag::Item => node("item"),
+        // a column's alignment is not kept: tabard aligns a column of numbers right, as it does every table
+        Tag::Table(_) => node("table"),
+        Tag::TableHead => node("table_head"),
+        Tag::TableRow => node("table_row"),
+        Tag::TableCell => node("table_cell"),
         Tag::BlockQuote(_) => node("quote"),
         Tag::CodeBlock(kind) => {
             let lang = match kind {

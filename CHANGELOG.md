@@ -7,6 +7,8 @@ The release workflow writes each release's section from the Conventional Commits
 
 ### Added
 
+- report: A Markdown pipe table in a string given to `report.add(...)` is a `tb.table` and a ```` ```mermaid ```` fence a Mermaid diagram; the prose around them is unchanged
+- blocks: `tb.table(rows, columns=, markdown=True)` reads each cell as inline Markdown (strong, emphasis, code, links), drawn as runs in PDF, PNG, SVG, HTML, Word and PowerPoint
 - blocks: `tb.cell(text, tone=, strong=)` sets one table cell apart — `tone` is `accent`, `muted`, `success`, `warning` or `danger`, colours of the brand's `[table]` section, drawn in PDF, PNG, SVG, HTML, Word and PowerPoint
 - report: Say when a figure moves whole to the next page and leaves more than `[page] empty` (0.25) of its page empty — the room left and the figure's height, on the page it left; a figure is drawn shorter to stay only while its text keeps the minimum size
 

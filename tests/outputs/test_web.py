@@ -429,3 +429,16 @@ def test_a_cell_is_in_its_tone_and_strong_in_the_html(tmp_path, page):
     assert early.get("style") is None
     assert len(early) == 0
     assert "--table-danger:" in saved.css, "the brand's colour for the tone is a property of the page"
+
+
+def test_markdown_cells_are_runs_in_the_html(tmp_path, page):
+    report = tb.Report("Cells")
+    rows = [["**Late** [log](https://example.test/log)", "`cost`"], ["a < b", "*soon*"]]
+    report.add(tb.table(rows, columns=["State", "Other"], markdown=True))
+    assert report.save(tmp_path / "cells.html") == []
+    late, cost, literal, soon = page(tmp_path / "cells.html").all("td")
+    assert [child.tag for child in late] == ["strong", "a"]
+    assert late[1].get("href") == "https://example.test/log"
+    assert [child.tag for child in cost] == ["code"]
+    assert [child.tag for child in soon] == ["em"]
+    assert (literal.text, len(literal)) == ("a < b", 0), "text stays text"

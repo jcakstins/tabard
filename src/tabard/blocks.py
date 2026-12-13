@@ -47,6 +47,7 @@ __all__ = [
     "card",
     "cell",
     "cell_look",
+    "cell_runs",
     "columns",
     "figure",
     "front",
@@ -54,6 +55,7 @@ __all__ = [
     "kept",
     "lines",
     "markdown",
+    "markdown_parts",
     "metric",
     "metrics",
     "note",
@@ -189,6 +191,54 @@ def markdown(source: str) -> Text:
     return Text(_content(engine.parse_markdown(source)))
 
 
+def markdown_parts(source: str) -> "tuple[Text | Table | CodeBlock, ...]":
+    """Markdown text cut at its pipe tables and its ```mermaid fences: the prose between them as `Text`, each pipe
+    table as a `Table` whose cells are inline Markdown (`table(..., markdown=True)`), each Mermaid fence as a
+    `CodeBlock` whose language is `mermaid` (drawing it is the caller's: `source.as_blocks`). A table inside a list,
+    quote, note or card is refused.
+
+    Returns:
+        The parts, in order.
+
+    Raises:
+        MarkdownError: the text holds a Markdown image.
+        InvalidError: a table inside a list or a quote.
+    """
+    parts: list[Text | Table | CodeBlock] = []
+    pending: list[engine.MdNode] = []
+
+    def flush() -> None:
+        if pending:
+            parts.append(Text(_content(pending)))
+            pending.clear()
+
+    for node in engine.parse_markdown(source):
+        if node.kind == "table":
+            flush()
+            parts.append(_pipe_table(node))
+        elif node.kind == "code_block" and node.attrs.get("lang") == "mermaid":
+            flush()
+            parts.append(CodeBlock(node.text, "mermaid"))
+        else:
+            pending.append(node)
+    flush()
+    return tuple(parts)
+
+
+def _pipe_table(node: engine.MdNode) -> "Table":
+    head, *body = node.children
+    columns = tuple(_plain(_runs(cell.children)) for cell in head.children)
+    # the parser gives every row the header's cells: a short row padded, a long one cut (GFM)
+    rows = tuple(
+        tuple(_markdown_cell(_runs(cell.children), None, strong=False) for cell in row.children) for row in body
+    )
+    return Table(columns, rows)
+
+
+def _plain(runs: Iterable[Run]) -> str:
+    return "".join(run.text for run in runs)
+
+
 INLINE = frozenset({"text", "code", "line_break", "strong", "emphasis", "link"})
 
 
@@ -223,6 +273,11 @@ def _prose(node: engine.MdNode) -> Prose:
             return CodeBlock(node.text, _optional(node, "lang"))
         case "rule":
             return Rule()
+        case "table":
+            raise InvalidError(
+                "a Markdown table stands in a document of its own, not in a list, quote, note or card: "
+                "add it with report.add(text), or build it with table(rows, columns=..., markdown=True)"
+            )
     raise ValueError(f"the Markdown parser returned a node tabard does not know: {node.kind!r}")
 
 
@@ -386,14 +441,16 @@ Tone = Literal["accent", "muted", "success", "warning", "danger"]
 
 
 class Cell(str):
-    """A table cell's text with a tone and a strength: a `str`, so it reads, sorts and aligns as its text."""
+    """A table cell's text with a tone, a strength and, for a Markdown cell, its runs: a `str`, so it reads, sorts and
+    aligns as its text (a Markdown cell's, without the marks)."""
 
     tone: Tone | None
     strong: bool
+    runs: tuple[Run, ...] | None
 
-    def __new__(cls, text: str, tone: Tone | None, *, strong: bool) -> Self:
+    def __new__(cls, text: str, tone: Tone | None, *, strong: bool, runs: tuple[Run, ...] | None = None) -> Self:
         made = super().__new__(cls, text)
-        made.tone, made.strong = tone, strong
+        made.tone, made.strong, made.runs = tone, strong, runs
         return made
 
 
@@ -421,11 +478,20 @@ def cell_look(text: str) -> tuple[Tone | None, bool]:
     return (text.tone, text.strong) if isinstance(text, Cell) else (None, False)
 
 
-def table(rows: object, *, columns: Sequence[str] | None = None, caption: str | None = None) -> Table:
+def cell_runs(text: str) -> tuple[Run, ...]:
+    """The runs of a table cell: those of a Markdown cell (`table(..., markdown=True)`), else its text as one run."""
+    return text.runs if isinstance(text, Cell) and text.runs is not None else (Run(text),)
+
+
+def table(
+    rows: object, *, columns: Sequence[str] | None = None, caption: str | None = None, markdown: bool = False
+) -> Table:
     """A table from `rows`: a list of dicts (columns from the first row's keys; `columns=` picks and orders them), a
     list of lists with `columns=` naming them, or anything with `to_dict("records")` (a pandas DataFrame). Cells are
     shown as `str(cell)` (a `cell(...)` keeps its tone), None as empty: format a number as it should read
-    (`f"{units:,}"` gives 18,400). A column of numbers aligns right.
+    (`f"{units:,}"` gives 18,400). A column of numbers aligns right. With `markdown=True` each cell is one paragraph of
+    inline Markdown (`**strong**`, `*emphasis*`, `` `code` ``, `[link](https://...)`), drawn as runs; a column of
+    numbers still aligns by the text without marks.
 
     >>> branches = table([{"branch": "Millbrook", "visits": 410}, {"branch": "Eastgate", "visits": 365}])
     >>> branches.columns
@@ -436,7 +502,8 @@ def table(rows: object, *, columns: Sequence[str] | None = None, caption: str | 
 
     Raises:
         InvalidError: no rows; rows of mixed shapes or lengths; `columns=` missing for lists, or naming a key the
-            rows lack.
+            rows lack; with `markdown=True`, a cell that is more than one paragraph of inline Markdown (a list, a
+            heading, a quote).
     """
     to_dict = getattr(rows, "to_dict", None)
     records = to_dict("records") if callable(to_dict) else rows
@@ -460,11 +527,29 @@ def table(rows: object, *, columns: Sequence[str] | None = None, caption: str | 
             if isinstance(row, Mapping | str) or not isinstance(row, Sequence) or len(row) != len(names):
                 raise InvalidError(f"row {index} must be a list of {len(names)} cells (one per column), not {row!r}")
         cells = [list(row) for row in records]
-    return Table(names, tuple(tuple(_text(value) for value in row) for row in cells), caption)
+    return Table(names, tuple(tuple(_text(value, markdown=markdown) for value in row) for row in cells), caption)
 
 
-def _text(value: object) -> str:
-    return value if isinstance(value, Cell) else "" if value is None else str(value)
+def _text(value: object, *, markdown: bool) -> str:
+    text = value if isinstance(value, Cell) else "" if value is None else str(value)
+    if not markdown:
+        return text
+    tone, strong = cell_look(text)
+    return _markdown_cell(_inline(str(text)), tone, strong=strong)
+
+
+def _inline(text: str) -> tuple[Run, ...]:
+    """The runs of `text`, one paragraph of inline Markdown (none for blank text)."""
+    nodes = engine.parse_markdown(text)
+    if not nodes:
+        return ()
+    if len(nodes) > 1 or nodes[0].kind != "paragraph":
+        raise InvalidError(f"a Markdown cell is one paragraph of inline text, not {text!r}")
+    return _runs(nodes[0].children)
+
+
+def _markdown_cell(runs: tuple[Run, ...], tone: Tone | None, *, strong: bool) -> Cell:
+    return Cell(_plain(runs), tone, strong=strong, runs=runs)
 
 
 def _keys(row: object) -> object:

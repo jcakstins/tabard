@@ -1022,3 +1022,18 @@ def test_a_cell_is_a_run_in_its_tone_and_strength_in_word(tmp_path):
     fonts = cast(ElementTree.Element, late.find(f"{W}rPr/{W}rFonts"))
     assert late.find(f"{W}rPr/{W}b") is not None or "Semi" in str(fonts.attrib), "bold"
     assert early.find(f"{W}rPr/{W}color") is None
+
+
+def test_markdown_cells_are_runs_in_word(tmp_path):
+    report = tb.Report("Cells")
+    rows = [["**Late** [log](https://example.test/log)", "plain"]]
+    report.add(tb.table(rows, columns=["State", "Other"], markdown=True))
+    report.save(tmp_path / "cells.docx")
+    files = parts(tmp_path / "cells.docx")
+    body = xml(files["word/document.xml"])
+    [link] = body.iter(f"{W}hyperlink")
+    assert relations(files, "word/document.xml")[link.attrib[f"{R}id"]] == "https://example.test/log"
+    runs = {"".join(t.text or "" for t in run.iter(f"{W}t")): run for run in body.iter(f"{W}r")}
+    fonts = cast(ElementTree.Element, runs["Late"].find(f"{W}rPr/{W}rFonts"))
+    assert runs["Late"].find(f"{W}rPr/{W}b") is not None or "Semi" in str(fonts.attrib), "strong"
+    assert "**" not in "".join(t.text or "" for t in body.iter(f"{W}t")), "the marks are not shown"

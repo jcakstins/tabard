@@ -19,13 +19,14 @@ r.add(
         [["July", "2 h 40 min"], ["September", tb.cell("1 h 45 min", tone="success", strong=True)]],
         columns=["Month", "First response"],
     ),
+    "| Channel | Share |\n|---|--:|\n| **Email** | 62 % |\n| [Chat](https://example.test/chat) | 38 % |",  # a pipe table is a table
     tb.note("Saturday has no cover yet.", kind="warning", title="Watch"),
 )
 print(r.save("report.pdf") or "no problems")
 r.save("report.png")  # report-1.png, ... (report-01.png from 10 pages): look at each
 ```
 
-- Blocks: `tb.metrics`, `tb.note(kind=info|success|warning|danger)`, `tb.table` (`tb.cell(text, tone="danger"|"success"|..., strong=True)` for one cell), `tb.columns(tb.card(..))`,
+- Blocks: `tb.metrics`, `tb.note(kind=info|success|warning|danger)`, `tb.table` (`tb.cell(text, tone="danger"|"success"|..., strong=True)` for one cell; `markdown=True` for `**strong**`, `` `code` `` and links in cells; a Markdown pipe table in a string and a ```` ```mermaid ```` fence become a table and a diagram), `tb.columns(tb.card(..))`,
   `tb.figure(chart_or_diagram, caption=)`, `tb.image(path, alt=)`, `tb.page_break()`.
 - `.docx` for Word (`tabard help office`), `.html` for a page that reflows; both from the same script. After saving
   `.html`, run `tabard check report.html`: it names what overlaps, is cut or fails axe-core, on a desktop and a phone, light and dark.

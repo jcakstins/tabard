@@ -219,7 +219,7 @@
   }
   // a cell's own tone (a colour of `[table]`) and strength; plain cells are as the table's text
   let cell(value, look) = {
-    let shown = if look.tone != none { text(fill: rgb(s.at(look.tone)), value) } else { text(value) }
+    let shown = if look.tone != none { text(fill: rgb(s.at(look.tone)), runs(look.runs)) } else { runs(look.runs) }
     if look.strong { text(weight: style.text.strong_weight, shown) } else { shown }
   }
   let rows(from, to) = table(

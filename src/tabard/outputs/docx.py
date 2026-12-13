@@ -34,6 +34,7 @@ from ..blocks import (
     Table,
     Text,
     cell_look,
+    cell_runs,
     points,
     prose,
     top_level,
@@ -958,7 +959,7 @@ class _Report:
                 shown = replace(style, color=getattr(look, tone) if tone else style.color)
                 if strong:
                     shown = replace(shown, weight=self.text.strong_weight)
-                content = self.words((Run(value),), shown, before=0, extra=last, later=align, name=named.key)
+                content = self.words(cell_runs(value), shown, before=0, extra=last, later=align, name=named.key)
                 rule = look.border if y > 0 else ""  # a rule over every row but the header
                 drawn = _eighths(self.rule) / EIGHTHS if rule else 0  # the rule as Word draws it, over the row
                 held, depth = self.room(style)

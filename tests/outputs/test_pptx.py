@@ -498,3 +498,14 @@ def test_a_cell_is_a_run_in_its_tone_and_strength_in_powerpoint(tmp_path):
     assert look.danger[1:].upper() not in ElementTree.tostring(early, encoding="unicode").upper()
     faces = [cast(ElementTree.Element, rpr.find(f"{A}latin")).attrib["typeface"] for rpr in (late, early)]
     assert faces[0] != faces[1], "strong: the brand's strong weight is another face"
+
+
+def test_markdown_cells_are_runs_in_powerpoint(tmp_path):
+    deck = tb.Deck("Cells")
+    deck.slide("Status", tb.table([["**Late** [log](https://example.test/log)"]], columns=["State"], markdown=True))
+    deck.save(tmp_path / "cells.pptx")
+    files = parts(tmp_path / "cells.pptx")
+    slide = xml(files["ppt/slides/slide1.xml"])
+    [link] = slide.iter(f"{A}hlinkClick")
+    assert relations(files, "ppt/slides/slide1.xml")[link.attrib[f"{R}id"]] == "https://example.test/log"
+    assert "**" not in "".join(t.text or "" for t in slide.iter(f"{A}t")), "the marks are not shown"
