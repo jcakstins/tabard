@@ -42,7 +42,6 @@ The release workflow writes each release's section from the Conventional Commits
 - html: `save()` of a report, deck or document as `.html` names the characters the page's fonts lack (`≈`), as `tabard check` does
 - citations: BibTeX ``quoted'' is set with curly quotes
 - tables: a negative number shows a minus sign (U+2212), not a hyphen, in every output; the CSV download keeps the hyphen
-- docx: a section break in columns ends the last paragraph before it and no longer draws a box (□) in Quick Look under the abstract
 - deck: a slide with a footer keeps the kit's `logo-clear` between its content and the footer, so a cover's or end slide's subtitle no longer touches it
 - maths: a `MathError` for LaTeX (`\frac{a}{b}`) says Typst math is the syntax and what to write (`frac(a, b)`); `\cdot` and `\pi`, which Typst read as other names, are refused too; the error names the equation's label, or the text around maths in a string
 
