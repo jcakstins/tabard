@@ -408,6 +408,21 @@ def test_text_closer_to_the_trim_than_the_safe_distance_is_a_problem_naming_its_
     assert all(f"{safe + gap:.1f} mm" in one.why for one in found)
 
 
+def test_an_svg_picture_with_text_below_the_minimum_is_a_problem_naming_its_page_and_area(tmp_path):
+    small = tmp_path / "small.svg"
+    small.write_text(
+        '<svg xmlns="http://www.w3.org/2000/svg" width="600" height="80">'
+        '<text x="0" y="40" font-size="4">Specimen machining</text></svg>',
+        encoding="utf-8",
+    )
+    document = tb.Document("Poster")
+    document.page(layout="poster", headline="Creep", picture=tb.image(small, alt="A flow"))
+    found = document.lint()
+    assert [(one.what, one.where) for one in found] == [
+        ("text below the brand's minimum size", "page 1, area 'picture'")
+    ]
+
+
 def test_saving_several_files_at_once_reports_each_problem_once(tmp_path, light_only_kit):
     safe = tb.Brand.load().print.trim
     kit = light_only_kit(tmp_path / "kit", **{f"{FOLDER}/edge.toml": EDGE.format(gap=safe - 2)})

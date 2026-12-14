@@ -46,6 +46,8 @@
   let inset = pt(a.inset)
   if a.fill != none { place(top + left, dx: x, dy: y, rect(width: w, height: h, fill: rgb(a.fill))) }
   place(top + left, dx: x, dy: y, block(width: w, height: h, inset: inset, align(sides.at(a.h) + downs.at(a.v), body)))
+  // an image's mark, for the problems found about it (its page is where this area is drawn)
+  if marked and a.takes == "image" { [#metadata(a.mark) <tabard-mark>] }
   if marked and a.takes in ("text", "report") {
     let need = measure(block(width: w - 2 * inset, body)).height
     [#metadata((area: a.name, page: here().page(), need: need.pt(), have: (h - 2 * inset).pt())) <tabard-area>]

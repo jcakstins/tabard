@@ -753,7 +753,9 @@ def _sheet_data(sheet: Sheet, art: list[dict[str, object]], build: "_Build") -> 
         if spot.text is not None:
             data["content"] = _block(spot.text, build, spot.box.width)
         if spot.image is not None:
-            data["file"] = _block(spot.image, build, spot.box.width)["file"]
+            mark, _ = build.mark("image", None)
+            placed = _place_image(spot.image, build, spot.box.width, mark, f"area {spot.name!r}")
+            data |= {"file": placed["file"], "mark": mark}
         if spot.logo is not None:
             data["file"] = _logo(build, build.brand.logo(spot.logo, variant(spot.ground)))
         if spot.takes == "report":
@@ -1786,6 +1788,11 @@ def _draw_figure(build: _Build, mark: int, drawing: Drawing) -> None:
 @_block.register
 def _(block: Image, build: _Build, width: float, room: float | None = None) -> dict[str, object]:
     mark, name = build.mark("image", block.caption)
+    return _place_image(block, build, width, mark, name)
+
+
+def _place_image(block: Image, build: _Build, width: float, mark: int, name: str) -> dict[str, object]:
+    """`block`'s data and files for the image `mark`, called `name` in a problem."""
     file = f"images/{mark}{block.path.suffix.lower()}"
     build.files[file] = block.path.read_bytes()
     if block.path.suffix.lower() == ".svg":
