@@ -375,7 +375,11 @@ fn dollars_around_maths_make_a_math_node_and_prices_stay_text() {
             "$5 and $x$ here",
             vec![text("$5 and "), leaf("math", "x"), text(" here")],
         ),
-        ("maths from a digit", "lives $10^5$ h", vec![text("lives "), leaf("math", "10^5"), text(" h")]),
+        (
+            "maths from a digit",
+            "lives $10^5$ h",
+            vec![text("lives "), leaf("math", "10^5"), text(" h")],
+        ),
         (
             "maths from a digit with a word in it",
             "$3 times 10^4$ h",
@@ -427,7 +431,10 @@ fn maths_that_is_refused_in_text_names_the_text_around_it() {
     match parse_markdown(markdown) {
         Err(Error::Math(message)) => {
             assert!(message.contains("10$^4$ h"), "{message}");
-            assert!(!message.contains("far away from it"), "the text around, not the paragraph: {message}");
+            assert!(
+                !message.contains("far away from it"),
+                "the text around, not the paragraph: {message}"
+            );
         }
         other => unreachable!("{other:?}"),
     }

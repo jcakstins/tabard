@@ -57,7 +57,11 @@ fn is_price(source: &str, after: Option<&u8>) -> bool {
 /// `a $5.50 and US$ 5` would read `5.50 and US` as maths; a pair that opens on a digit is maths only when it is not a
 /// price (`is_price`), and `10^5` is. Code and raw HTML are the parser's own events, so their `$` is never touched.
 fn prices_are_text(text: &str) -> std::borrow::Cow<'_, str> {
-    if !text.as_bytes().windows(2).any(|pair| pair[0] == b'$' && pair[1].is_ascii_digit()) {
+    if !text
+        .as_bytes()
+        .windows(2)
+        .any(|pair| pair[0] == b'$' && pair[1].is_ascii_digit())
+    {
         return text.into();
     }
     let mut current = text.to_owned();
@@ -159,7 +163,10 @@ fn in_text(error: Error, text: &str, range: &std::ops::Range<usize>) -> Error {
     let near = |at: usize, step: isize| {
         let mut at = at;
         let mut seen = 0;
-        while seen < AROUND && at.checked_add_signed(step).is_some_and(|next| next <= text.len()) && (step > 0 || at > 0) {
+        while seen < AROUND
+            && at.checked_add_signed(step).is_some_and(|next| next <= text.len())
+            && (step > 0 || at > 0)
+        {
             at = at.saturating_add_signed(step);
             while !text.is_char_boundary(at) {
                 at = at.saturating_add_signed(step);
