@@ -62,6 +62,7 @@ __all__ = [
     "lines",
     "markdown",
     "markdown_parts",
+    "math_in",
     "metric",
     "metrics",
     "note",
@@ -954,6 +955,25 @@ def shown(block: "Block | Prose") -> Iterator[str]:
     yield from (text for text in own if text is not None)
     for part in parts:
         yield from shown(part)
+
+
+def math_in(block: "Block | Prose") -> Iterator[tuple[str, bool]]:
+    """Every equation `block` holds, nested ones included, as (source, display): its display equations, and the inline
+    maths of its prose and its Markdown cells.
+
+    Yields:
+        Each, in order.
+    """
+    match block:
+        case Equation():
+            yield block.source, True
+        case Table():
+            yield from ((run.text, False) for row in block.rows for cell in row for run in cell_runs(cell) if run.math)
+        case Columns():
+            for item in block.items:
+                yield from math_in(item)
+        case _:
+            yield from ((run.text, False) for item in prose(block) for run in item.runs if run.math)
 
 
 LEADS_INTO = (Table, FigureBlock, Image, Equation)

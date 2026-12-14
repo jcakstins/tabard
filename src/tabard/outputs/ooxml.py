@@ -11,25 +11,28 @@ import posixpath
 import re
 import xml.etree.ElementTree as ElementTree
 import zipfile
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Literal, cast
 from xml.sax.saxutils import escape
 
 from .. import engine
-from ..blocks import SVG_UNITS, points
+from ..blocks import SVG_UNITS, Block, math_in, points
 from ..brand import RASTERS, Brand, pixels
 
 __all__ = [
     "EMU_PER_POINT",
     "RECTANGLE",
     "Blip",
+    "MathPicture",
     "Package",
     "Typeface",
     "attribute",
     "blip",
     "emu",
     "fitted",
+    "pictures_of_maths",
     "pitch",
     "reach",
     "share",
@@ -365,6 +368,36 @@ def cell_margin(inset: float, leading: float, rule: float = 0) -> float:
 
 type Part = tuple[float, float, float, float]
 """A part of a box: its left and top from the box's, its width and height, in points."""
+
+
+@dataclass(frozen=True)
+class MathPicture:
+    """An equation drawn as a picture: its SVG and its size in points."""
+
+    svg: str
+    width: float
+    height: float
+
+
+def pictures_of_maths(
+    brand: Brand, blocks: Sequence[Block], *, size: float, ink: str
+) -> Mapping[tuple[str, bool], MathPicture]:
+    """Each equation `blocks` hold (`math_in`: (source, display)) drawn once together, in the brand's math font at
+    `size` points in the colour `ink` (`#rrggbb`): Office has no maths a picture could stay editable as, so an equation
+    is the picture the PDF's maths would be, its source the alternative text.
+
+    Returns:
+        The pictures by (source, display); empty when `blocks` hold no maths.
+    """
+    wanted = tuple(dict.fromkeys(found for block in blocks for found in math_in(block)))
+    if not wanted:
+        return {}
+    drawn = engine.equations(wanted, brand.font("math").family, size, ink, brand.font_files)
+    found: dict[tuple[str, bool], MathPicture] = {}
+    for item, svg in zip(wanted, drawn, strict=True):
+        root = ElementTree.fromstring(svg)  # noqa: S314  (our own output)
+        found[item] = MathPicture(svg, cast(float, points(root.get("width"))), cast(float, points(root.get("height"))))
+    return found
 
 
 @dataclass(frozen=True)

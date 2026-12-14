@@ -20,7 +20,7 @@ from .layouts import TITLES
 from .outputs import docx, paged, web
 from .pages import Pages, lay_out
 from .problems import Problems
-from .refs import DEFAULT_STYLE, Bibliography, resolve
+from .refs import DEFAULT_STYLE, Bibliography, refuse, resolve
 from .source import as_blocks
 from .webfonts import Fonts, check_fonts
 
@@ -224,6 +224,7 @@ class Report:
                 raise InvalidError(f"{unknown(f'layout {first.name!r} area', name, fillable)}\n{first}")
             if fillable[name] == "text" and isinstance(value, str):
                 text = markdown(value)
+                refuse((text,), "a page area")
                 if name in edges and not _lines(text):
                     raise InvalidError(
                         f"area {name!r} of layout {first.name!r} sits in the {edges[name]} margin: {LINES}"

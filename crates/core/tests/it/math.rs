@@ -120,11 +120,33 @@ fn marked(items: &[(&str, bool)]) -> tabard::Mathml {
 fn each_equation_is_a_mathml_element_in_order() {
     let marked = marked(&[("x^2", true), ("a/b", false), ("sqrt(n)", false)]);
     assert_eq!(marked.equations.len(), 3);
-    let [power, fraction, root] = &marked.equations[..] else { unreachable!() };
+    let [Some(power), Some(fraction), Some(root)] = &marked.equations[..] else { unreachable!() };
     assert!(power.starts_with("<math display=\"block\">") && power.contains("<msup>") && power.contains("<mn>2</mn>"));
     assert!(fraction.starts_with("<math>") && fraction.contains("<mfrac>"));
     assert!(root.contains("<msqrt>"));
     assert!(marked.style.contains("mfrac"), "the style sheet Typst gives MathML");
+}
+
+// Typst's own export ignores these (it warns), so a browser would show the formula without its line: they have no MathML
+#[test]
+fn an_equation_typst_cannot_export_as_mathml_has_none_and_the_others_keep_theirs() {
+    let marked = marked(&[("overline(x y)", false), ("x^2", false), ("cancel(a)", true), ("underline(z)", false)]);
+    let shown: Vec<bool> = marked.equations.iter().map(Option::is_some).collect();
+    assert_eq!(shown, [false, true, false, false]);
+}
+
+// A combining accent over a letter is drawn left of it by browsers (measured in Chromium: `dot(x)`); the spacing accent
+// of the same mark sits centred above, so an accent's element holds that
+#[test]
+fn an_accent_over_a_letter_is_a_spacing_mark_not_a_combining_one() {
+    let marked = marked(&[("dot(x) + hat(y) + tilde(z)", false)]);
+    let [Some(math)] = &marked.equations[..] else { unreachable!() };
+    for combining in ['\u{307}', '\u{302}', '\u{303}'] {
+        assert!(!math.contains(combining), "{math}");
+    }
+    for spacing in ["<mo>\u{2d9}</mo>", "<mo>\u{2c6}</mo>", "<mo>\u{2dc}</mo>"] {
+        assert!(math.contains(spacing), "{spacing} in {math}");
+    }
 }
 
 #[test]

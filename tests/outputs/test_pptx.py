@@ -30,6 +30,7 @@ import tabard as tb
 from tabard.blocks import front
 from tabard.deck import sample
 from tabard.pages import lay_out_deck
+from tabard.problems import INLINE_MATHS
 
 A = "{http://schemas.openxmlformats.org/drawingml/2006/main}"
 P = "{http://schemas.openxmlformats.org/presentationml/2006/main}"
@@ -611,3 +612,15 @@ def test_a_footer_is_a_footer_placeholder_in_the_master_each_layout_and_each_sli
     assert len(footers("ppt/slideMasters/slideMaster1.xml")) == 1
     assert [footers(name) for name in layouts] == [[shown]] * len(layouts)
     assert [footers(f"ppt/slides/slide{n}.xml") for n in (1, 2)] == [[shown], [shown]]
+
+
+def test_a_display_equation_is_a_picture_named_by_its_source_and_inline_maths_is_its_source_and_a_problem(tmp_path):
+    deck = tb.Deck("Talk")
+    deck.slide("Norton's law", "Strain rate is $dot(epsilon) = A sigma^n$.", tb.equation("a^2 + b^2 = c^2"))
+    problems = deck.save(tmp_path / "talk.pptx")
+    with zipfile.ZipFile(tmp_path / "talk.pptx") as archive:
+        slide = ElementTree.fromstring(archive.read("ppt/slides/slide1.xml"))  # noqa: S314  (our own output)
+    pictures = [pic.find(f"{P}nvPicPr/{P}cNvPr") for pic in slide.iter(f"{P}pic")]
+    assert [picture.attrib["descr"] for picture in pictures if picture is not None] == ["a^2 + b^2 = c^2"]
+    assert "dot(epsilon) = A sigma^n" in all_text(Presentation(tmp_path / "talk.pptx"))
+    assert [problem.what for problem in problems] == [INLINE_MATHS]

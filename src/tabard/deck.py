@@ -39,6 +39,7 @@ from .layouts import BODY, SAMPLE_PHOTO, TITLE, Layout
 from .outputs import paged, pptx, slideshow
 from .pages import Pages, lay_out_deck
 from .problems import Problem, Problems
+from .refs import refuse
 from .webfonts import Fonts, check_fonts
 
 __all__ = ["Deck", "sample"]
@@ -177,14 +178,14 @@ class Deck:
             "chapter": f"{chapter:02d}" if _opens_chapter(plan) else None,
         }
         filled = _fill(plan, items, areas, facts, self._brand.style("slide").figure_share)
-        self._slides.append(
-            Slide(
-                plan,
-                words("title", title),
-                MappingProxyType(filled),
-                None if notes is None else markdown(words("notes", notes)),
-            )
+        slide = Slide(
+            plan,
+            words("title", title),
+            MappingProxyType(filled),
+            None if notes is None else markdown(words("notes", notes)),
         )
+        refuse((*slide.blocks, *(() if slide.notes is None else (slide.notes,))), "a deck")
+        self._slides.append(slide)
 
     def save(  # noqa: V105  (public API)
         self,

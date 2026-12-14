@@ -16,10 +16,11 @@ import re
 import urllib.parse
 import xml.etree.ElementTree as ElementTree
 from collections.abc import Callable, Iterable, Mapping, Sequence
-from dataclasses import fields
+from dataclasses import dataclass, fields
 from pathlib import Path
 from types import MappingProxyType
 
+from .. import engine
 from ..blocks import (
     POINTS_PER_MM,
     SVG_UNITS,
@@ -27,6 +28,7 @@ from ..blocks import (
     Card,
     CodeBlock,
     Columns,
+    Equation,
     FigureBlock,
     Heading,
     Image,
@@ -44,6 +46,7 @@ from ..blocks import (
     Text,
     cell_look,
     cell_runs,
+    math_in,
     points,
 )
 from ..brand import RASTERS, ROLES, SPACES, STYLES, Brand
@@ -167,7 +170,7 @@ def stylesheet(brand: Brand, page: str, *, modes: Sequence[str], fonts: Fonts) -
     """
     first = modes[0]
     hidden = "dark" if first == "light" else "light"
-    roles = {"heading", "body"} | ({"mono"} if "<code" in page else set())
+    roles = {"heading", "body"} | ({"mono"} if "<code" in page else set()) | ({"math"} if "<math" in page else set())
     roles |= {
         getattr(brand.style(element, first, "page"), part.name)
         for element in STYLES
@@ -197,7 +200,7 @@ def _properties(brand: Brand, mode: str) -> str:
     values |= {f"color-{role}": brand.color(role, mode) for role in ROLES if role != "series"}
     values |= {f"space-{name}": brand.space(name, "page") * POINTS_PER_MM for name in SPACES}
     values |= {f"heading-{depth}": brand.heading_size(depth, "page") for depth in range(6)}
-    values |= {f"font-{role}": _family(brand, brand.font(role).family) for role in ("heading", "body", "mono")}
+    values |= {f"font-{role}": _family(brand, brand.font(role).family) for role in ("heading", "body", "mono", "math")}
     for element in STYLES:
         style = brand.style(element, mode, "page")
         for part in fields(style):
@@ -364,6 +367,44 @@ def svg_text(svg: str) -> list[str]:
 # --- blocks as HTML ---------------------------------------------------------------------------------------------------
 
 
+INK = "#000000"
+"""The colour an equation picture is drawn in, then made the text's own (`currentColor`): any one that is a colour."""
+
+
+@dataclass(frozen=True)
+class Maths:
+    """The equations of a page as MathML (the HTML target of Typst's own maths, so what the PDF sets, a browser sets),
+    and the style sheet Typst gives MathML. Built by `mathml`."""
+
+    style: str = ""
+    markup: Mapping[tuple[str, bool], str] = MappingProxyType({})
+    """Each (source, display) as its `<math>` element."""
+
+
+def mathml(brand: Brand, blocks: Sequence[Block]) -> Maths:
+    """The equations of `blocks` as MathML, drawn once together; an equation Typst cannot export as MathML (an overline,
+    a cancelled term) as the picture the PDF holds, an inline SVG in the text's colour whose accessible name is its
+    source.
+
+    Returns:
+        The MathML of each, and its style sheet; empty when `blocks` hold no maths.
+    """
+    wanted = tuple(dict.fromkeys(found for block in blocks for found in math_in(block)))
+    if not wanted:
+        return Maths()
+    drawn = engine.mathml(wanted, brand.font_files)
+    markup = dict(zip(wanted, drawn.equations, strict=True))
+    pictures = [item for item in wanted if markup[item] is None]
+    svgs = engine.equations(pictures, brand.font("math").family, brand.size("body", "page"), INK, brand.font_files)
+    for number, (item, svg) in enumerate(zip(pictures, svgs, strict=True)):
+        root = ElementTree.fromstring(svg)  # noqa: S314  (our own output)
+        width = float(re.sub(r"[^0-9.]", "", root.get("width", "0")))
+        look = f"width: calc({width:g} * var(--rem)); height: auto; vertical-align: middle; max-width: 100%"
+        picture = inline_svg(svg, f"m{number}-", {"style": look, "role": "img", "aria-label": item[0]})
+        markup[item] = picture.replace(f'fill="{INK}"', 'fill="currentColor"')
+    return Maths(drawn.style, MappingProxyType({item: text or "" for item, text in markup.items()}))
+
+
 class Markup:
     """Blocks as semantic HTML. A document's top Markdown heading is `<h{first}>` and lower ones step down from it; a
     writer says how a figure and an image appear (inline SVG, or what they show in words)."""
@@ -376,9 +417,12 @@ class Markup:
         figure: Callable[[FigureBlock], str],
         image: Callable[[Image], str],
         downloads: bool = False,
+        maths: Maths | None = None,
     ) -> None:
         """Markup for a document whose top Markdown heading is level `top`, set as `<h{first}>`; with `downloads`, each
-        table followed by a link that downloads it as CSV (`download`)."""
+        table followed by a link that downloads it as CSV (`download`); with `maths` (`mathml`), equations as MathML,
+        without it as their source in Typst math syntax (a text copy of a page that is drawn another way)."""
+        self._maths = maths or Maths()
         self._shift = first - top
         self._figure = figure
         self._image = image
@@ -439,7 +483,7 @@ class Markup:
     @block.register
     def _(self, block: Table) -> str:
         link = download(block) if self._downloads else ""
-        return f'<div class="table">{_table(block)}{link}</div>'
+        return f'<div class="table">{_table(block, self._maths)}{link}</div>'
 
     @block.register
     def _(self, block: FigureBlock) -> str:
@@ -450,6 +494,11 @@ class Markup:
         return self._image(block)
 
     @block.register
+    def _(self, block: Equation) -> str:
+        number = "" if block.tag is None else f'<span class="equation-number">{block.tag}</span>'
+        return f'<div class="equation">{_math(block.source, self._maths, display=True)}{number}</div>'
+
+    @block.register
     def _(self, block: PageBreak) -> str:
         # paged media only: a screen shows nothing; the stylesheet is not touched, so a page without one is as before
         return '<div class="page-break" style="break-after: page" aria-hidden="true"></div>'
@@ -457,10 +506,10 @@ class Markup:
     def _prose(self, item: Prose) -> str:
         match item:
             case Paragraph(runs):
-                return f"<p>{_runs(runs)}</p>"
+                return f"<p>{_runs(runs, self._maths)}</p>"
             case Heading(level, runs, id):
                 tag = f"h{min(6, level + self._shift)}"
-                return f"<{tag}{'' if id is None else f' id="{_escape(id)}"'}>{_runs(runs)}</{tag}>"
+                return f"<{tag}{'' if id is None else f' id="{_escape(id)}"'}>{_runs(runs, self._maths)}</{tag}>"
             case ListBlock(ordered, items):
                 tag = "ol" if ordered else "ul"
                 entries = "".join("<li>" + "".join(self._prose(part) for part in entry) + "</li>" for entry in items)
@@ -473,7 +522,7 @@ class Markup:
                 return "<hr>"
 
 
-def _table(block: Table) -> str:
+def _table(block: Table, maths: Maths) -> str:
     """`block` as a `<table>`, its caption inside it."""
     numeric = block.numeric
     caption = "" if block.caption is None else f"<caption>{_escape(block.caption)}</caption>"
@@ -481,15 +530,16 @@ def _table(block: Table) -> str:
         f'<th scope="col"{_number(numeric[index])}>{_escape(name)}</th>' for index, name in enumerate(block.columns)
     )
     body = "".join(
-        "<tr>" + "".join(_td(cell, numeric[index]) for index, cell in enumerate(row)) + "</tr>" for row in block.rows
+        "<tr>" + "".join(_td(cell, numeric[index], maths) for index, cell in enumerate(row)) + "</tr>"
+        for row in block.rows
     )
     return f"<table>{caption}<thead><tr>{head}</tr></thead><tbody>{body}</tbody></table>"
 
 
-def _td(cell: str, numeric: bool) -> str:  # noqa: FBT001  (private: a column's flag, passed as it is read)
+def _td(cell: str, numeric: bool, maths: Maths) -> str:  # noqa: FBT001  (private: a column's flag, passed as it is read)
     """A data cell: its runs, in its tone's colour (the page's property for it) and strong, when `cell` has them."""
     tone, strong = cell_look(cell)
-    text = _runs(cell_runs(cell))
+    text = _runs(cell_runs(cell), maths)
     style = "" if tone is None else f' style="color: var(--table-{tone})"'
     return f"<td{_number(numeric)}{style}>{f'<strong>{text}</strong>' if strong else text}</td>"
 
@@ -504,7 +554,7 @@ def data_table(data: DataTable, *, downloads: bool = False) -> str:
     """
     name = "Data" if data.title is None else f"Data: {data.title}"
     block = Table(data.columns, data.rows, data.title)
-    table = _table(block) + (download(block) if downloads else "")
+    table = _table(block, Maths()) + (download(block) if downloads else "")
     return f'<div class="chart-data" tabindex="0" role="region" aria-label="{_escape(name)}">{table}</div>'
 
 
@@ -525,20 +575,30 @@ def _number(numeric: bool) -> str:  # noqa: FBT001  (private: a column's flag, p
     return ' class="number"' if numeric else ""
 
 
-def _runs(runs: Iterable[Run]) -> str:
-    return "".join(_run(run) for run in runs)
+def _runs(runs: Iterable[Run], maths: Maths) -> str:
+    return "".join(_run(run, maths) for run in runs)
 
 
-def _run(run: Run) -> str:
+def _math(source: str, maths: Maths, *, display: bool) -> str:
+    """`source` as MathML, or as its source text in a `<span class="math-source">` where the page draws none."""
+    return maths.markup.get((source, display)) or f'<span class="math-source">{_escape(source)}</span>'
+
+
+def _run(run: Run, maths: Maths) -> str:
     if run.text == "\n":
         return "<br>"
-    text = _escape(run.text)
+    text = _math(run.text, maths, display=False) if run.math else _escape(run.text)
     if run.code:
         text = f"<code>{text}</code>"
     if run.emphasis:
         text = f"<em>{text}</em>"
     if run.strong:
         text = f"<strong>{text}</strong>"
+    if run.small_caps:
+        text = f'<span style="font-variant: small-caps">{text}</span>'
+    if run.script:
+        tag = "sup" if run.script == "super" else "sub"
+        text = f"<{tag}>{text}</{tag}>"
     if run.link is not None:
         text = f'<a href="{_escape(run.link)}">{text}</a>'
     return text

@@ -106,6 +106,11 @@ def drawn_faces(markup: str) -> set[tuple[int, bool]]:
     return {(weight, italic) for weight in weights for italic in styles}
 
 
+RADICAL = "\u221a"
+"""The square root sign: a `<msqrt>` draws it, and the markup does not hold it, so a math font cut down to the page's
+characters keeps it (and, with it, the taller forms its MATH table gives it)."""
+
+
 def font_faces(
     brand: Brand, markup: str, families: Collection[str], faces: Collection[tuple[int, bool]] | None = None
 ) -> Iterable[str]:
@@ -118,13 +123,13 @@ def font_faces(
     """
     files = dict.fromkeys(
         (path, brand.font(role).family)
-        for role in ("heading", "body", "mono")
+        for role in ("heading", "body", "mono", "math")
         for path in brand.font(role).files
         if brand.font(role).family in families
     )
     infos = {path: engine.font_info(path) for path, _ in files}
     kept = set(files) if faces is None else _picked(infos, files, faces)
-    text = characters(markup)
+    text = characters(markup) + (RADICAL if "<math" in markup else "")
     for path, family in files:
         if (path, family) not in kept:
             continue

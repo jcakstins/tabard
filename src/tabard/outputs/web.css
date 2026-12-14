@@ -28,6 +28,12 @@ main { padding-block: calc(var(--space-section) * var(--rem)) calc(var(--space-m
 :where(main, .summary, .note, .card, .column, li, blockquote, .metric) > * { margin-block: 0; }
 :where(main, .summary, .note, .card, .column, li, blockquote) > * + * { margin-top: calc(var(--space-gap) * var(--rem)); }
 
+/* --- equations: MathML in the kit's math font, a display equation centred with its number at the right edge --- */
+math { font-family: var(--font-math); }
+.equation { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; overflow-x: auto; }
+.equation > :is(math, svg) { grid-column: 2; }
+.equation-number { grid-column: 3; justify-self: end; }
+
 /* --- the title block --- */
 .title-block { padding-block: calc(var(--space-margin) * var(--rem)) 0; }
 .title-block:is([data-title="band"], [data-title="cover"]) {

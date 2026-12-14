@@ -182,7 +182,7 @@ impl Typeset {
 }
 
 /// The HTML of the Typst file `entry`, compiled as [`typeset`] compiles, for the HTML target (Typst's, with its MathML for
-/// equations): the same files and fonts, nothing else.
+/// equations): the same files and fonts, nothing else; with what the compiler warned of.
 ///
 /// # Errors
 ///
@@ -191,14 +191,15 @@ pub(crate) fn html(
     entry: &str,
     files: impl IntoIterator<Item = (String, Vec<u8>)>,
     fonts: &[PathBuf],
-) -> Result<String, Error> {
+) -> Result<(String, Vec<String>), Error> {
     let library = Library::builder().with_features([Feature::Html].into_iter().collect()).build();
     let world = Memory::new(entry, files, fonts, library)?;
-    let Warned { output, .. } = typst::compile::<typst_html::HtmlDocument>(&world);
+    let Warned { output, warnings } = typst::compile::<typst_html::HtmlDocument>(&world);
     typst::comemo::evict(CACHE_AGE);
     let document = output.map_err(|errors| Error::Typeset(describe_all(&world, &errors)))?;
-    typst_html::html(&document, &typst_html::HtmlOptions { pretty: false })
-        .map_err(|errors| Error::Typeset(describe_all(&world, &errors)))
+    let html = typst_html::html(&document, &typst_html::HtmlOptions { pretty: false })
+        .map_err(|errors| Error::Typeset(describe_all(&world, &errors)))?;
+    Ok((html, warnings.iter().map(|warning| warning.message.to_string()).collect()))
 }
 
 /// The world a document compiles in: the given files and fonts, nothing else.

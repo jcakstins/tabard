@@ -19,7 +19,7 @@ from ..brand import Brand, as_svg, variant
 from ..layouts import LINE, Art
 from ..pages import Sheet, Spot
 from ..webfonts import Fonts, fallbacks
-from .html import MEDIA_TYPES, Markup, asset, data_table, data_uri, head, inline_svg, scripts, stylesheet
+from .html import MEDIA_TYPES, Markup, asset, data_table, data_uri, head, inline_svg, mathml, scripts, stylesheet
 
 __all__ = ["write"]
 
@@ -49,7 +49,9 @@ def write(
     measure = paper[0] - 2 * margin
     figures = itertools.count(1)
     live: list[str] = []  # the scripts the figures' drawings ask the page to run
+    maths = mathml(brand, (*summary, *blocks))
     markup = Markup(
+        maths=maths,
         top=top_level((*summary, *blocks)),
         first=2,
         figure=lambda block: _figure(block, brand, modes, measure, next(figures), live),
@@ -64,6 +66,8 @@ def write(
         f"@media (max-width: {narrow:.2f}rem) {{ .measure {{ padding-inline: calc(var(--space-gap) * var(--rem)); }} "
         ".row { grid-template-columns: minmax(0, 1fr); } }",
     ]
+    if maths.style:
+        rules.append(maths.style)
     if brand.style("table").stripes:
         rules.append("tbody tr:nth-child(even) > * { background: var(--table-stripe); }")
     above: list[Spot] = []

@@ -19,6 +19,7 @@ from ..blocks import (
     Card,
     CodeBlock,
     Columns,
+    Equation,
     FigureBlock,
     Front,
     Heading,
@@ -44,7 +45,7 @@ from ..brand import RASTERS, Brand, as_svg, variant
 from ..errors import InvalidError
 from ..layouts import BODY, TITLE, Layout
 from ..pages import Box, Laid, Pages, Placed, Region, Sheet, Spot, Voice
-from ..problems import NO_MASTER_LOGO, Problem
+from ..problems import INLINE_MATHS, NO_MASTER_LOGO, Problem
 from .ooxml import (
     RECTANGLE,
     RELATIONSHIPS,
@@ -54,6 +55,7 @@ from .ooxml import (
     cell_margin,
     emu,
     fitted,
+    pictures_of_maths,
     pitch,
     share,
     slots,
@@ -135,7 +137,7 @@ def write(
     Returns:
         The problem of a template (`.potx`) of a kit that has logos and none on the master: a deck draws a logo only
         where the kit places one (`[page] logo`, or a layout's logo area), so the template, which is the master and
-        its layouts, has none to show. Else none.
+        its layouts, has none to show; and each inline equation, shown as its source (`INLINE_MATHS`).
     """
     deck = _Deck(front, slides, brand, mode, paper, "slide")
     deck.share_logo(samples.laid)
@@ -151,8 +153,8 @@ def write(
     deck.finish(path, len(slides))
     if path.suffix.lower() == ".potx" and brand.logos and deck.logo is None:
         why = 'the kit has logos but places none: set [page] logo, such as "top-left"'
-        return [Problem(NO_MASTER_LOGO, "slide master", why)]
-    return []
+        return [Problem(NO_MASTER_LOGO, "slide master", why), *deck.problems]
+    return deck.problems
 
 
 def write_pages(
@@ -227,6 +229,7 @@ class _Deck:
             brand.space(name, medium) * POINTS_PER_MM for name in ("gap", "section", "pad", "cell", "radius", "rule")
         )
         self.notes = False
+        self.problems: list[Problem] = []
         self.logo: tuple[Box, Path] | None = None  # the logo on the master: where, and the file in the variant drawn
 
     def share_logo(self, laid: Iterable[Laid]) -> None:
@@ -303,6 +306,10 @@ class _Deck:
         """One run of text in `style` in part `part`, strong, emphasised, code and links as Typst sets them."""
         if run.text == "\n":
             return "<a:br/>"
+        if run.math:
+            # a picture cannot sit in a run of text: shown as its Typst math source, in the code font, and said so
+            self.problems.append(Problem(INLINE_MATHS, part, f"{run.text!r} is shown as its source"))
+            run = replace(run, code=True)
         look = replace(style, italic=style.italic or run.emphasis)
         if run.strong:
             look = replace(look, weight=self.text.strong_weight)
@@ -1041,6 +1048,18 @@ class _Tree:
             case Image(path, alt, caption):
                 self.picture("image", cast(Box, placed.box), (path.read_bytes(), path.suffix.lower()), alt=alt)
                 self.caption(placed, caption)
+            case Equation():
+                self.equation(cast(Box, placed.box), block)
+
+    def equation(self, box: Box, block: Equation) -> None:
+        """A display equation as a picture, as large as it is drawn (or as the box allows), centred in `box`, its source
+        the alternative text: PowerPoint has no maths a picture could stay editable as."""
+        deck = self.deck
+        [made] = pictures_of_maths(deck.brand, [block], size=deck.text.size, ink=deck.text.color).values()
+        scale = min(1.0, box.width / made.width, box.height / made.height)
+        width, height = made.width * scale, made.height * scale
+        at = Box(box.page, box.x + (box.width - width) / 2, box.y + (box.height - height) / 2, width, height)
+        self.picture("equation", at, (made.svg.encode(), ".svg"), alt=block.source)
 
     def caption(self, placed: Placed, words: str | None) -> None:
         """A block's caption, as a text box where Typst set it."""

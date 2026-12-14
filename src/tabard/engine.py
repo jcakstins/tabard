@@ -224,10 +224,12 @@ def equations(items: Sequence[tuple[str, bool]], font: str, size: float, ink: st
 
 @dataclass(frozen=True)
 class Mathml:
-    """Equations as MathML: `style` is the CSS Typst gives it, once for the page; `equations` one `<math>` each."""
+    """Equations as MathML: `style` is the CSS Typst gives it, once for the page; `equations` one `<math>` each, None
+    for an equation Typst cannot export as MathML (an overline, an underline, a cancelled term, a skewed fraction: it
+    leaves them out), which `equations` draws instead."""
 
     style: str
-    equations: tuple[str, ...]
+    equations: tuple[str | None, ...]
 
 
 def mathml(items: Sequence[tuple[str, bool]], fonts: Sequence[Path]) -> Mathml:

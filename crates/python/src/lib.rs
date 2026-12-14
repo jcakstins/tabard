@@ -246,7 +246,7 @@ pub(crate) fn mathml(
     py: Python<'_>,
     items: Vec<(String, bool)>,
     fonts: Vec<PathBuf>,
-) -> PyResult<(String, Vec<String>)> {
+) -> PyResult<(String, Vec<Option<String>>)> {
     let marked = tabard::mathml(&items, &fonts).map_err(|error| error::raised(py, &error))?;
     Ok((marked.style, marked.equations))
 }

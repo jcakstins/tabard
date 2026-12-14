@@ -65,12 +65,21 @@ fn a_font_file_gives_its_family_weights_style_and_axes() {
             axes,
             legacy_family: legacy_family.to_owned(),
             bold: false,
+            math: false,
             ascender,
             descender,
             units_per_em,
         };
         assert_eq!(font_info(&font(name)), Ok(expected), "{name}");
     }
+}
+
+/// Equations are drawn from the OpenType MATH table: a font says whether it has one.
+#[test]
+fn a_font_says_whether_it_has_a_math_table() {
+    let has = |name: &str| font_info(&font(name)).unwrap_or_else(|error| unreachable!("{error}")).math;
+    assert!(has("stix/STIXTwoMath-Regular.otf"));
+    assert!(!has("courier-prime/CourierPrime-Regular.ttf"));
 }
 
 /// The built-in theme's static Figtree faces: a weight beyond regular and bold has a legacy family of its own, and the

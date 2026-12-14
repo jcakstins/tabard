@@ -17,6 +17,7 @@ from ..blocks import (
     Card,
     CodeBlock,
     Columns,
+    Equation,
     FigureBlock,
     Front,
     Heading,
@@ -53,6 +54,7 @@ from .ooxml import (
     cell_margin,
     emu,
     fitted,
+    pictures_of_maths,
     pitch,
     reach,
     text,
@@ -77,6 +79,8 @@ TWIPS = 20
 EIGHTHS = 8
 """Word's border widths are eighths of a point (17.3.4)."""
 HALF = 2
+VERTICAL = {"": "baseline", "super": "superscript", "sub": "subscript"}
+"""A run's `script` as `w:vertAlign` says it (ECMA-376 Part 1, 17.18.96)."""
 """Word's font sizes are half-points (17.3.2.38)."""
 REGULAR = 400
 """The weight of plain text (OpenType's usWeightClass names 400 regular)."""
@@ -222,6 +226,7 @@ class _Report:
         self.paper = self.pages.paper
         self.width = self.pages.sheets[0].flow.width
         blocks = [placed.block for placed in self.pages.placed]
+        self.maths = pictures_of_maths(self.brand, blocks, size=self.text.size, ink=self.text.color)
         self.top = top_level(blocks)
         headings = (item for block in blocks for item in prose(block) if isinstance(item, Heading))
         self.anchors = {
@@ -370,13 +375,15 @@ class _Report:
             The look.
         """
         face = typeface(self.brand, style.role, style.weight)
-        return {
+        return {  # in the order the schema lists run properties (CT_RPr)
             "font": face.name,
             "bold": face.bold,
             "italic": style.italic,
+            "small_caps": False,
             "color": style.color[1:].upper(),
             "size": round(style.size * HALF),
             "underline": False,
+            "script": "",
         }
 
     @staticmethod
@@ -389,13 +396,17 @@ class _Report:
         """
         found = f'<w:rStyle w:val="{character}"/>' if character else ""
         for key, value in look.items():
-            if (value is False) if given is None else given[key] == value:  # nothing to switch off, or given already
+            if (value in (False, "")) if given is None else given[key] == value:  # nothing to switch off, or given
                 continue
             if key == "font":
                 name = attribute(str(value))
                 found += f"<w:rFonts w:ascii={name} w:hAnsi={name} w:cs={name}/>"
             elif key in ("bold", "italic"):
                 found += f"<w:{key[0]}/>" if value else f'<w:{key[0]} w:val="0"/>'
+            elif key == "small_caps":
+                found += "<w:smallCaps/>" if value else '<w:smallCaps w:val="0"/>'
+            elif key == "script":
+                found += f'<w:vertAlign w:val="{VERTICAL[str(value)]}"/>'
             elif key == "color":
                 found += f'<w:color w:val="{value}"/>'
             elif key == "size":
@@ -441,6 +452,9 @@ class _Report:
         """
         if run.text == "\n":
             return BREAK
+        if run.math:
+            made = self.maths[run.text, False]
+            return self.inline(self.blip(made.svg.encode(), ".svg"), (made.width, made.height), run.text)
         look = replace(style, italic=style.italic or run.emphasis)
         if run.strong:
             look = replace(look, weight=self.text.strong_weight)
@@ -451,7 +465,11 @@ class _Report:
             look = replace(look, color=self.text.link)
         character = "Hyperlink" if run.link is not None else "CodeChar" if run.code else ""
         given = self.look(self.named[name].look) | self.characters.get(character, {})
-        shown = self.look(look) | {"underline": run.link is not None}
+        shown = self.look(look) | {
+            "underline": run.link is not None,
+            "small_caps": run.small_caps,
+            "script": run.script,
+        }
         words = f'<w:r>{self.properties(shown, given, character)}<w:t xml:space="preserve">{text(run.text)}</w:t></w:r>'
         if run.link is None:
             return words
@@ -696,8 +714,30 @@ class _Report:
                 found = self.blip(path.read_bytes(), path.suffix.lower())
                 picture = self.inline(found, (width, width / found.aspect), alt)
                 return self.pictured(picture, caption, before=before, over=over)
+            case Equation():
+                return self.equation(block, width, before=before, over=over)
             case PageBreak():
                 return PAGE_BREAK
+
+    def equation(self, block: Equation, width: float, *, before: float, over: float) -> str:
+        """A display equation as a picture, centred on its line, its number (`block.tag`) at the right margin: tab stops
+        at the middle and the end of the line; the source is the picture's alternative text.
+
+        Returns:
+            The paragraph.
+        """
+        made = self.maths[block.source, True]
+        scale = min(1.0, width / made.width)  # a line's width at most
+        picture = self.inline(
+            self.blip(made.svg.encode(), ".svg"), (made.width * scale, made.height * scale), block.source
+        )
+        middle = f'<w:tab w:val="center" w:pos="{_twips(width / 2)}"/>'
+        end = f'<w:tab w:val="right" w:pos="{_twips(width)}"/>'
+        stops = f"<w:tabs>{middle}{end}</w:tabs>"
+        tab = "<w:r><w:tab/></w:r>"
+        number = "" if block.tag is None else tab + self.run(Run(block.tag), self.body(), "Normal")
+        held, depth = self.room(self.body())
+        return self.paragraph(tab + picture + number, self.body(), before=before + held - depth, over=over, extra=stops)
 
     def pictured(self, picture: str, caption: str | None, *, before: float, over: float) -> str:
         """A picture in a paragraph of its own, `before` points under what reaches `over` under the baseline over it
@@ -725,7 +765,7 @@ class _Report:
                 return self.room(self.last(content[-1], self.body()))[1]
             case Table() | FigureBlock() | Image() if block.caption is not None:
                 return self.room(self.named["Caption"].look)[1]
-            case FigureBlock() | Image():
+            case FigureBlock() | Image() | Equation():
                 return self.room(self.body())[1]
         return SEPARATOR
 

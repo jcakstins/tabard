@@ -18,6 +18,7 @@ from .layouts import SAMPLE_PHOTO, Layout
 from .outputs import paged, pptx, proof
 from .pages import Pages, lay_out
 from .problems import Problems
+from .refs import refuse
 from .webfonts import Fonts, check_fonts
 
 __all__ = ["Document", "sample"]
@@ -147,6 +148,7 @@ class Document:
         for area in plan.areas.values():
             if not area.optional and area.name not in filled:
                 raise InvalidError(f"layout {layout!r} needs area {area.name!r}: page(..., {area.name}=...)\n{plan}")
+        refuse(tuple(filled.values()), "a document")
         paper = self._paper(plan)
         problems = plan.off(paper, self._brand.space("margin", "page"))
         if problems:

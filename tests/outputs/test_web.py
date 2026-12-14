@@ -12,6 +12,7 @@ import json
 import re
 import struct
 import urllib.parse
+import xml.etree.ElementTree as ElementTree
 import zlib
 from pathlib import Path
 
@@ -442,3 +443,42 @@ def test_markdown_cells_are_runs_in_the_html(tmp_path, page):
     assert [child.tag for child in cost] == ["code"]
     assert [child.tag for child in soon] == ["em"]
     assert (literal.text, len(literal)) == ("a < b", 0), "text stays text"
+
+
+MATH = "{http://www.w3.org/1998/Math/MathML}"
+
+
+@pytest.fixture
+def paper_page(page, tmp_path):
+    """The HTML of a report with inline maths, a numbered display equation, one Typst cannot give as MathML (an
+    overline), a citation and the bibliography."""
+    (tmp_path / "refs.bib").write_text(
+        "@article{adams2005, author = {Adams, Ann}, title = {On creep}, journaltitle = {J. Mat.}, "
+        "volume = {7}, pages = {1--9}, date = {2005}}",
+        encoding="utf-8",
+    )
+    report = tb.Report("Creep", bibliography=tmp_path / "refs.bib", citation_style="apa")
+    report.add("Creep follows Norton's law [@adams2005], $dot(epsilon) = A sigma^n$ and the mean $overline(x)$.")
+    report.add(tb.equation("sigma = sqrt(3/2 s)", label="eq:vm"), "Using @eq:vm.", tb.references())
+    report.save(tmp_path / "p.html")
+    return page(tmp_path / "p.html")
+
+
+def test_an_equation_is_mathml_with_its_number_and_the_text_reads_the_reference(paper_page):
+    display = [math for math in paper_page.all(f"{MATH}math") if math.get("display") == "block"]
+    assert len(display) == 1
+    assert display[0].find(f"{MATH}msqrt") is not None  # MathML Core: a square root
+    assert paper_page.text(paper_page.having("class", "equation")[0]).endswith("(1)")
+    assert "Using Eq. (1)." in paper_page.text()
+    assert "(Adams, 2005)" in paper_page.text()
+
+
+def test_an_equation_typst_cannot_export_as_mathml_is_a_picture_named_by_its_source(paper_page):
+    [picture] = [svg for svg in paper_page.all(f"{SVG}svg") if svg.get("role") == "img"]
+    assert picture.get("aria-label") == "overline(x)"
+    assert "currentColor" in ElementTree.tostring(picture, encoding="unicode")
+
+
+def test_the_page_carries_the_math_font_with_its_square_root_sign(paper_page):
+    assert "STIX Two Math" in paper_page.css
+    assert "math { font-family: var(--font-math)" in paper_page.css

@@ -25,6 +25,7 @@ from PIL import Image as PILImage
 from PIL import ImageFont
 
 import tabard as tb
+from tabard.blocks import Paragraph, Run, Text
 
 W = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
 A = "{http://schemas.openxmlformats.org/drawingml/2006/main}"
@@ -1063,3 +1064,44 @@ def test_a_dotx_is_the_docx_with_a_template_content_type_the_suffix_decides(tmp_
     assert {name: data for name, data in dotx.items() if name != "[Content_Types].xml"} == {
         name: data for name, data in docx.items() if name != "[Content_Types].xml"
     }
+
+
+WORD_NS = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
+PLACING = "{http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing}"
+
+
+def test_an_equation_is_a_picture_with_its_source_as_alt_text_and_its_number_at_the_end_of_the_line(tmp_path):
+    report = tb.Report("Creep")
+    report.add("The strain rate is $dot(epsilon) = A sigma^n$.", tb.equation("sigma = sqrt(3/2 s)", label="eq:vm"))
+    report.save(tmp_path / "p.docx")
+    files = parts(tmp_path / "p.docx")
+    body = xml(files["word/document.xml"])
+    alts = [element.attrib["descr"] for element in body.iter(f"{PLACING}docPr")]
+    assert alts == ["dot(epsilon) = A sigma^n", "sigma = sqrt(3/2 s)"]  # the inline, then the display equation
+    [display] = [
+        p
+        for p in body.iter(f"{WORD_NS}p")
+        if next(p.iter(f"{PLACING}docPr"), None) is not None and p.find(f"{WORD_NS}pPr/{WORD_NS}tabs") is not None
+    ]
+    stops = [(tab.attrib[f"{WORD_NS}val"]) for tab in display.iter(f"{WORD_NS}tab") if f"{WORD_NS}pos" in tab.attrib]
+    assert stops == ["center", "right"]
+    assert "".join(t.text or "" for t in display.iter(f"{WORD_NS}t")) == "(1)"
+    for blip in body.iter(f"{A}blip"):  # each is an SVG with its PNG fallback, as every picture
+        assert list(blip.iter(SVG_BLIP))
+
+
+@pytest.mark.parametrize(
+    ("run", "element", "value"),
+    [
+        pytest.param(Run("2", script="super"), "vertAlign", "superscript", id="superscript"),
+        pytest.param(Run("2", script="sub"), "vertAlign", "subscript", id="subscript"),
+        pytest.param(Run("Smith", small_caps=True), "smallCaps", None, id="small capitals"),
+    ],
+)
+def test_a_citation_styles_runs_keep_their_script_and_small_capitals(run, element, value, tmp_path):
+    report = tb.Report("Marks")
+    report.add(Text((Paragraph((Run("x"), run)),)))
+    report.save(tmp_path / "p.docx")
+    body = xml(parts(tmp_path / "p.docx")["word/document.xml"])
+    [found] = list(body.iter(f"{WORD_NS}{element}"))
+    assert value is None or found.attrib[f"{WORD_NS}val"] == value

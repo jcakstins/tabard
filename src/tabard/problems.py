@@ -12,6 +12,7 @@ __all__ = [
     "EDGE",
     "FALLBACK",
     "GAP",
+    "INLINE_MATHS",
     "LABEL_ON_LABEL",
     "LABEL_ON_NODE",
     "LINE_ON_TEXT",
@@ -65,6 +66,10 @@ letters: nothing opaque painted over the line covers it there, as the patch unde
 NO_MASTER_LOGO = "the template's master has no logo"
 """What a `.potx` says when its kit has logos and places none: a deck draws a logo where the kit places one
 (`[page] logo`, or a layout's logo area), and a template is that master and its layouts."""
+
+INLINE_MATHS = "inline maths is shown as its source in PowerPoint"
+"""What a PowerPoint file says of an equation inside a line of text: a picture cannot sit in a run, so the run shows the
+equation's Typst math source (a display equation is a picture)."""
 
 EDGE = 0.5
 """How far two boxes may share, across or down, in the unit they are measured in (points, CSS pixels), and still only

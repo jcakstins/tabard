@@ -36,7 +36,7 @@ from .blocks import (
 )
 from .errors import CitationError, InvalidError, unknown
 
-__all__ = ["DEFAULT_STYLE", "Bibliography", "resolve"]
+__all__ = ["DEFAULT_STYLE", "Bibliography", "refuse", "resolve"]
 
 DEFAULT_STYLE = "ieee"
 """The citation style of a report that names none: numbered, as in IEEE's journals."""
@@ -113,6 +113,25 @@ def resolve(blocks: Sequence[Block], bibliography: Bibliography | None) -> tuple
     citations = iter(cited.citations) if cited else iter(())
     rewrite = _Rewrite(numbers, citations, cited)
     return tuple(rewrite.block(block) for block in blocks)
+
+
+def refuse(blocks: Sequence[Block], where: str) -> None:
+    """Refuse `blocks` that hold what only a report writes out: a citation, a cross-reference, a label, `references()`.
+
+    Raises:
+        InvalidError: naming the first, and that `where` (a deck, a document) has no numbers or bibliography.
+    """
+    found: list[Run] = []
+    for block in blocks:
+        _each_run(block, lambda runs: found.extend(run for run in runs if run.ref is not None) or runs)
+    named = [run.text for run in found[:1]]
+    named += [block.label for block in _labelled(blocks)][:1]
+    named += ["references()" for block in _flat(blocks) if isinstance(block, References)][:1]
+    if named:
+        raise InvalidError(
+            f"{named[0]!r}: citations, cross-references, labels and references() belong to a Report, which numbers "
+            f"and cites; {where} has neither (maths, $x$ and equation(), work in it)"
+        )
 
 
 def _cite(cites: Sequence[Citation], bibliography: Bibliography | None, blocks: Sequence[Block]) -> engine.Cited:

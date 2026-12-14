@@ -233,3 +233,31 @@ def test_a_report_names_a_missing_bibliography_a_style_given_alone_and_an_unknow
         tb.Report("x", citation_style="apa")
     with pytest.raises(CitationError, match=r"ieeee.*ieee"):
         tb.Report("x", bibliography=bib, citation_style="ieeee")
+
+
+@pytest.mark.parametrize(
+    "add",
+    [
+        pytest.param(lambda deck: deck.slide("Point", "Law [@smith2010]."), id="a deck's citation"),
+        pytest.param(lambda deck: deck.slide("Point", "See @fig:mesh."), id="a deck's cross-reference"),
+        pytest.param(lambda deck: deck.slide("Point", tb.equation("a", label="eq:a")), id="a deck's label"),
+        pytest.param(lambda deck: deck.slide("Point", tb.references()), id="a deck's references()"),
+    ],
+)
+def test_a_deck_refuses_what_only_a_report_writes_out(add):
+    with pytest.raises(InvalidError, match="belong to a Report"):
+        add(tb.Deck("Talk"))
+
+
+def test_a_deck_takes_inline_maths_and_an_unnumbered_equation(tmp_path):
+    deck = tb.Deck("Talk")
+    deck.slide("Norton's law", "Strain rate is $dot(epsilon) = A sigma^n$.", tb.equation("a^2 + b^2 = c^2"))
+    deck.save(tmp_path / "talk.pdf")
+    deck.save(tmp_path / "talk.pptx")
+    assert (tmp_path / "talk.pdf").stat().st_size > 0
+
+
+def test_a_document_refuses_a_citation(tmp_path):
+    document = tb.Document("Cards")
+    with pytest.raises(InvalidError, match="belong to a Report"):
+        document.page(layout="card-front", name="[@smith2010]", role="Chair")

@@ -212,8 +212,10 @@ const MATHML: &str = r#"#let d = json("equations.json")
 pub struct Mathml {
     /// The CSS Typst gives MathML (tables, fractions, accents), for the page's `<style>`: once for all equations.
     pub style: String,
-    /// One `<math>` element per equation, in order; `display="block"` for a display equation.
-    pub equations: Vec<String>,
+    /// One `<math>` element per equation, in order; `display="block"` for a display equation. None for an equation
+    /// Typst's MathML export cannot carry (it warns: an overline, an underline, a cancelled term, a skewed fraction),
+    /// which a browser would show without that part: the caller draws it as a picture ([`equations`]).
+    pub equations: Vec<Option<String>>,
 }
 
 /// Each `(source, display)` as a MathML element, drawn by Typst's HTML target.
@@ -225,6 +227,36 @@ pub fn mathml(items: &[(String, bool)], fonts: &[PathBuf]) -> Result<Mathml, Err
     for (source, _) in items {
         check_math(source)?;
     }
+    let (html, ignored) = html_of(items, fonts)?;
+    let style = between(&html, "<style>", "</style>").unwrap_or_default().to_owned();
+    let all = elements(&html);
+    let equations = if ignored.is_empty() {
+        if all.len() != items.len() {
+            return Err(Error::Typeset(format!(
+                "{} equations drawn as MathML, {} asked",
+                all.len(),
+                items.len()
+            )));
+        }
+        all.into_iter().map(Some).collect()
+    } else {
+        // the warnings do not say which equation: ask for each alone (a rare case)
+        let mut each = Vec::new();
+        for item in items {
+            let (html, ignored) = html_of(std::slice::from_ref(item), fonts)?;
+            each.push(if ignored.is_empty() { elements(&html).into_iter().next() } else { None });
+        }
+        each
+    };
+    Ok(Mathml { style, equations })
+}
+
+/// What Typst's warning says when its MathML export leaves out a part of an equation ("overline was ignored during
+/// MathML export"); its other warnings (that HTML export is experimental) are not about maths.
+const IGNORED: &str = "ignored during MathML export";
+
+/// The HTML of the equations `items`, and Typst's warnings that a part of one was left out.
+fn html_of(items: &[(String, bool)], fonts: &[PathBuf]) -> Result<(String, Vec<String>), Error> {
     let listed: Vec<_> = items
         .iter()
         .map(|(source, display)| serde_json::json!({"source": source, "display": display}))
@@ -234,26 +266,41 @@ pub fn mathml(items: &[(String, bool)], fonts: &[PathBuf]) -> Result<Mathml, Err
         ("equations.typ".to_owned(), MATHML.as_bytes().to_vec()),
         ("equations.json".to_owned(), data.to_string().into_bytes()),
     ];
-    let html = guarded("drawing equations", || typeset::html("equations.typ", files, fonts))?;
-    let style = between(&html, "<style>", "</style>").unwrap_or_default().to_owned();
-    let mut equations = Vec::new();
+    let (html, warnings) = guarded("drawing equations", || typeset::html("equations.typ", files, fonts))?;
+    Ok((html, warnings.into_iter().filter(|warning| warning.contains(IGNORED)).collect()))
+}
+
+/// Each combining accent Typst writes over a letter, with the spacing accent of the same mark (Unicode: grave, acute,
+/// circumflex, tilde, macron, breve, dot above, diaeresis, ring above, caron). A browser draws a combining mark left of
+/// its base (measured in Chromium), a spacing one centred over it.
+const SPACING_ACCENTS: [(char, char); 10] = [
+    ('\u{300}', '`'),
+    ('\u{301}', '\u{b4}'),
+    ('\u{302}', '\u{2c6}'),
+    ('\u{303}', '\u{2dc}'),
+    ('\u{304}', '\u{af}'),
+    ('\u{306}', '\u{2d8}'),
+    ('\u{307}', '\u{2d9}'),
+    ('\u{308}', '\u{a8}'),
+    ('\u{30a}', '\u{2da}'),
+    ('\u{30c}', '\u{2c7}'),
+];
+
+/// The `<math>` elements of the body of `html`, in order, their accents set as spacing marks.
+fn elements(html: &str) -> Vec<String> {
+    let mut found = Vec::new();
     let mut rest = html.split_once("<body>").map_or("", |(_, body)| body);
     while let Some(start) = rest.find("<math") {
-        let end = rest[start..]
-            .find("</math>")
-            .map(|end| start + end + "</math>".len())
-            .ok_or_else(|| Error::Typeset("an equation's MathML does not end".to_owned()))?;
-        equations.push(rest[start..end].to_owned());
+        let Some(length) = rest[start..].find("</math>") else { break };
+        let end = start + length + "</math>".len();
+        let mut element = rest[start..end].to_owned();
+        for (combining, spacing) in SPACING_ACCENTS {
+            element = element.replace(&format!("<mo>{combining}</mo>"), &format!("<mo>{spacing}</mo>"));
+        }
+        found.push(element);
         rest = &rest[end..];
     }
-    if equations.len() != items.len() {
-        return Err(Error::Typeset(format!(
-            "{} equations drawn as MathML, {} asked",
-            equations.len(),
-            items.len()
-        )));
-    }
-    Ok(Mathml { style, equations })
+    found
 }
 
 /// The text of `text` between the first `from` and the next `to` after it.
