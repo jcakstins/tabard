@@ -44,6 +44,70 @@ const EQUATIONS: &str = r#"#let d = json("equations.json")
 ///
 /// [`Error::Math`] naming what is wrong, and where for a syntax error.
 pub fn check_math(source: &str) -> Result<(), Error> {
+    check(source).map_err(|error| match error {
+        Error::Math(message) => Error::Math(explained(source, message)),
+        other => other,
+    })
+}
+
+/// What a LaTeX writer types, and Typst's form of it, for the commands that need more than their name.
+const LATEX_FORMS: [(&str, &str); 14] = [
+    ("frac", "frac(a, b), or a/b"),
+    ("sqrt", "sqrt(x)"),
+    ("cdot", "dot.op"),
+    ("infty", "infinity"),
+    ("leq", "<="),
+    ("geq", ">="),
+    ("neq", "!="),
+    ("int", "integral_a^b"),
+    ("sum", "sum_(i=1)^n"),
+    ("mathrm", "upright(x)"),
+    ("mathbf", "bold(x)"),
+    ("text", "\"a string\""),
+    ("left", "(...) with no \\left or \\right: brackets size themselves"),
+    ("right", "(...) with no \\left or \\right: brackets size themselves"),
+];
+
+/// `message` for a refusal of `source`, said for a LaTeX writer when `source` is LaTeX: Typst math is the syntax, and
+/// the first command's Typst form where there is one; and for a script with no base (`10$^4$` leaves `^4` in the
+/// dollars).
+fn explained(source: &str, message: String) -> String {
+    if let Some(command) = latex_command(source) {
+        let form = match LATEX_FORMS.iter().find(|(name, _)| *name == command) {
+            Some((_, typst)) => format!("write `\\{command}` as `{typst}`"),
+            None if crate::latex::is_symbol(&command) => format!("write `\\{command}` as `{command}`"),
+            None => "no backslash: a symbol is its name (`sigma`), a function takes parentheses (`sqrt(x)`)".to_owned(),
+        };
+        return format!(
+            "{source:?}: this is LaTeX, and tabard's maths is Typst math (https://typst.app/docs/reference/math/): {form}"
+        );
+    }
+    if source.trim_start().starts_with(['^', '_']) {
+        return format!(
+            "{message} (a superscript or subscript needs its base before it in the maths: `10^4`, and `10$^4$` leaves it outside)"
+        );
+    }
+    message
+}
+
+/// The name of the first LaTeX command in `source`: a backslash and letters, but not `\u{..}` (a character by its code)
+/// and not `\\` (a line break). Typst math reads `\cdot` as an escaped `c` and the name `dot`, and draws it wrong.
+fn latex_command(source: &str) -> Option<String> {
+    let mut rest = source;
+    while let Some((_, after)) = rest.split_once('\\') {
+        let name: String = after.chars().take_while(char::is_ascii_alphabetic).collect();
+        if !name.is_empty() && !(name == "u" && after[1..].starts_with('{')) {
+            return Some(name);
+        }
+        rest = after.strip_prefix('\\').unwrap_or(after);
+    }
+    None
+}
+
+fn check(source: &str) -> Result<(), Error> {
+    if latex_command(source).is_some() {
+        return Err(Error::Math(format!("{source:?}: LaTeX")));
+    }
     if source.len() > MAX_MATH_BYTES {
         return Err(Error::Math(format!(
             "an equation of {} bytes: at most {MAX_MATH_BYTES}",

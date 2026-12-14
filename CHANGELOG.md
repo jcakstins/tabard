@@ -35,6 +35,16 @@ The release workflow writes each release's section from the Conventional Commits
 
 ### Fixed
 
+- document: `save()` and `lint()` report an image in a page's area whose text is below the minimum as a problem naming its page and area, not a `KeyError`
+- markdown: `$10^5$`, `$3 times 10^4$` and `$2x$` are maths; a price (`costs $5 and $10`, `US$5 or US$6`) stays text
+- deck: a citation or cross-reference in a slide's title, the deck's title, its footer or a document's title is an `InvalidError`, as in a slide's text
+- report: a wide equation keeps the headings that end the text before it; an equation too wide for the page says `equation wider than the text`, not `its column`
+- html: `save()` of a report, deck or document as `.html` names the characters the page's fonts lack (`≈`), as `tabard check` does
+- citations: BibTeX ``quoted'' is set with curly quotes
+- tables: a negative number shows a minus sign (U+2212), not a hyphen, in every output; the CSV download keeps the hyphen
+- docx: a section break in columns ends the last paragraph before it and no longer draws a box (□) in Quick Look under the abstract
+- maths: a `MathError` for LaTeX (`\frac{a}{b}`) says Typst math is the syntax and what to write (`frac(a, b)`); `\cdot` and `\pi`, which Typst read as other names, are refused too; the error names the equation's label, or the text around maths in a string
+
 - refs: a cross-reference (`@eq:`, `@fig:`, `@tbl:`) or a citation in a figure's or table's caption is resolved, in PDF, HTML and Word, and counts as a citation
 - citations: LaTeX in a BibTeX field (`M$_{23}$C$_6$`, `No.\ 43`, `\&`, `\emph{}`) is set as text with its scripts; a thesis keeps its `school`; `381--382, 385--390` keeps its comma; a journal's title keeps its case in APA; no reference has a double space
 - citations: in `ieee`, consecutive numbers are a range, `[1]–[4]`

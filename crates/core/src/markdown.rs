@@ -93,7 +93,7 @@ fn prices_are_text(text: &str) -> std::borrow::Cow<'_, str> {
 pub fn parse_markdown(text: &str) -> Result<Vec<Node>, Error> {
     let text = prices_are_text(text);
     let mut open = vec![node("root")];
-    for event in Parser::new_ext(&text, OPTIONS) {
+    for (event, range) in Parser::new_ext(&text, OPTIONS).into_offset_iter() {
         match event {
             Event::Start(tag) => {
                 if open.len() > NESTING {
@@ -129,7 +129,7 @@ pub fn parse_markdown(text: &str) -> Result<Vec<Node>, Error> {
                 },
             ),
             Event::InlineMath(source) => {
-                crate::check_math(&source)?;
+                crate::check_math(&source).map_err(|error| in_text(error, &text, &range))?;
                 add(
                     &mut open,
                     Node {
@@ -150,6 +150,32 @@ pub fn parse_markdown(text: &str) -> Result<Vec<Node>, Error> {
         }
     }
     Ok(open.pop().map(|root| root.children).unwrap_or_default())
+}
+
+/// `error` of the maths at `range` in `text`, saying where: the text around it (a few words each side).
+fn in_text(error: Error, text: &str, range: &std::ops::Range<usize>) -> Error {
+    const AROUND: usize = 30;
+    let Error::Math(message) = error else { return error };
+    let near = |at: usize, step: isize| {
+        let mut at = at;
+        let mut seen = 0;
+        while seen < AROUND && at.checked_add_signed(step).is_some_and(|next| next <= text.len()) && (step > 0 || at > 0) {
+            at = at.saturating_add_signed(step);
+            while !text.is_char_boundary(at) {
+                at = at.saturating_add_signed(step);
+            }
+            seen += 1;
+        }
+        at
+    };
+    let (from, to) = (near(range.start, -1), near(range.end, 1));
+    let cut = |bound: usize, edge: usize| if bound == edge { "" } else { "..." };
+    Error::Math(format!(
+        "{message}, in the text {}{}{}",
+        cut(from, 0),
+        text[from..to].replace('\\', ""),
+        cut(to, text.len())
+    ))
 }
 
 /// The node a start tag opens.

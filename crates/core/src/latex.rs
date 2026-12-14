@@ -147,6 +147,11 @@ fn take_command(letters: &[char], at: &mut usize) -> String {
     letters[start..*at].iter().collect()
 }
 
+/// Whether `name` is a LaTeX symbol command this reads (`alpha`, `times`).
+pub(crate) fn is_symbol(name: &str) -> bool {
+    symbol(name).is_some()
+}
+
 /// The character a LaTeX symbol command stands for.
 fn symbol(name: &str) -> Option<char> {
     const GREEK: &str = "alpha:α beta:β gamma:γ delta:δ epsilon:ε varepsilon:ε zeta:ζ eta:η theta:θ iota:ι kappa:κ \

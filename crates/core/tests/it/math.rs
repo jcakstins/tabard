@@ -51,6 +51,36 @@ fn what_is_not_maths_is_refused_naming_it() {
     }
 }
 
+/// `(LaTeX source, what the message says to write instead)`: a researcher's habit is refused with Typst's form.
+const LATEX: [(&str, &str); 7] = [
+    (r"\frac{a}{b}", "frac(a, b)"),
+    (r"\sqrt{3}", "sqrt(x)"),
+    (r"\sigma_{eq} = 3", "sigma"),
+    (r"a \cdot b", "dot.op"),
+    (r"x \leq y", "<="),
+    (r"\unknowncommand{a}", "no backslash"),
+    ("^4", "base"),
+];
+
+#[test]
+fn latex_is_refused_saying_typst_maths_is_the_syntax_and_what_to_write() {
+    for (source, written) in LATEX {
+        match check_math(source) {
+            Err(Error::Math(message)) => {
+                assert!(message.contains(written), "{source}: {message}");
+                assert!(!message.contains("is not a math name"), "{source}: {message}");
+            }
+            other => unreachable!("{source}: {other:?}"),
+        }
+    }
+    for source in [r"\frac{a}{b}", r"\unknowncommand{a}"] {
+        match check_math(source) {
+            Err(Error::Math(message)) => assert!(message.contains("Typst math"), "{source}: {message}"),
+            other => unreachable!("{source}: {other:?}"),
+        }
+    }
+}
+
 #[test]
 fn a_hostile_size_or_nesting_is_refused_before_the_parser() {
     let long = "a + ".repeat(MAX_MATH_BYTES);

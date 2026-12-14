@@ -295,3 +295,25 @@ def test_an_image_is_checked_when_it_is_made(name, alt, message, tmp_path):
         (tmp_path / existing).write_bytes(b"x")
     with pytest.raises(InvalidError, match=message):
         tb.image(tmp_path / name, alt=alt)
+
+
+@pytest.mark.parametrize(
+    ("make", "named"),
+    [
+        pytest.param(lambda: tb.equation(r"\frac{a}{b}"), ["LaTeX", "frac(a, b)"], id="a LaTeX fraction"),
+        pytest.param(lambda: tb.equation(r"\sigma_{eq} = 3"), ["LaTeX", "`sigma`"], id="a LaTeX symbol"),
+        pytest.param(lambda: tb.equation(r"a \cdot b"), ["LaTeX", "dot.op"], id="a command Typst would misread"),
+        pytest.param(
+            lambda: tb.equation(r"\frac{a}{b}", label="eq:ratio"), ["eq:ratio", "frac(a, b)"], id="the label is named"
+        ),
+        pytest.param(
+            lambda: tb.Report("t").add("It lives 10$^4$ h in the test."), ["10$^4$ h", "base"], id="text around"
+        ),
+    ],
+)
+def test_maths_that_is_refused_says_where_it_is_and_for_latex_what_typst_writes(make, named):
+    with pytest.raises(tb.MathError) as raised:
+        make()
+    message = str(raised.value)
+    assert all(word in message for word in named), message
+    assert "is not a math name" not in message

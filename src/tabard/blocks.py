@@ -20,7 +20,7 @@ from typing import Literal, Self, get_args
 from . import engine
 from .charts import Chart, as_figure
 from .drawing import Figure
-from .errors import InvalidError, unknown
+from .errors import InvalidError, MathError, unknown
 from .layouts import Layout
 
 __all__ = [
@@ -835,11 +835,17 @@ def equation(source: str, *, label: str | None = None, wide: bool = False) -> Eq
         The equation, to add to a document.
 
     Raises:
-        MathError: `source` is not maths tabard draws, or is too large.
+        MathError: `source` is not maths tabard draws, or is too large; the message names the `label`, says when it is
+            LaTeX (and what Typst writes), and names the text around maths in a string.
         InvalidError: a `label` that is not `eq:` and a name.
     """
     words("source", source)
-    engine.check_math(source)
+    try:
+        engine.check_math(source)
+    except MathError as error:
+        if label is None:
+            raise
+        raise MathError(f"equation {label!r}: {error}") from None
     return Equation(source, _label(label, "eq"), None, wide)
 
 

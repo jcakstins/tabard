@@ -420,3 +420,15 @@ fn display_maths_in_text_points_to_the_equation_block() {
         other => unreachable!("{other:?}"),
     }
 }
+
+#[test]
+fn maths_that_is_refused_in_text_names_the_text_around_it() {
+    let markdown = "The lives reach 10$^4$ h in the longest test, and the next sentence is far away from it.";
+    match parse_markdown(markdown) {
+        Err(Error::Math(message)) => {
+            assert!(message.contains("10$^4$ h"), "{message}");
+            assert!(!message.contains("far away from it"), "the text around, not the paragraph: {message}");
+        }
+        other => unreachable!("{other:?}"),
+    }
+}
