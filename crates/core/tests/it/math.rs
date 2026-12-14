@@ -66,6 +66,27 @@ fn a_hostile_size_or_nesting_is_refused_before_the_parser() {
     assert_eq!(check_math(&strings_do_not_nest), Ok(()));
 }
 
+#[test]
+fn the_caps_are_inclusive_at_the_limit_is_maths_one_over_is_not() {
+    // the limits docs/design.md names: 4096 bytes, brackets nested 32 deep
+    let nested = |depth: usize| format!("{}x{}", "(".repeat(depth), ")".repeat(depth));
+    let at_the_cap = "1".repeat(MAX_MATH_BYTES);
+    assert_eq!(MAX_MATH_BYTES, 4096);
+    assert_eq!(check_math(&at_the_cap), Ok(()));
+    assert!(matches!(check_math(&format!("{at_the_cap}1")), Err(Error::Math(_))));
+    assert_eq!(check_math(&nested(32)), Ok(()));
+    assert!(matches!(check_math(&nested(33)), Err(Error::Math(_))));
+}
+
+#[test]
+fn a_hash_is_refused_even_inside_a_string_where_typst_would_read_it_as_text() {
+    assert_eq!(check_math("\"price 1\""), Ok(()));
+    match check_math("\"price #1\"") {
+        Err(Error::Math(message)) => assert!(message.contains('#'), "{message}"),
+        other => unreachable!("{other:?}"),
+    }
+}
+
 /// The width in points of an SVG document, from its own attribute.
 fn width(svg: &str) -> f64 {
     let after = svg.split_once("width=\"").map_or("", |(_, rest)| rest);

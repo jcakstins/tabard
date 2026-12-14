@@ -121,6 +121,9 @@ def documents(
         tb.table(hubs, caption="Parcels per hub, third quarter"),
         cards,
         tb.figure(flow(), caption="The route"),
+        "A hub is on time when $t_(o k) <= 24$ hours; the share is:",
+        tb.equation("p = n_(o k) / n_(a l l)", label="eq:share"),
+        "The share counts every parcel, as @eq:share says.",
         f"> {words}",
         "1. open the third hub\n2. hire for the peak",
     )
