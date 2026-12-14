@@ -76,8 +76,6 @@ __all__ = [
 ]
 
 NOTE_KINDS = ("info", "success", "warning", "danger")
-LABEL_KINDS = ("eq", "fig", "tbl")
-"""What a label's prefix says it names: an equation, a figure or a table (`eq:vm`, `fig:mesh`, `tbl:results`)."""
 LABEL = re.compile(r"(eq|fig|tbl):[A-Za-z0-9_-]+(?:[.:][A-Za-z0-9_-]+)*")
 """A label: its kind, a colon, a name of letters, digits, `_` and `-` (with `.` or `:` between parts)."""
 KEY = r"[A-Za-z0-9_][A-Za-z0-9_-]*(?:[.:][A-Za-z0-9_-]+)*"
