@@ -1405,3 +1405,163 @@ def test_no_line_of_a_title_or_text_ends_on_the_dash_of_a_number_range(tmp_path)
         whole += sum("550–650" in line for line in lines)
     assert whole >= 59, "the range is found on a line, in the title and in the paragraph, mostly"
     assert ended == []
+
+
+# --- columns ------------------------------------------------------------------------------------------------------
+
+
+def line_starts(path: Path, page: int = 0) -> list[tuple[str, float, float]]:
+    """Each text run of a PDF page, as pypdf reads it, with where it starts: (text, x from the left edge, y from the
+    top edge to its baseline), in points."""
+    sheet = PdfReader(path).pages[page]
+    found: list[tuple[str, float, float]] = []
+
+    def visit(text: str, cm: list[float], tm: list[float], *_: object) -> None:
+        if text.strip():
+            x = tm[4] * cm[0] + tm[5] * cm[2] + cm[4]
+            y = tm[4] * cm[1] + tm[5] * cm[3] + cm[5]
+            found.append((text, x, float(sheet.mediabox.height) - y))
+
+    sheet.extract_text(visitor_text=visit)
+    return found
+
+
+def column_geometry() -> tuple[float, float, float]:
+    """The left margin, a column's width and the gutter of a two-column A4 report in the built-in theme, in points:
+    the paper less the margins and the gutter, shared by two (the kit's own numbers, no layout's)."""
+    brand = tb.Brand.load()
+    margin, gutter = brand.space("margin", "page") * MM, brand.page.gutter * MM
+    return margin, (A4_WIDTH * MM - 2 * margin - gutter) / 2, gutter
+
+
+def paragraphs(count: int) -> list[str]:
+    """`count` paragraphs of a few lines each, each opening with its own number, `P07`."""
+    return [f"P{n:02d} " + "creep rate and rupture life of a steel under load. " * 6 for n in range(count)]
+
+
+def test_text_flows_into_a_second_column_beside_the_first(tmp_path):
+    margin, column, gutter = column_geometry()
+    two = tb.Report("Paper", title_block="plain", columns=2)
+    two.add(*paragraphs(30))
+    assert two.save(tmp_path / "two.pdf") == []
+    starts = [x for text, x, _ in line_starts(tmp_path / "two.pdf") if text.startswith("P")]
+    assert sorted({round(x) for x in starts}) == [round(margin), round(margin + column + gutter)]
+    runs = line_starts(tmp_path / "two.pdf", 1)  # a page with no title block over its columns
+    tops = [min(y for _, at, y in runs if round(at) == round(x)) for x in (margin, margin + column + gutter)]
+    assert tops[0] == pytest.approx(tops[1], abs=1)  # both columns start at the top
+
+
+def test_the_title_and_the_summary_span_the_page_above_the_columns(tmp_path):
+    margin, column, gutter = column_geometry()
+    summary = Recorder()
+    report = tb.Report("Paper", title_block="plain", columns=2)
+    report.summary("## Abstract", "S00 " + "a short abstract of the work. " * 12, tb.figure(summary))
+    report.add(*paragraphs(6))
+    assert report.save(tmp_path / "p.pdf") == []
+    starts = {text: (x, y) for text, x, y in line_starts(tmp_path / "p.pdf")}
+    title, abstract, body = (
+        next(v for k, v in starts.items() if k.startswith(word)) for word in ("Paper", "S00", "P00")
+    )
+    assert title[0] == pytest.approx(margin)
+    assert title[1] < abstract[1] < body[1]
+    assert summary.widths == pytest.approx([2 * column + gutter])  # the summary's figure spans both columns
+
+
+def test_a_figure_fits_its_column_and_a_wide_one_spans_both():
+    _, column, gutter = column_geometry()
+    inside, across = Recorder(), Recorder()
+    report = tb.Report("Paper", title_block="plain", columns=2)
+    report.add(*paragraphs(3), tb.figure(inside, caption="In a column"), tb.figure(across, caption="Across", wide=True))
+    assert report.lint() == []
+    assert inside.widths == pytest.approx([column])
+    assert across.widths == pytest.approx([2 * column + gutter])
+
+
+def test_wide_changes_nothing_in_one_column():
+    across = Recorder()
+    report = tb.Report("Paper", title_block="plain")
+    report.add(tb.figure(across, wide=True))
+    assert report.lint() == []
+    assert across.widths == pytest.approx([A4_WIDTH * MM - 2 * 22 * MM])
+
+
+def test_a_wide_figure_is_laid_out_from_the_left_margin_across_the_page(tmp_path):
+    margin = column_geometry()[0]
+    report = tb.Report("Paper", title_block="plain", columns=2)
+    report.add(*paragraphs(8), tb.figure(Recorder(), caption="WIDE-CAPTION", wide=True), *paragraphs(8))
+    assert report.save(tmp_path / "p.pdf") == []
+    caption = next(x for text, x, _ in line_starts(tmp_path / "p.pdf") if "WIDE-CAPTION" in text)
+    assert caption == pytest.approx(margin, abs=1)
+
+
+def test_numbering_and_references_read_as_in_one_column(tmp_path, pdf_text):
+    def build(columns: int) -> tb.Report:
+        report = tb.Report("Paper", title_block="plain", columns=columns)
+        report.add(
+            "See @fig:a, @tbl:t and @eq:e.",
+            tb.figure(Recorder(), caption="First", label="fig:a"),
+            tb.table([{"k": 1}], caption="Second", label="tbl:t", wide=True),
+            tb.equation("a = b", label="eq:e"),
+        )
+        return report
+
+    for columns in (1, 2):
+        assert build(columns).save(tmp_path / f"{columns}.pdf") == []
+    one, two = (pdf_text(tmp_path / f"{columns}.pdf") for columns in (1, 2))
+    for words in ("See Fig. 1, Table 1 and Eq. (1).", "Figure 1. First", "Table 1. Second"):
+        assert words in one
+        assert words in two
+
+
+def long_equation(terms: int) -> str:
+    return "y = " + " + ".join(f"a_{n} x^{n}" for n in range(1, terms + 1))
+
+
+@pytest.mark.parametrize(
+    ("columns", "wide", "problems"),
+    [
+        pytest.param(1, False, 0, id="fits the one column"),
+        pytest.param(2, False, 1, id="too long for a column of two"),
+        pytest.param(2, True, 0, id="fits across both"),
+    ],
+)
+def test_an_equation_too_long_for_a_column_is_reported_unless_it_spans(columns, wide, problems):
+    report = tb.Report("Paper", title_block="plain", columns=columns)
+    report.add(tb.equation(long_equation(9), label="eq:long", wide=wide))
+    assert [p.what for p in report.lint() if "equation" in p.what] == ["equation wider than its column"] * problems
+
+
+@pytest.mark.parametrize("columns", [0, -1, True, 1.5])
+def test_columns_are_a_whole_number_of_one_or_more(columns):
+    with pytest.raises(tb.InvalidError, match="columns"):
+        tb.Report("Paper", columns=columns)
+
+
+def test_columns_that_leave_no_room_for_text_are_refused():
+    brand = tb.Brand.load().replace({"page": {"gutter": 300}, "plain": {"page": {"gutter": 300}}})
+    with pytest.raises(tb.InvalidError, match="no room"):
+        tb.Report("Paper", brand=brand, columns=2)
+
+
+def test_a_kit_can_set_columns_for_every_report_of_its_own_pages(tmp_path):
+    brand = tb.Brand.load().replace({"page": {"columns": 2}, "plain": {"page": {"columns": 2}}})
+    figure = Recorder()
+    report = tb.Report("Paper", brand=brand, title_block="plain")
+    report.add(tb.figure(figure))
+    assert report.lint() == []
+    assert figure.widths == pytest.approx([column_geometry()[1]])
+
+
+@pytest.mark.parametrize(
+    ("rows", "problems"),
+    [
+        pytest.param(5, [], id="a wide table that fits a page"),
+        pytest.param(90, ["block across the columns taller than a page"], id="one that would be cut"),
+    ],
+)
+def test_a_wide_table_taller_than_a_page_is_a_problem_naming_it(rows, problems):
+    report = tb.Report("Paper", title_block="plain", columns=2)
+    report.add("Before.", tb.table([{"n": n} for n in range(rows)], caption="Tests", wide=True))
+    found = [p for p in report.lint() if p.what.startswith("block across")]
+    assert [p.what for p in found] == problems
+    assert all("table 'Tests'" in p.where and "wide=True" in p.why for p in found)

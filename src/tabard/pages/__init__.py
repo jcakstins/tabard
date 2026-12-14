@@ -72,7 +72,7 @@ from ..brand import (
 from ..drawing import Drawing, by_font
 from ..errors import InvalidError, unknown
 from ..layouts import BODY, FLOW, TITLE, WORDED, Area, Art, Layout
-from ..problems import BELOW_MINIMUM, EDGE, GAP, UNCOVERED, Problem, shared, too_small
+from ..problems import BELOW_MINIMUM, EDGE, GAP, TOO_TALL, UNCOVERED, Problem, shared, too_small
 
 __all__ = [
     "ASCENT",
@@ -325,6 +325,10 @@ class Pages:
     a document's one per page."""
     title: float = 0.0
     """How tall a report's title block sets its title, cap height to its last baseline, in points (0 without one)."""
+    columns: int = 1
+    """How many columns a report's content runs in, under its title block and summary."""
+    gutter: float = 0.0
+    """The space between those columns, in points."""
 
 
 def lay_out(
@@ -340,6 +344,7 @@ def lay_out(
     inset: bool = False,
     bleed: float = 0.0,
     guide: bool = False,
+    columns: int = 1,
 ) -> Pages:
     """Lay out a document in `brand`'s `mode` on `paper` (its width and height in millimetres), each page in one of
     its `sheets`, a page layout and what fills its areas by name (the areas also show the document's facts and the
@@ -348,7 +353,8 @@ def lay_out(
     them are its summary, the rest starting on the next page after a cover, under it otherwise. A document's sheets,
     without a flow, are its pages, one each, and it has no blocks. With a `bleed` (millimetres), each page is that
     much larger on every side, and its ground, its art and its image areas that reach the paper's edge run out to the
-    bleed's.
+    bleed's. A report in `columns` columns (a gutter of `[page] gutter` between them) runs its blocks in them, each
+    `wide` block across all; its title block and summary span the page.
 
     `safe` is how far in from the paper's edge (millimetres) text and logos stay: one nearer is a problem. With `inset`,
     the title band, which runs across the paper, stops at that edge instead; with `guide`, a line is drawn at it on
@@ -369,7 +375,16 @@ def lay_out(
     drawn = [_sheet(layout, build, front, filled, paper) for layout, filled in sheets]
     laid = tuple(sheet for sheet, _ in drawn)
     content, foot = laid[0].flow.width, laid[0].flow.y + laid[0].flow.height + margin
-    laid_blocks = [_block(block, build, content) for block in blocks]
+    gutter = brand.page.gutter * POINTS_PER_MM
+    column = (content - (columns - 1) * gutter) / columns
+    # what spans the columns: the summary, and each block made `wide`
+    wide = [
+        index < summary or (isinstance(block, Equation | FigureBlock | Image | Table) and block.wide)
+        for index, block in enumerate(blocks)
+    ]
+    laid_blocks = [_block(block, build, content if span else column) for block, span in zip(blocks, wide, strict=True)]
+    for block, span in zip(laid_blocks, wide, strict=True):
+        block["wide"] = span
     for index, block in enumerate(blocks):  # each paragraph leading into what follows, not across the summary's end
         if isinstance(block, Text):
             after = blocks[index + 1] if index + 1 < len(blocks) and index + 1 != summary else None
@@ -381,6 +396,8 @@ def lay_out(
         "blocks": laid_blocks,
         "summary": summary,
         "ascent": ASCENT,
+        "columns": columns,
+        "gutter": gutter,
         # a document's pages, one per sheet; a report's run on as its flow needs
         "pages": 0 if sheets[0][0].flows else len(sheets),
         # where an edge-to-edge band stops, and the safe edge's line: in points, the bleed's page
@@ -417,11 +434,20 @@ def lay_out(
     problems += [
         Problem(
             "equation wider than its column",
-            f"page {pages[found['mark']]}, {build.equations[found['mark']]}",
+            f"page {pages[found['mark']]}, {build.names[found['mark']]}",
             f"needs {found['need']:.0f} pt with its number, has {found['have']:.0f} pt: break it at a `\\`",
         )
         for found in cast(list[dict[str, Any]], document.query("query(<tabard-wide-maths>).map(m => m.value)"))
         if found["need"] > found["have"] + FIT_SLACK
+    ]
+    problems += [
+        Problem(
+            TOO_TALL,
+            f"page {pages[found['mark']]}, {build.names[found['mark']]}",
+            f"{found['height']:.0f} pt, a page holds {whole:.0f} pt: leave out `wide=True` to run it in the columns",
+        )
+        for found in cast(list[dict[str, Any]], document.query("query(<tabard-span>).map(m => m.value)"))
+        if found["height"] > whole + FIT_SLACK
     ]
     problems += _uncovered(texts, brand)
     problems += _gaps(document, build, foot, whole)
@@ -454,6 +480,8 @@ def lay_out(
         summary=summary,
         sheets=laid,
         title=titles[0] if titles else 0.0,
+        columns=columns,
+        gutter=gutter,
     )
 
 
@@ -1012,8 +1040,8 @@ class _Build:
     """Each table's mark, name, block, width and data, its column widths still to set (`_fit_tables`)."""
     figures: dict[int, tuple[str, FigureBlock, dict[str, object]]] = field(default_factory=dict)
     """Each figure's name, block and data, by its mark: what drawing it again needs (`_shrink_figures`)."""
-    equations: dict[int, str] = field(default_factory=dict)
-    """Each equation's name in a problem, by its mark: for one the layout finds wider than its column."""
+    names: dict[int, str] = field(default_factory=dict)
+    """Each block's name in a problem (its caption, else its ordinal), by its mark."""
     marks: int = 0
     counts: dict[str, int] = field(default_factory=dict)
     labels: bool = True
@@ -1051,7 +1079,9 @@ class _Build:
         self.marks += 1
         self.counts[kind] = self.counts.get(kind, 0) + 1
         self.places[self.marks] = self.place
-        return self.marks, f"{kind} {caption!r}" if caption else f"{kind} {self.counts[kind]}"
+        name = f"{kind} {caption!r}" if caption else f"{kind} {self.counts[kind]}"
+        self.names[self.marks] = name
+        return self.marks, name
 
     def locate(self, block: Block) -> int:
         """A number for `block` (its `box` in the data), under which the layout says where it landed."""
@@ -1778,8 +1808,7 @@ def _(block: Image, build: _Build, width: float, room: float | None = None) -> d
 @_block.register
 def _(block: Equation, build: _Build, width: float, room: float | None = None) -> dict[str, object]:
     engine.check_math(block.source)
-    mark, name = build.mark("equation", None)
-    build.equations[mark] = name
+    mark, _ = build.mark("equation", None)
     return {"kind": "equation", "mark": mark, "box": build.locate(block), "source": block.source, "tag": block.tag}
 
 

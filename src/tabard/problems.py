@@ -19,6 +19,7 @@ __all__ = [
     "NO_MASTER_LOGO",
     "TEXT_ON_EDGE",
     "TEXT_ON_TEXT",
+    "TOO_TALL",
     "UNCOVERED",
     "Outline",
     "Problem",
@@ -36,6 +37,10 @@ box, as no other font stands in."""
 GAP = "part of a page left empty"
 """What a report says of a page whose figure moved whole to the next page and left more than `[page] empty` of it
 empty: a figure is drawn shorter to stay only while its text keeps the minimum size (`[page] figure-shrink`)."""
+
+TOO_TALL = "block across the columns taller than a page"
+"""What a report in columns says of a figure, image, table or equation made `wide` that is taller than a page: it
+floats to the top or foot of a page and cannot run on to the next, so it would be cut."""
 
 FALLBACK = "a drawing's text set whole in another font"
 """What a Mermaid drawing says of a text holding characters its font lacks and another of the brand's fonts has: in

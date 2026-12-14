@@ -248,13 +248,13 @@
     let kept = if t.flow { block } else { whole }
     marked(t.mark, styled(kept({ located(t.box, "block", rows(0, t.rows.len())); caption(words, id: t.box) })))
   } else {
-    if t.breaks.first() == 0 and not nested { pagebreak(weak: true) }
+    if t.breaks.first() == 0 and not nested { colbreak(weak: true) }
     let edges = (0, ..t.breaks.filter(row => row > 0), t.rows.len())
     for part in range(edges.len() - 1) {
       let drawn = styled(rows(edges.at(part), edges.at(part + 1)))
       if part == 0 { marked(t.mark, located(t.box, "block", drawn)) }
       else if nested { block(breakable: false, { drawn; if part == edges.len() - 2 { caption(words, id: t.box) } }) }
-      else { pagebreak(); drawn }
+      else { colbreak(); drawn }
     }
     if not nested or edges.len() == 2 { caption(words, id: t.box) }
   }
@@ -328,7 +328,7 @@
   else if b.kind == "metrics" { marked(b.mark, row(b.items.map(m => h => located(m.box, "block", tile(m, height: h))))) }
   else if b.kind == "card" { located(b.box, "block", card(b, height: height)) }
   else if b.kind == "columns" {
-    if b.items.any(item => item.kind == "table" and item.breaks.contains(0)) { pagebreak(weak: true) }
+    if b.items.any(item => item.kind == "table" and item.breaks.contains(0)) { colbreak(weak: true) }
     row(b.items.map(item => h => render(item, height: h, nested: true)), widths: b.widths.map(pt), position: b.position)
   }
   else if b.kind == "table" { table-block(b, nested: nested) }

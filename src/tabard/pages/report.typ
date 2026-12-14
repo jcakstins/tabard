@@ -12,6 +12,8 @@
 )
 
 #let front = doc.front
+// the content in `doc.columns` columns, the title block and the summary across the page above them
+#let split = doc.columns > 1
 #let (first, later) = (doc.sheets.first(), doc.sheets.last())
 // page `n`'s sheet: its own, the last for every page after (a report's later pages)
 #let sheet(n) = doc.sheets.at(calc.min(n, doc.sheets.len()) - 1)
@@ -78,6 +80,7 @@
   height: pt(brand.paper.at(1)),
   margin: sheet-margin(later),
   fill: rgb(brand.background),
+  columns: doc.columns,
   header-ascent: doc.ascent * 100%,
   footer-descent: doc.ascent * 100%,
   background: context {
@@ -101,6 +104,7 @@
   },
 )
 
+#set columns(gutter: pt(doc.gutter))
 #show: setup
 
 // The title block: the rule over the title (`[cover] rule`), the title, then the subtitle, then the author and the
@@ -128,6 +132,7 @@
   // a page of its own in the cover's colours, its art (the kit's cover art) and areas behind, the title block at the
   // foot of its flow; the content follows
   page(
+    columns: 1,
     margin: sheet-margin(first),
     fill: rgb(first.ground),
     header: context running-line(first, "top"),
@@ -135,8 +140,11 @@
     background: context { art(first.art); areas(first, true) },
     align(bottom, title-block(style.cover.title, style.cover.text)),
   )
-} else {
-  // the first page's flow starts where its box does, below the later pages' top margin
+}
+
+// the first page's opening when it is not a cover: its flow starts where its box does, below the later pages' top
+// margin, then the title block
+#let opening() = {
   let lower = first.flow.at(1) - later.flow.at(1)
   if lower > 0 { v(pt(lower)) }
   if first.title == "band" {
@@ -171,15 +179,44 @@
 #let left(t) = place([#metadata(t.mark) <tabard-left>])
 #let room-of(b, lead: none) = if b.kind == "figure" { room(b, lead: lead) } else { left(b) }
 
+// A block across the columns: a float at the top or foot of the page it lands on, as a journal's wide figure, set
+// from the left as in the flow (a float centres what it holds).
+// Its height is marked for a problem when it is taller than a page.
+#let spanning(mark, body) = place(auto, scope: "parent", float: true, clearance: gap, block(width: 100%, align(start, {
+  place(context [#metadata((mark: mark, height: measure(block(width: pt(first.flow.at(2)), body)).height.pt())) <tabard-span>])
+  body
+})))
+
+// In columns, the title block and the summary (the first `doc.summary` blocks, marked where they start and end: `lint`
+// checks they share a page) span the page above them: on the first page, or alone on the page after a cover.
+#if split {
+  let summary = doc.blocks.slice(0, doc.summary)
+  let titled = first.title != "cover"
+  if titled or summary.len() > 0 {
+    place(top, scope: "parent", float: true, clearance: gap, block(width: 100%, align(start, {
+      if titled { opening() }
+      if summary.len() > 0 {
+        [#metadata("start") <tabard-summary>]
+        summary.map(render).join()
+        [#metadata("end") <tabard-summary>]
+      }
+    })))
+  }
+  if summary.len() > 0 and first.title == "cover" { pagebreak() }
+} else if first.title != "cover" { opening() }
+
 #for (i, b) in doc.blocks.enumerate() {
-  if i == 0 and doc.summary > 0 [#metadata("start") <tabard-summary>]
-  if i == doc.summary and i > 0 {
+  if split and i < doc.summary { continue }
+  if not split and i == 0 and doc.summary > 0 [#metadata("start") <tabard-summary>]
+  if not split and i == doc.summary and i > 0 {
     [#metadata("end") <tabard-summary>]
     if first.title == "cover" { pagebreak() }
   }
   let before = doc.blocks.at(i - 1, default: none)
   let next = doc.blocks.at(i + 1, default: none)
-  if b.kind == "text" and next != none and next.kind in ("figure", "table") {
+  if split and b.wide {
+    spanning(b.mark, render(b))
+  } else if b.kind == "text" and next != none and next.kind in ("figure", "table") and not (split and next.wide) {
     // what leads into a figure or table moves with it: the text's last paragraph when it leads in (`keep`) and is
     // short, and the headings right above; its room is measured above them
     context {
@@ -199,6 +236,6 @@
     render(b)
   }
 }
-#if doc.summary > 0 and doc.summary == doc.blocks.len() [#metadata("end") <tabard-summary>]
+#if not split and doc.summary > 0 and doc.summary == doc.blocks.len() [#metadata("end") <tabard-summary>]
 // a document's pages: one per sheet
 #for _ in range(1, doc.pages) { pagebreak() }

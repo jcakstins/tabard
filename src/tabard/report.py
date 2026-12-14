@@ -16,7 +16,7 @@ from .charts import Chart
 from .drawing import Figure
 from .errors import BrandError, InvalidError, unknown
 from .formats import in_pixels, size
-from .layouts import TITLES
+from .layouts import FLOW, TITLES
 from .outputs import docx, paged, web
 from .pages import Pages, lay_out
 from .problems import Problems
@@ -59,6 +59,7 @@ def _web(
         sheets=pages.sheets,
         paper=pages.paper,
         fonts=fonts,
+        columns=pages.columns,
     )
 
 
@@ -100,6 +101,7 @@ class Report:
         title_block: Literal["plain", "band", "cover"] | None = None,
         layout: str | None = None,
         format: str | None = None,  # noqa: A002  (the word the API uses: Report, Deck and Document take it)
+        columns: int | None = None,
         bibliography: str | Path | None = None,
         citation_style: str | Path | None = None,
     ) -> None:
@@ -124,6 +126,10 @@ class Report:
                 then "report-quiet").
             format: The paper: a name of `FORMATS` ("a5", "us-legal") or a size, "6x9 in" or "170x240 mm";
                 "landscape" or "portrait" after it turns it. Without one: the kit's `[page] paper`.
+            columns: How many columns the content runs in, as a journal's: the title block and the summary span the page
+                above them, and a figure, image, table or equation made with `wide=True` spans them all. The space
+                between them is the kit's `[page] gutter`. Without one: the kit's `[page] columns` (1) for the brand's
+                own pages, 1 for a `layout`.
             bibliography: A BibTeX or BibLaTeX file of the works the text cites (`[@key]`, `[@a; @b, p. 4]`), listed
                 by `references()`.
             citation_style: How they are set: a name of a bundled CSL style (`ieee`, `apa`, `chicago-author-date`,
@@ -131,7 +137,8 @@ class Report:
                 path of a `.csl` file. Without one: `ieee`.
 
         Raises:
-            InvalidError: `title` or another part is blank, the brand has no such page layout, `title_block` is not
+            InvalidError: `title` or another part is blank, `columns` is not a whole number of 1 or more or
+                leaves the flow no room for a column, the brand has no such page layout, `title_block` is not
                 one of those or is given with `layout`, `format` is not a format, or `citation_style` is given
                 without a `bibliography`.
             CitationError: the bibliography is no file or no BibLaTeX, or the style is not one (naming the close
@@ -187,6 +194,18 @@ class Report:
         ]
         if problems:
             raise BrandError("\n".join(problems))
+        if columns is None:
+            columns = self._brand.page.columns if layout is None else 1
+        elif isinstance(columns, bool) or not isinstance(columns, int) or columns < 1:
+            raise InvalidError(f"columns {columns!r} must be a whole number, 1 or more")
+        self._columns = columns
+        for one in {one.name: one for one in self._layouts}.values():
+            flow = next(area for area in one.areas.values() if area.takes == FLOW).on(self._paper, margin)[2]
+            if flow <= (columns - 1) * self._brand.page.gutter:
+                raise InvalidError(
+                    f"columns {columns} with a gutter of {self._brand.page.gutter:g} mm leave no room in layout "
+                    f"{one.name!r}'s flow, {flow:g} mm wide"
+                )
 
     def place(self, **areas: str | Image) -> None:  # noqa: V105  (public API)
         """Fill the page layout's areas by name: Markdown for a text area (a line each: end a line with two spaces or
@@ -383,6 +402,7 @@ class Report:
             inset=self._plain,
             bleed=bleed,
             guide=guide,
+            columns=self._columns,
         )
 
     def _resolved(self) -> tuple[list[Block], list[Block]]:
