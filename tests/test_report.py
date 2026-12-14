@@ -1371,6 +1371,23 @@ def test_a_price_with_a_dollar_sign_stays_text_whatever_follows_it(tmp_path, pdf
     assert "A $5.50 ticket and US$ 5 and $10, or" in pdf_text(tmp_path / "prices.pdf")
 
 
+@pytest.mark.parametrize(
+    ("source", "dollars"),
+    [
+        pytest.param("It lives $10^5$ h.", 0, id="maths that starts with a digit"),
+        pytest.param("A rate of $3 times 10^4$ per h.", 0, id="maths that starts with a digit and has a word in it"),
+        pytest.param("Twice: $2x$.", 0, id="a digit and a letter"),
+        pytest.param("US$5 or US$6, $5-$6.", 4, id="prices that pair across a digit"),
+        pytest.param("It costs $5 and $10 and $2x^2$ ok.", 2, id="prices before maths from a digit"),
+    ],
+)
+def test_maths_that_starts_with_a_digit_is_maths_and_a_price_is_text(source, dollars, tmp_path, pdf_text):
+    report = tb.Report("Digits")
+    report.add(source)
+    assert report.save(tmp_path / "digits.pdf") == []
+    assert pdf_text(tmp_path / "digits.pdf").count("$") == dollars
+
+
 def wide_equation() -> str:
     """A polynomial of 59 terms, one display line far wider than any column (the journal's case, entry 11)."""
     return "y = " + " + ".join(f"a_{n} x^{n}" for n in range(1, 60))

@@ -35,8 +35,9 @@ The syntax is [Typst's math](https://typst.app/docs/reference/math): `sigma_(e q
 grouped and spelled `e q`, since a run of letters is a name), `sqrt(3/2 s)`, `integral_0^1 f(x) dif x`, `mat(1, 2; 3, 4)`,
 `arrow.r`, `hat(x)`.
 
-- `$..$` in a string is inline maths. `costs $5 and $10` stays text: a dollar sign with a space or a digit after it is
-  not a maths delimiter. `$$..$$` is refused: use `tb.equation`.
+- `$..$` in a string is inline maths. `lives $10^5$ h` and `$2x$` are maths, starting with a digit or not. A price stays text: `costs $5 and $10`,
+  `US$5 or US$6`; so does a `$..$` that opens on a digit and is not maths (`$5.50 and US$ 5`), and a dollar sign with a
+  space after it is no delimiter. `$$..$$` is refused: use `tb.equation`.
 - `tb.equation(source, label=None)` is a display equation, centred, with its number at the right margin when it has a
   label.
 - Only maths is read: `#`, a function Typst's math does not define (`read`, `image`, `text`), a source over 4096 bytes

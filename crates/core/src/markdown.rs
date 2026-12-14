@@ -44,44 +44,39 @@ const LINK_SCHEMES: [&str; 4] = ["http", "https", "mailto", "tel"];
 
 const OPTIONS: Options = Options::ENABLE_TABLES.union(Options::ENABLE_MATH);
 
-/// `text` with every `$` that has a digit after it escaped (`$5`, `US$5.50`): the parser lets a `$` open maths when any
-/// non-space follows, so `a $5.50 and US$ 5` would read `5.50 and US` as maths. Code and raw HTML keep their text.
+/// Whether the `$` pair around `source` (closing before `after`) is a price rather than maths, when it opens on a digit
+/// (`$5 and US$ 5`): a `$` inside it, a digit right after its closing `$` (`US$5 or US$6`), or a source that is no
+/// maths. A source with a character only maths has (`^`, `_`, `\`, `=`) is maths, wrong or not, so its error is raised.
+fn is_price(source: &str, after: Option<&u8>) -> bool {
+    source.contains('$')
+        || after.is_some_and(u8::is_ascii_digit)
+        || (crate::check_math(source).is_err() && !source.contains(['^', '_', '\\', '=']))
+}
+
+/// `text` with the `$` that opens a price escaped. The parser lets a `$` open maths when any non-space follows, so
+/// `a $5.50 and US$ 5` would read `5.50 and US` as maths; a pair that opens on a digit is maths only when it is not a
+/// price (`is_price`), and `10^5` is. Code and raw HTML are the parser's own events, so their `$` is never touched.
 fn prices_are_text(text: &str) -> std::borrow::Cow<'_, str> {
-    let bytes = text.as_bytes();
-    let price = |at: usize| bytes[at] == b'$' && bytes.get(at + 1).is_some_and(u8::is_ascii_digit);
-    if !(0..bytes.len()).any(price) {
+    if !text.as_bytes().windows(2).any(|pair| pair[0] == b'$' && pair[1].is_ascii_digit()) {
         return text.into();
     }
-    let mut kept: Vec<std::ops::Range<usize>> = Vec::new();
-    for (event, range) in Parser::new_ext(text, OPTIONS).into_offset_iter() {
-        match event {
-            Event::Code(_) | Event::Html(_) | Event::InlineHtml(_) => kept.push(range),
-            Event::Start(
-                Tag::CodeBlock(_)
-                | Tag::HtmlBlock
-                | Tag::Link {
-                    link_type: LinkType::Autolink,
-                    ..
-                },
-            ) => {
-                kept.push(range);
+    let mut current = text.to_owned();
+    // each pass escapes one opener, and the pairing changes with it, so read again
+    while let Some(at) = Parser::new_ext(&current, OPTIONS)
+        .into_offset_iter()
+        .find_map(|(event, range)| match event {
+            Event::InlineMath(source)
+                if current.as_bytes().get(range.start + 1).is_some_and(u8::is_ascii_digit)
+                    && is_price(&source, current.as_bytes().get(range.end)) =>
+            {
+                Some(range.start)
             }
-            _ => {}
-        }
+            _ => None,
+        })
+    {
+        current.insert(at, '\\');
     }
-    let mut escaped = String::with_capacity(text.len() + 8);
-    let mut from = 0;
-    for at in (0..bytes.len()).filter(|at| price(*at)) {
-        let slashes = bytes[..at].iter().rev().take_while(|byte| **byte == b'\\').count();
-        if slashes % 2 == 1 || kept.iter().any(|range| range.contains(&at)) {
-            continue;
-        }
-        escaped.push_str(&text[from..at]);
-        escaped.push('\\');
-        from = at;
-    }
-    escaped.push_str(&text[from..]);
-    escaped.into()
+    if current == text { text.into() } else { current.into() }
 }
 
 /// The blocks of the Markdown (`CommonMark`) text `text`.

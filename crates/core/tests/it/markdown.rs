@@ -375,6 +375,23 @@ fn dollars_around_maths_make_a_math_node_and_prices_stay_text() {
             "$5 and $x$ here",
             vec![text("$5 and "), leaf("math", "x"), text(" here")],
         ),
+        ("maths from a digit", "lives $10^5$ h", vec![text("lives "), leaf("math", "10^5"), text(" h")]),
+        (
+            "maths from a digit with a word in it",
+            "$3 times 10^4$ h",
+            vec![leaf("math", "3 times 10^4"), text(" h")],
+        ),
+        ("maths from a digit and a letter", "$2x$", vec![leaf("math", "2x")]),
+        (
+            "prices that would pair as maths",
+            "US$5 or US$6, $5-$6",
+            vec![text("US$5 or US$6, $5-$6")],
+        ),
+        (
+            "a price and maths from a digit",
+            "costs $5 and $10 and $2x^2$ ok",
+            vec![text("costs $5 and $10 and "), leaf("math", "2x^2"), text(" ok")],
+        ),
         ("a price in code", "`$5 and US$`", vec![leaf("code", "$5 and US$")]),
         ("a price already escaped", "\\$5 and US$ 5", vec![text("$5 and US$ 5")]),
         ("code keeps it", "`$x$`", vec![leaf("code", "$x$")]),
