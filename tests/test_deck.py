@@ -905,6 +905,21 @@ def test_a_footer_of_normal_length_clears_the_number_and_a_covers_subtitle(foote
     assert deck.lint() == []
 
 
+@pytest.mark.parametrize("layout", ["cover", "end"])
+def test_a_footer_keeps_the_kits_logo_clear_under_the_content_of_a_cover_and_an_end_slide(layout, tmp_path, spot):
+    """The footer sits centred in the bottom margin like a logo, and the content keeps the kit's logo clearance
+    (`logo-clear`, 6 mm in the built-in theme) from the margin's band: the subtitle's baseline is above it."""
+    brand = tb.Brand.load()
+    mm = 72 / 25.4
+    margin, tall = brand.space("margin", "slide") * mm, brand.space("logo", "slide") * mm
+    clear = brand.style("slide").logo_clear * mm
+    deck = tb.Deck("Harbour", footer=NOTICE)
+    deck.slide("Opening", subtitle="Contact us", layout=layout)
+    deck.save(tmp_path / "d.pdf")
+    _, baseline = spot(tmp_path / "d.pdf", "Contact us")
+    assert SLIDE[1] - baseline >= (margin + tall) / 2 + clear
+
+
 def test_a_footer_too_long_for_the_foot_is_a_problem_naming_each_slide_it_runs_into(tmp_path):
     deck = tb.Deck("Harbour", footer="A notice that goes on and on about the harbour. " * 12)
     deck.slide("Opening", subtitle="The harbour year in one slide", layout="cover")

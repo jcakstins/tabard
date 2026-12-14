@@ -1252,6 +1252,12 @@ def _slide(
         clear = brand.style("slide").logo_clear * POINTS_PER_MM
         side = 1 if layout.logo.startswith("top") else 3
         margins[side] = max(margin, (margin + tall) / 2 + clear)
+    if (
+        footer is not None
+    ):  # the footer sits centred in the bottom margin, as a logo does: the same room under the content
+        tall = brand.space("logo", "slide") * POINTS_PER_MM
+        clear = brand.style("slide").logo_clear * POINTS_PER_MM
+        margins[3] = max(margins[3], (margin + tall) / 2 + clear)
     pieces = iter(range(1, 10_000))
     areas: dict[str, dict[str, object]] = {}
     for name, area in layout.areas.items():

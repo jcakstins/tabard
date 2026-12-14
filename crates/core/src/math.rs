@@ -96,7 +96,7 @@ fn latex_command(source: &str) -> Option<String> {
     let mut rest = source;
     while let Some((_, after)) = rest.split_once('\\') {
         let name: String = after.chars().take_while(char::is_ascii_alphabetic).collect();
-        if !name.is_empty() && !(name == "u" && after[1..].starts_with('{')) {
+        if !(name.is_empty() || name == "u" && after[1..].starts_with('{')) {
             return Some(name);
         }
         rest = after.strip_prefix('\\').unwrap_or(after);
