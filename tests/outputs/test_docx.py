@@ -542,6 +542,18 @@ def test_the_page_number_runs_from_the_second_page(title, first_page, tmp_path):
     assert (sections[0].find(f"{W}titlePg") is not None) == (first_page == "first")
 
 
+def test_a_section_break_in_columns_ends_the_last_paragraph_before_it_and_adds_none_of_its_own(tmp_path):
+    """An empty paragraph for the break shows as a box (□) in Quick Look, under the abstract."""
+    report = tb.Report("Paper", title_block="plain", columns=2)
+    report.summary("## Abstract", "A short abstract of the work.")
+    report.add("Body " * 80)
+    report.save(tmp_path / "paper.docx")
+    root = xml(parts(tmp_path / "paper.docx")["word/document.xml"])
+    carriers = [p for p in root.iter(f"{W}p") if p.find(f"{W}pPr/{W}sectPr") is not None]
+    assert len(carriers) == 1  # the summary's, the last section's properties are the body's
+    assert "".join(t.text or "" for t in carriers[0].iter(f"{W}t")) == "A short abstract of the work."
+
+
 # --- pictures, the theme, links ---------------------------------------------------------------------------------------
 
 
