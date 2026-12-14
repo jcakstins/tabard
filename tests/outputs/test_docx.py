@@ -1130,4 +1130,4 @@ def test_an_inline_equation_picture_holds_all_its_ink(tmp_path):
             "left": alpha.crop((0, 0, 1, height)),
             "right": alpha.crop((width - 1, 0, width, height)),
         }
-        assert {name for name, edge in edges.items() if edge.getextrema()[1] > 0} == set(), picture.size
+        assert {name for name, edge in edges.items() if edge.getbbox() is not None} == set(), picture.size
