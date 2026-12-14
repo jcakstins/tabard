@@ -248,7 +248,7 @@ pub(crate) fn equations(
     tabard::equations(&items, font, size, ink, &fonts).map_err(|error| error::raised(py, &error))
 }
 
-/// Each `(source, display)` equation as MathML: `(style sheet, [one `<math>` element each])`.
+/// Each `(source, display)` equation as `MathML`: `(style sheet, [one `<math>` element each])`.
 #[pyfunction]
 #[expect(
     clippy::needless_pass_by_value,
@@ -306,10 +306,6 @@ fn piece_facts(pieces: Vec<tabard::Piece>) -> Vec<PieceFacts> {
 /// Formats `citations` (groups of `(key, locator)`) and the bibliography of what they cite, over the BibLaTeX text
 /// `bibliography`, in the CSL style `style`: a bundled name, or the XML of a `.csl` file when `xml` is true.
 #[pyfunction]
-#[expect(
-    clippy::needless_pass_by_value,
-    reason = "PyO3 hands over the converted arguments by value"
-)]
 pub(crate) fn cite(
     py: Python<'_>,
     bibliography: &str,

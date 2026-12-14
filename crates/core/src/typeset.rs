@@ -181,7 +181,7 @@ impl Typeset {
     }
 }
 
-/// The HTML of the Typst file `entry`, compiled as [`typeset`] compiles, for the HTML target (Typst's, with its MathML for
+/// The HTML of the Typst file `entry`, compiled as [`typeset`] compiles, for the HTML target (Typst's, with its `MathML` for
 /// equations): the same files and fonts, nothing else; with what the compiler warned of.
 ///
 /// # Errors

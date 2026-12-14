@@ -5,7 +5,7 @@ use tabard::{Cite, Cited, Csl, Error, MAX_CITATION_BYTES, Piece, bibliography_ke
 
 /// Elsevier's own example article (their guide for authors), with its authors' names made plain, and a second entry that
 /// sorts before it by author and is cited after it.
-const BIB: &str = r#"
+const BIB: &str = r"
 @article{smith2010,
   author = {Smith, John A. J. and Doe, Jane and Lupton, Rob A.},
   title = {The art of writing a scientific article},
@@ -23,7 +23,7 @@ const BIB: &str = r#"
   pages = {1--9},
   date = {2005},
 }
-"#;
+";
 
 fn cites(keys: &[&str]) -> Vec<Cite> {
     keys.iter()

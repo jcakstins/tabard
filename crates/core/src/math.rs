@@ -212,18 +212,18 @@ const MATHML: &str = r#"#let d = json("equations.json")
 }
 "#;
 
-/// Equations as MathML, with the style sheet that lays out what browsers leave to it.
+/// Equations as `MathML`, with the style sheet that lays out what browsers leave to it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Mathml {
-    /// The CSS Typst gives MathML (tables, fractions, accents), for the page's `<style>`: once for all equations.
+    /// The CSS Typst gives `MathML` (tables, fractions, accents), for the page's `<style>`: once for all equations.
     pub style: String,
     /// One `<math>` element per equation, in order; `display="block"` for a display equation. None for an equation
-    /// Typst's MathML export cannot carry (it warns: an overline, an underline, a cancelled term, a skewed fraction),
+    /// Typst's `MathML` export cannot carry (it warns: an overline, an underline, a cancelled term, a skewed fraction),
     /// which a browser would show without that part: the caller draws it as a picture ([`equations`]).
     pub equations: Vec<Option<String>>,
 }
 
-/// Each `(source, display)` as a MathML element, drawn by Typst's HTML target.
+/// Each `(source, display)` as a `MathML` element, drawn by Typst's HTML target.
 ///
 /// # Errors
 ///
@@ -260,8 +260,8 @@ pub fn mathml(items: &[(String, bool)], fonts: &[PathBuf]) -> Result<Mathml, Err
     Ok(Mathml { style, equations })
 }
 
-/// What Typst's warning says when its MathML export leaves out a part of an equation ("overline was ignored during
-/// MathML export"); its other warnings (that HTML export is experimental) are not about maths.
+/// What Typst's warning says when its `MathML` export leaves out a part of an equation ("overline was ignored during
+/// `MathML` export"); its other warnings (that HTML export is experimental) are not about maths.
 const IGNORED: &str = "ignored during MathML export";
 
 /// The HTML of the equations `items`, and Typst's warnings that a part of one was left out.
