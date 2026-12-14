@@ -429,9 +429,7 @@ fn numbered_citations_of_consecutive_numbers_are_a_range() {
 
 #[test]
 fn author_year_citations_of_several_works_are_joined_by_a_semicolon() {
-    // APA 7 (two works in one parenthesis: ";") and Elsevier's Harvard ("Van der Geer et al., 2000; Strunk and White, 1979")
-    for (style, expected) in [("apa", "(Lemaitre & Chaboche, 1990; Rabotnov, 1969)")] {
-        let said = plain(&paper(style, &[&["lemaitre1990", "rabotnov1969"]]).citations[0]);
-        assert_eq!(said, expected, "{style}");
-    }
+    // APA 7: two works in one parenthesis are joined by ";" (Elsevier's Harvard says the same: hayagriva keeps a comma)
+    let said = plain(&paper("apa", &[&["lemaitre1990", "rabotnov1969"]]).citations[0]);
+    assert_eq!(said, "(Lemaitre & Chaboche, 1990; Rabotnov, 1969)");
 }
