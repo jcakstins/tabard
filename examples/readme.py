@@ -37,6 +37,7 @@ PAGES = [  # brands before reports and decks: their kit samples use the Fernhill
             "getting-started",
             "brands",
             "reports",
+            "papers",
             "pages",
             "documents",
             "decks",

@@ -1066,3 +1066,37 @@ white on white, and the two arguments gave combinations that looked alike. A ban
 colours in either look; the kit check refuses `page.title` and `cover.*` under `[plain]`, naming the fix. The summary
 ends its page only after a cover: without one it is the abstract, and the report runs on under it, so a short report is
 one page; `tb.page_break()` gives it a page of its own. Supersedes the plain look's title band of 2026-12-04.
+
+## Equations, citations and numbered cross-references (owner, 2026-12-14)
+
+A paper needs equations, a bibliography and "see Eq. (1)". Decided:
+
+- **Typst's math syntax, no LaTeX.** Typst is already the layout engine; a LaTeX reader would be a second parser and a
+  second set of bugs. The docs link https://typst.app/docs/reference/math.
+- **Only maths is evaluated** (the one hole in "user text never becomes Typst code", `design.md`): size and nesting caps,
+  `#` refused, a SyntaxKind allowlist and every name checked against the math library, then a fixed template. Parsers run
+  in `catch_unwind` because a stack overflow cannot be caught, so the caps come first.
+- **`costs $5 and $10` stays text:** `$` opens maths only as CommonMark's math extension says (pulldown-cmark
+  `ENABLE_MATH`), parsed in Rust with the rest of the Markdown. `$$..$$` is refused: a display equation is `tb.equation`.
+- **A label numbers the block, and its prefix (`eq:`, `fig:`, `tbl:`) fixes the kind.** No label, no number, so existing
+  documents do not change. Numbers count per kind in document order; one pass (`refs.resolve`) runs before any writer, so a
+  writer never sees a citation or a cross-reference, only text. The words ("Eq. (1)", "Fig. 1", "Table 1") are fixed English
+  for now. Cross-references are plain text, not links, in this change.
+- **Citations: hayagriva in the core.** `[@a; @b, p. 4]` and `@eq:name` are parsed Python-side over text runs (code spans
+  stay literal); other `@words` stay text. The bundled styles are `ieee`, `apa`, `chicago-author-date`, `elsevier-harvard`,
+  `elsevier-with-titles`, or a `.csl` path. hayagriva's bundled CSL files are CC-BY-SA and compile into the extension with it. Tests compare each style's in-text citation and entry with strings written by hand
+  from the style's guide over a hand-built `.bib`; the CSL display options (hanging indent, margin) are ignored.
+- **MathML in HTML, SVG where MathML cannot say it.** Typst 0.15 exports MathML; it leaves out `overline`, `underline`,
+  `cancel` and skewed fractions with a warning, and the core then compiles each equation alone to find which has none:
+  those are drawn as SVG. Chromium needs two fixes the core makes: a combining accent draws left of its base (spacing accents
+  instead), and a radical needs U+221A in the font subset. The subset keeps the MATH table.
+- **Word and PowerPoint: a picture, the source as alt text.** Editable Office equations (OMML) are later. An inline equation
+  cannot be a picture inside a PowerPoint text run: its source is shown and reported as a problem. In Word the inline picture
+  sits on the baseline by approximation.
+- **The math font is a kit role** (`[fonts] math`; STIX Two Math, OFL, in the built-in theme). A kit that names a font with
+  no OpenType MATH table is a `BrandError`, with no silent fallback: Typst would draw wrong glyph sizes.
+- **Proof and slide HTML** (`outputs.proof`, `outputs.slideshow`) show a math run as its source in a `math-source` span:
+  they have no resolver and no equation font in their own markup.
+- **Deck and Document refuse citations, labels and `tb.references()`** (`InvalidError`): numbering needs a flowing report.
+  Inline maths works there as in a report.
+

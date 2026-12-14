@@ -1065,6 +1065,7 @@ What deleting a part touches (besides its own files, tests, contract lines and i
 | Charts (`charts`, `vendor/vega`, `js/`) | the `as_figure` call in `blocks`; `chart` in `__all__`; `engine.render_chart`, `chart_scripts` |
 | Mermaid (`mermaid`, `vendor/mermaid`, `js/mermaid-*.js`) | `Diagram.from_mermaid` and its `_Mermaid` plan; `engine.render_mermaid`; the `[mermaid]` extra |
 | Diagrams (`diagram`, mini-racer, elkjs) | one name in `__all__`; `engine.layout_graph` |
+| Equations and citations (`refs`, `math.rs`, `citations.rs`, hayagriva) | `equation`, `references` in `__all__`; `Run.math`, `Citation`, `Xref` in `blocks`; `Report(bibliography=, citation_style=)`; the math font role in `brand`; the `Equation` arms of each writer |
 
 ### Errors and problems
 
@@ -1080,7 +1081,15 @@ too.
 `pages` is data-driven: fixed `.typ` templates ship in the package, and the content model goes in as JSON (a virtual
 file). Markdown is parsed into structured runs (strong, emphasis, code, link) before Typst sees it; templates place
 text as content, never evaluate it. Brand values and layout options go in as data the same way. Known-bad proof: text
-holding `#read("x")`, `$x$`, `Vec<u8>`, `<a>` and `]` renders literally.
+holding `#read("x")`, `Vec<u8>`, `<a>` and `]` renders literally, and so does a price (`costs $5 and $10`).
+
+**The one exception is maths**, and it is narrow: a `$..$` run or a `tb.equation` source is evaluated by Typst in math
+mode, from a fixed template that takes the source as data. Before Typst sees it the core (`math.rs`) refuses a source over
+4096 bytes or nested over 32 levels, any `#`, anything `parse_math` does not read as maths (a SyntaxKind allowlist), and
+any name the math library does not define (`read`, `image`, `text`), so no file, no function call outside maths and no
+scripting is reachable. Parsers (Typst's, hayagriva's) run inside `catch_unwind`: a panic is an `InternalError`.
+Known-bad proof: `#read("x")`, `read("document.json")`, `image("a.png")`, `#while true {}`, a 10 000-deep `(((`, a 1 MB
+source, each refused with `MathError` naming the part (`crates/core/tests/it/math.rs`, `tests/test_refs.py`).
 
 ### The engine interface
 

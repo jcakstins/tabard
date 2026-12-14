@@ -42,7 +42,7 @@ REPORTS = {
 """Each kind `tabard example` writes as a `Report` in the page layout of its own name: what it is, the report's title,
 and the arguments of the `add` that gives it text, as Python source."""
 
-KINDS = ("report", "deck", *REPORTS, *DOCUMENTS)
+KINDS = ("report", "paper", "deck", *REPORTS, *DOCUMENTS)
 """The kinds of document `tabard example` writes a script for."""
 
 NO_EXAMPLE = {

@@ -7,6 +7,12 @@ The release workflow writes each release's section from the Conventional Commits
 
 ### Added
 
+- maths: `tb.equation(source, label=)` and `$..$` in a string draw equations from Typst's math syntax in PDF, PNG, SVG, HTML (MathML), Word and PowerPoint (pictures); only maths is read, with a size and nesting cap, and `#` or a name the math library lacks raises `MathError`
+- citations: `tb.Report(bibliography="refs.bib", citation_style="ieee")` cites `[@key]`, `[@a; @b, p. 4]` from BibTeX or BibLaTeX in `ieee`, `apa`, `chicago-author-date`, `elsevier-harvard`, `elsevier-with-titles` or a `.csl` file (hayagriva), and `tb.references()` lists the cited entries
+- report: `label=` on `tb.equation`, `tb.table`, `tb.figure` and `tb.image` numbers the block; `@eq:name`, `@fig:name` and `@tbl:name` in a string read "Eq. (1)", "Fig. 1" and "Table 1"
+- brand: a `math` font role in `[fonts]`, STIX Two Math in the built-in theme; a font with no OpenType MATH table is a `BrandError`
+- errors: `MathError`, `CitationError` and `InternalError` (a dependency panic caught at the core's edge)
+- docs: a "Papers" guide, a `paper` recipe (`tabard help paper`, `tabard example paper`) and `examples/paper.py`
 - brand: `Brand.save_logos(folder)` writes each of the kit's logos, in each variant, as a PNG (an SVG drawn in the kit's fonts, a raster copied) and `logo-sheet.png`, one picture of them all, each on the ground it is made for
 - cli: `tabard preview` draws a `.potx` or `.dotx` template as the document it makes; the docs name the Docker image it uses and say an Office preview shows the kit's fonts only where they are installed, with the `docker run` that mounts a kit's `fonts/`
 - document: `save(..., sheet="a4", copies=10)` sets each page, or with `duplex` each front and back pair, that many times on the sheets, so one business card fills a sheet of ten, a crop mark at every cut

@@ -35,7 +35,7 @@ uvx --from TABARD tabard --version
 
 **First `recipes/start.md`** (the facts that are not obvious: the `background` role is the kit's paper, sizes are
 names, pictures are cropped to fill, the logo's variant), then **the recipe for the kind of document**:
-`recipes/report.md`, `deck.md`, `letter.md`, `card.md`, `postcard.md`, `badge.md`, `certificate.md`, `poster.md`,
+`recipes/report.md`, `paper.md` (equations, citations, numbered references), `deck.md`, `letter.md`, `card.md`, `postcard.md`, `badge.md`, `certificate.md`, `poster.md`,
 `flyer.md` (a flyer, a price list), `invoice.md` (a quote or an invoice), `social.md` (a post, a story), `band.md` (a logo or text on a colour), `office.md`, `print.md`, `signature.md` (the logo as PNG files, `brand.save_logos("logos")`; an email signature). The same text is what `tabard help <kind>` prints (here every `tabard` command is
 `uvx --from TABARD tabard ...`). With a kit, `tabard example <kind>` (not `band`, `office`, `print`, `signature`) `--kit
 <kit>` prints a script that runs as it is in that kit, its every area named: start from it. `tabard help sizes --kit

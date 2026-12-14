@@ -1,0 +1,39 @@
+# Paper: equations, citations, numbered references
+
+A research paper is a `tb.Report` with a bibliography. Equations are Typst math syntax (no LaTeX: `sigma_(e q)`,
+`sqrt(3/2 s)`, `integral_0^1 f(x) dif x`; multi-letter names are words, so write `e q` for a subscript of two letters;
+https://typst.app/docs/reference/math). `$..$` in a string is inline maths (`costs $5 and $10` stays text); a display
+equation is `tb.equation(...)`. Citations are `[@key]` and `[@a; @b, p. 4]` in a string, keys from a BibTeX or BibLaTeX
+file. `label=` numbers a block; `@eq:name`, `@fig:name` and `@tbl:name` in a string become "Eq. (1)", "Fig. 1", "Table 1".
+
+```python
+from pathlib import Path
+
+import tabard as tb
+
+Path("refs.bib").write_text(
+    "@book{norton1929, author = {Norton, F. H.}, title = {The Creep of Steel at High Temperatures},"
+    " publisher = {McGraw-Hill}, address = {New York}, date = {1929}}\n"
+    "@article{kachanov1958, author = {Kachanov, L. M.}, title = {On the time to rupture under creep conditions},"
+    " journaltitle = {Izvestiya Akademii Nauk SSSR}, number = {8}, pages = {26--31}, date = {1958}}\n",
+    encoding="utf-8",
+)
+r = tb.Report("Creep under multi-axial stress", author="A. Researcher", bibliography="refs.bib", citation_style="ieee")
+r.add(
+    "## Introduction",
+    "Creep follows Norton's law [@norton1929], $dot(epsilon) = A sigma^n$, with the von Mises stress, @eq:vm.",
+    tb.equation("sigma_(e q) = sqrt(3/2 s_(i j) s_(i j))", label="eq:vm"),
+    "Damage grows with the strain rate [@kachanov1958, p. 28]; @tbl:fit lists the constants.",
+    tb.table([{"T (°C)": 550, "n": 4.0}, {"T (°C)": 600, "n": 4.6}], caption="Fitted exponent", label="tbl:fit"),
+    tb.references(),  # the cited entries, in the style's order
+)
+print(r.save("paper.pdf", "paper.png", "paper.html", "paper.docx") or "no problems")
+```
+
+- `citation_style=` is `ieee` (the default), `apa`, `chicago-author-date`, `elsevier-harvard`, `elsevier-with-titles`, or the
+  path of a `.csl` file. An unknown key, label or style raises at once and names the allowed values.
+- A label starts with its kind: `eq:` (`tb.equation`), `fig:` (`tb.figure`, `tb.image`), `tbl:` (`tb.table`). No label, no
+  number. Numbers count per kind in document order; a captioned figure or table reads "Figure 1. ..." and "Table 1. ...".
+- Equations are pictures in Word and PowerPoint (the source is the alt text), MathML in HTML. Inline maths in a `.pptx` is shown
+  as its source and reported as a problem. The font is the kit's `math` role (STIX Two Math in the built-in theme).
+- Citations and references only work in a `tb.Report`; a `tb.Deck` or `tb.Document` raises `InvalidError`.

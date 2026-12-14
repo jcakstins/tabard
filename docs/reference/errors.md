@@ -18,4 +18,10 @@ What `save()` and `lint()` return, and what a mistake raises: catch `TabardError
 
 ::: tabard.MarkdownError
 
+::: tabard.MathError
+
+::: tabard.CitationError
+
+::: tabard.InternalError
+
 ::: tabard.TypesetError

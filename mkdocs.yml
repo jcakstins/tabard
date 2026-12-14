@@ -112,6 +112,7 @@ nav:
       - Built-in themes: gallery.md
   - Reports:
       - Reports: guides/reports.md
+      - Papers: guides/papers.md
       - Page layouts and letters: guides/pages.md
   - Decks: guides/decks.md
   - Documents and print: guides/documents.md
