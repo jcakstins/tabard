@@ -295,6 +295,7 @@ const PAPER_BIB: &str = r#"
   publisher = {North-Holland}, address = {Amsterdam}, year = {1969}}
 @book{lemaitre1990, author = {Lemaitre, Jean and Chaboche, Jean-Louis}, title = {Mechanics of Solid Materials},
   publisher = {Cambridge University Press}, year = {1990}}
+@article{quoted2000, author = {Quote, A.}, title = {The ``quoted'' word and {NaCl}}, journal = {Acta}, year = {2000}}
 @article{a1, author = {A, A.}, title = {One}, journal = {J.}, year = {2001}}
 @article{a2, author = {B, B.}, title = {Two}, journal = {J.}, year = {2002}}
 @article{a3, author = {C, C.}, title = {Three}, journal = {J.}, year = {2003}}
@@ -313,7 +314,7 @@ fn reference(style: &str, key: &str) -> String {
 }
 
 /// `(what, style, key, the text the style guide's rule makes it contain)`
-const PAPER_RULES: [(&str, &str, &str, &str); 9] = [
+const PAPER_RULES: [(&str, &str, &str, &str); 11] = [
     (
         "APA 7: a thesis names its institution",
         "apa",
@@ -361,6 +362,18 @@ const PAPER_RULES: [(&str, &str, &str, &str); 9] = [
         "apa",
         "zhang2020",
         "npj Computational Materials",
+    ),
+    (
+        "a BibTeX title's ``quotes'' are curly quotes (APA)",
+        "apa",
+        "quoted2000",
+        "The \u{201c}quoted\u{201d} word",
+    ),
+    (
+        "a BibTeX title's ``quotes'' are curly quotes (IEEE)",
+        "ieee",
+        "quoted2000",
+        "The \u{201c}quoted\u{201d} word",
     ),
     (
         "a BibTeX title's LaTeX command is not printed",

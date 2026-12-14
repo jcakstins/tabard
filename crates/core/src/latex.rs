@@ -1,4 +1,5 @@
-//! The LaTeX a BibTeX field holds, read as text: `M$_{23}$C$_6$`, `No.\ 43`, `Fe\textsubscript{3}C`, `\&`, `~`.
+//! The LaTeX a BibTeX field holds, read as text: `M$_{23}$C$_6$`, `No.\ 43`, `Fe\textsubscript{3}C`, `\&`, `~`, and TeX's double quotes (two
+//! backticks, then two apostrophes).
 //!
 //! A bibliography file is LaTeX by definition, so its common commands and `$..$` sub- and superscripts are set, not
 //! printed. Nothing is evaluated: a command this does not know is dropped and its argument kept.
@@ -30,6 +31,11 @@ fn run(letters: &[char], at: &mut usize, base: &Piece, math: bool, out: &mut Vec
         match letter {
             '\\' => command(letters, at, base, &mut text, out),
             '~' if !math => text.push('\u{a0}'),
+            // TeX's double quotes; in maths `''` is a prime
+            '`' | '\'' if !math && letters.get(*at) == Some(&letter) => {
+                *at += 1;
+                text.push(if letter == '`' { '\u{201c}' } else { '\u{201d}' });
+            }
             '{' | '}' => {}
             '_' | '^' if math => {
                 flush(&mut text, out);
