@@ -134,6 +134,9 @@ empty = 0.25             # a report's table that would move whole to the next pa
                          # the page it left empty splits instead; a figure is a problem; 1: never
 lead-in = 3              # a paragraph of at most this many lines that leads into what follows (ends with a colon, or
                          # comes just before a table, figure or image) moves with it to the next page; 0: none
+columns = 1              # how many columns a report's content runs in, under its title block and summary (a report's
+                         # columns= overrides it; a report with a layout= keeps one unless it says so)
+gutter = 6               # the space between columns, in millimetres
 
 [art]                    # the kit's own art: SVGs (paths in this folder, as [logos]) and shapes, behind the content
 opacity = 1              # how strongly art is drawn, 0 (not at all) to 1, where a piece sets no opacity: the kit's and

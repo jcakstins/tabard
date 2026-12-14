@@ -355,6 +355,16 @@ BROKEN = {
         {},
         "page.lead-in 1.5 must be a whole number of lines, 0 or more",
     ),
+    "columns are a whole number of one or more": (
+        with_table("[page]\ncolumns = 0\n"),
+        {},
+        "page.columns 0 must be a whole number, 1 or more",
+    ),
+    "a gutter is not negative": (
+        with_table("[page]\ngutter = -1\n"),
+        {},
+        "page.gutter -1 must be a number of at least 0",
+    ),
     "a paper names the closest": (
         with_table('[page]\npaper = "a-4"\n'),
         {},

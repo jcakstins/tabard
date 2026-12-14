@@ -316,6 +316,12 @@ class Page:
     """A paragraph that leads into what follows it (ends with a colon, or comes just before a table, figure or image)
     stays on that one's page when it is at most this many lines, as a heading does; a longer one stays where it is.
     0: none. A Word file marks every such paragraph keep-with-next, whatever its length: Word lays it out itself."""
+    columns: int
+    """How many columns a report's content runs in under its title block and summary, which span the page: 1 for one
+    (a report's `columns=` overrides it; a report that names a `layout=` has columns only from `columns=`). A figure,
+    image, table or equation made with `wide=True` spans them all."""
+    gutter: float
+    """The space between columns, in millimetres."""
 
     @property
     def layouts(self) -> tuple[str, str]:
@@ -968,7 +974,9 @@ SYSTEM: dict[str, Mapping[str, Any]] = {
     "type": {"ratio": None, "steps": dict.fromkeys(TYPE_ELEMENTS)}
     | {m: {"base": None, "minimum": None, "steps": None} for m in MEDIA},  # a medium's steps: read by `_sizes`
     "space": {medium: dict.fromkeys(SPACES) for medium in MEDIA},
-    "page": dict.fromkeys(("paper", "title", "running", "logo", "figure-shrink", "empty", "lead-in")),
+    "page": dict.fromkeys(
+        ("paper", "title", "running", "logo", "figure-shrink", "empty", "lead-in", "columns", "gutter")
+    ),
     "art": dict.fromkeys(("opacity", "under-content", *MEDIA, "cover")),
 }
 MOVED: Mapping[str, str] = MappingProxyType({"layout.logo": "[page] logo"})
@@ -1537,7 +1545,7 @@ def _build(folder: Path, given: Mapping[str, Any], *, plain: bool = False) -> Br
     ratio = kit.check(1.0, kit.number, "type.ratio", types["ratio"], least=1)
     styles = {element: _typed(kit, element, data.get(element, {})) for element in STYLES}
     page = kit.check(
-        Page("a4", "plain", "quiet", "none", 1.0, 1.0, 0),
+        Page("a4", "plain", "quiet", "none", 1.0, 1.0, 0, 1, 0.0),
         _page,
         kit,
         _settings(kit, "page", data.get("page", {})),
@@ -2060,6 +2068,8 @@ def _page(
         figure_shrink=kit.check(1.0, kit.number, "page.figure-shrink", settings["figure-shrink"], least=0, most=1),
         empty=kit.check(1.0, kit.number, "page.empty", settings["empty"], least=0, most=1),
         lead_in=kit.check(0, _lines, kit, "page.lead-in", settings["lead-in"]),
+        columns=kit.check(1, _count, kit, "page.columns", settings["columns"]),
+        gutter=kit.check(0.0, kit.number, "page.gutter", settings["gutter"], least=0),
     )
     if page.logo != "none":
         _logo_on(kit, "page.logo", logos, {mode: colors["background"] for mode, (colors, _) in palettes.items()})
@@ -2087,6 +2097,17 @@ def _lines(kit: _Kit, key: str, value: object) -> int:
     """
     if isinstance(value, bool) or not isinstance(value, int) or value < 0:
         raise kit.fail(f"{key} {value!r} must be a whole number of lines, 0 or more")
+    return value
+
+
+def _count(kit: _Kit, key: str, value: object) -> int:
+    """A count at `key`: a whole number, 1 or more.
+
+    Returns:
+        The count.
+    """
+    if isinstance(value, bool) or not isinstance(value, int) or value < 1:
+        raise kit.fail(f"{key} {value!r} must be a whole number, 1 or more")
     return value
 
 

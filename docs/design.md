@@ -628,6 +628,8 @@ logo = "top-right"       # author and page below), logo (the first logo's corner
 figure-shrink = 0.75     # figure-shrink (a figure missing a page's foot is redrawn there when the room is this share)
 empty = 0.25             # empty (moving whole would leave more of its page empty: a table splits, a figure is a problem)
 lead-in = 3              # lead-in (a paragraph of at most these lines leading into a table, figure or image moves with it)
+columns = 1              # columns (a report's content runs in this many under its title block; wide=True blocks span them)
+gutter = 6               # gutter (the space between columns, mm)
 [art]                    # the kit's own art, behind the content: opacity (0 to 1) where a piece sets none;
 opacity = 0.08           # [[art.slide]] behind every slide, under its layout's (a layout opts out: kit-art = false);
 under-content = 0.1      # under-content: the most a slide art piece may show under a table, figure or number (lint);
