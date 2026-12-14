@@ -28,7 +28,9 @@ const EQUATIONS: &str = r#"#let d = json("equations.json")
 #show math.equation: set text(font: d.font)
 #for (i, e) in d.items.enumerate() {
   if i > 0 { pagebreak() }
-  math.equation(eval(e.source, mode: "math"), block: e.display)
+  let maths = math.equation(eval(e.source, mode: "math"), block: e.display)
+  // an inline equation's box ends at its baseline and cap height: room round it keeps a subscript, a bracket's foot
+  if e.display { maths } else { box(inset: (x: d.pad.at(0) * d.size * 1pt, y: d.pad.at(1) * d.size * 1pt), maths) }
 }
 "#;
 
@@ -69,7 +71,9 @@ pub fn check_math(source: &str) -> Result<(), Error> {
 
 /// Draws each `(source, display)` as an SVG of its own, as large as the equation, `display` for an equation set on its
 /// own line (fractions and sums at full size) and not within a line of text, in `font` (a family among `fonts`, one
-/// with an OpenType MATH table) at `size` points, in the colour `ink` (`#rrggbb`).
+/// with an OpenType MATH table) at `size` points, in the colour `ink` (`#rrggbb`). An inline equation (not `display`) is
+/// drawn with `pad` (across, down) ems of room round it: Typst's box for it ends at the baseline and the cap height, which
+/// would cut a subscript, a bracket's foot or an accent off the picture.
 ///
 /// # Errors
 ///
@@ -80,6 +84,7 @@ pub fn equations(
     font: &str,
     size: f64,
     ink: &str,
+    pad: (f64, f64),
     fonts: &[PathBuf],
 ) -> Result<Vec<String>, Error> {
     if !(size > 0.0 && size.is_finite()) {
@@ -97,7 +102,7 @@ pub fn equations(
         .iter()
         .map(|(source, display)| serde_json::json!({"source": source, "display": display}))
         .collect();
-    let data = serde_json::json!({"font": font, "size": size, "ink": ink, "items": items});
+    let data = serde_json::json!({"font": font, "size": size, "ink": ink, "pad": [pad.0, pad.1], "items": items});
     let files = [
         ("equations.typ".to_owned(), EQUATIONS.as_bytes().to_vec()),
         ("equations.json".to_owned(), data.to_string().into_bytes()),

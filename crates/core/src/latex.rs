@@ -104,10 +104,16 @@ fn command(letters: &[char], at: &mut usize, base: &Piece, text: &mut String, ou
 
 /// The braced group at `at`, without its braces, or the one letter there.
 fn argument(letters: &[char], at: &mut usize) -> String {
-    let Some(&first) = letters.get(*at) else { return String::new() };
+    let Some(&first) = letters.get(*at) else {
+        return String::new();
+    };
     *at += 1;
     if first != '{' {
-        return if first == '\\' { format!("\\{}", take_command(letters, at)) } else { first.to_string() };
+        return if first == '\\' {
+            format!("\\{}", take_command(letters, at))
+        } else {
+            first.to_string()
+        };
     }
     let mut depth = 1;
     let mut inner = String::new();
@@ -142,7 +148,9 @@ fn symbol(name: &str) -> Option<char> {
         lambda:λ mu:μ nu:ν xi:ξ pi:π rho:ρ sigma:σ tau:τ upsilon:υ phi:φ chi:χ psi:ψ omega:ω Gamma:Γ Delta:Δ Theta:Θ \
         Lambda:Λ Xi:Ξ Pi:Π Sigma:Σ Phi:Φ Psi:Ψ Omega:Ω times:× pm:± cdot:· circ:° degree:° deg:° approx:≈ leq:≤ geq:≥ \
         neq:≠ infty:∞ rightarrow:→ to:→ ldots:… textendash:– textemdash:— ss:ß";
-    GREEK
-        .split_whitespace()
-        .find_map(|pair| pair.split_once(':').filter(|(word, _)| *word == name).and_then(|(_, symbol)| symbol.chars().next()))
+    GREEK.split_whitespace().find_map(|pair| {
+        pair.split_once(':')
+            .filter(|(word, _)| *word == name)
+            .and_then(|(_, symbol)| symbol.chars().next())
+    })
 }

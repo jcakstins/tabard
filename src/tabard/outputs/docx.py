@@ -455,7 +455,9 @@ class _Report:
             return BREAK
         if run.math:
             made = self.maths[run.text, False]
-            return self.inline(self.blip(made.svg.encode(), ".svg"), (made.width, made.height), run.text)
+            return self.inline(
+                self.blip(made.svg.encode(), ".svg"), (made.width, made.height), run.text, lower=made.lower
+            )
         look = replace(style, italic=style.italic or run.emphasis)
         if run.strong:
             look = replace(look, weight=self.text.strong_weight)
@@ -1021,12 +1023,13 @@ class _Report:
         """A picture's `a:blip` in `part`."""
         return blip(self.package, part, "word/media", data, suffix, self.brand, opacity=opacity)
 
-    def inline(self, found: Blip, size: tuple[float, float], alt: str) -> str:
-        """`found` inline in the text at `size` (points), its `alt` text, as a run."""
+    def inline(self, found: Blip, size: tuple[float, float], alt: str, *, lower: float = 0.0) -> str:
+        """`found` inline at `size` (points), its `alt` text, as a run, `lower` points down (Word only)."""
         self.drawings += 1
         number = self.drawings
+        position = f'<w:rPr><w:position w:val="{-round(lower * 2)}"/></w:rPr>' if lower else ""
         return (
-            f'<w:r><w:drawing><wp:inline distT="0" distB="0" distL="0" distR="0">'
+            f'<w:r>{position}<w:drawing><wp:inline distT="0" distB="0" distL="0" distR="0">'
             f'<wp:extent cx="{emu(size[0])}" cy="{emu(size[1])}"/>'
             f'<wp:docPr id="{number}" name="Picture {number}" descr={attribute(alt)}/>'
             f'<wp:cNvGraphicFramePr><a:graphicFrameLocks noChangeAspect="1"/></wp:cNvGraphicFramePr>'

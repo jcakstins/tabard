@@ -243,9 +243,10 @@ pub(crate) fn equations(
     font: &str,
     size: f64,
     ink: &str,
+    pad: (f64, f64),
     fonts: Vec<PathBuf>,
 ) -> PyResult<Vec<String>> {
-    tabard::equations(&items, font, size, ink, &fonts).map_err(|error| error::raised(py, &error))
+    tabard::equations(&items, font, size, ink, pad, &fonts).map_err(|error| error::raised(py, &error))
 }
 
 /// Each `(source, display)` equation as `MathML`: `(style sheet, [one `<math>` element each])`.

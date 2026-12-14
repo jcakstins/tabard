@@ -101,7 +101,7 @@ fn drawn(items: &[(&str, bool)], ink: &str) -> Result<Vec<String>, Error> {
         .iter()
         .map(|(source, display)| ((*source).to_owned(), *display))
         .collect();
-    equations(&items, "STIX Two Math", 11.0, ink, &[font(STIX)])
+    equations(&items, "STIX Two Math", 11.0, ink, (0.0, 0.0), &[font(STIX)])
 }
 
 #[test]
@@ -116,9 +116,27 @@ fn each_equation_is_an_svg_of_its_own_as_wide_as_it_is() {
 }
 
 #[test]
+fn an_inline_equation_keeps_its_pad_a_display_one_does_not() {
+    let items = [("x".to_owned(), false), ("x".to_owned(), true)];
+    let bare = equations(&items, "STIX Two Math", 11.0, "#000000", (0.0, 0.0), &[font(STIX)])
+        .unwrap_or_else(|error| unreachable!("{error}"));
+    let padded = equations(&items, "STIX Two Math", 11.0, "#000000", (1.0, 0.0), &[font(STIX)])
+        .unwrap_or_else(|error| unreachable!("{error}"));
+    // two ems of 11 points across, in the 96-per-72 pixels of an SVG, at most a pixel of rounding
+    assert!(
+        (width(&padded[0]) - width(&bare[0]) - 11.0 * 2.0).abs() < 1.0,
+        "inline: {padded:?}"
+    );
+    assert!(
+        (width(&padded[1]) - width(&bare[1])).abs() < 0.01,
+        "display is as wide as it was"
+    );
+}
+
+#[test]
 fn a_family_without_a_math_table_is_an_error_not_a_fallback() {
     let items = [("x^2".to_owned(), false)];
-    let result = equations(&items, "Courier Prime", 11.0, "#000000", &[font(COURIER)]);
+    let result = equations(&items, "Courier Prime", 11.0, "#000000", (0.0, 0.0), &[font(COURIER)]);
     assert!(result.is_err(), "{result:?}");
 }
 

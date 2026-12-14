@@ -17,7 +17,7 @@ what the extras `charts`, `diagrams` and `mermaid` install).
     measure([(text, family, size_pt, weight), ...], fonts) -> [(width_pt, height_pt), ...]
     uncovered([text, ...], fonts)         -> [the characters of each no font draws, ...]
     check_math(source)                    -> None, or a `MathError` naming what is not an equation
-    equations([(source, display), ...], font, size, ink, fonts) -> [an SVG each]
+    equations([(source, display), ...], font, size, ink, fonts, pad=) -> [an SVG each]
     mathml([(source, display), ...], fonts) -> Mathml: .style, .equations (a `<math>` element each)
     citation_styles()                     -> the bundled CSL style names
     bibliography_keys(bib)                -> the keys of a BibLaTeX text, in order
@@ -212,14 +212,24 @@ def check_math(source: str) -> None:
     _core.check_math(source)
 
 
-def equations(items: Sequence[tuple[str, bool]], font: str, size: float, ink: str, fonts: Sequence[Path]) -> list[str]:
+def equations(
+    items: Sequence[tuple[str, bool]],
+    font: str,
+    size: float,
+    ink: str,
+    fonts: Sequence[Path],
+    *,
+    pad: tuple[float, float] = (0.0, 0.0),
+) -> list[str]:
     """Each `(source, display)` equation drawn by Typst as an SVG, as large as it is: `display` for one set on its own
-    line, in the family `font` (among `fonts`, one with a MATH table) at `size` points, in the colour `ink` (`#rrggbb`).
+    line, in the family `font` (among `fonts`, one with a MATH table) at `size` points, in the colour `ink`
+    (`#rrggbb`); an inline one with `pad` (across, down) ems of room round it, which a picture set in text needs to
+    keep a subscript or an accent.
 
     Returns:
         One SVG document per item.
     """
-    return _core.equations(list(items), font, size, ink, list(fonts))
+    return _core.equations(list(items), font, size, ink, pad, list(fonts))
 
 
 @dataclass(frozen=True)

@@ -370,13 +370,20 @@ type Part = tuple[float, float, float, float]
 """A part of a box: its left and top from the box's, its width and height, in points."""
 
 
+INLINE_PAD = (0.05, 0.5)
+"""The room an inline equation's picture keeps round its maths, in ems of the equation's size (across, down): Typst sets
+an inline equation's box from the baseline up, so a subscript, a bracket's foot or an accent would be cut off."""
+
+
 @dataclass(frozen=True)
 class MathPicture:
-    """An equation drawn as a picture: its SVG and its size in points."""
+    """An equation drawn as a picture: its SVG and its size in points; `lower`, how far under the line's baseline the
+    picture's bottom should sit (the room it keeps under its maths, which sits on the baseline Typst gave it)."""
 
     svg: str
     width: float
     height: float
+    lower: float = 0.0
 
 
 def pictures_of_maths(
@@ -392,11 +399,14 @@ def pictures_of_maths(
     wanted = tuple(dict.fromkeys(found for block in blocks for found in math_in(block)))
     if not wanted:
         return {}
-    drawn = engine.equations(wanted, brand.font("math").family, size, ink, brand.font_files)
+    drawn = engine.equations(wanted, brand.font("math").family, size, ink, brand.font_files, pad=INLINE_PAD)
     found: dict[tuple[str, bool], MathPicture] = {}
     for item, svg in zip(wanted, drawn, strict=True):
         root = ElementTree.fromstring(svg)  # noqa: S314  (our own output)
-        found[item] = MathPicture(svg, cast(float, points(root.get("width"))), cast(float, points(root.get("height"))))
+        lower = 0.0 if item[1] else INLINE_PAD[1] * size
+        found[item] = MathPicture(
+            svg, cast(float, points(root.get("width"))), cast(float, points(root.get("height"))), lower
+        )
     return found
 
 

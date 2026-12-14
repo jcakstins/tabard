@@ -1105,3 +1105,29 @@ def test_a_citation_styles_runs_keep_their_script_and_small_capitals(run, elemen
     body = xml(parts(tmp_path / "p.docx")["word/document.xml"])
     [found] = list(body.iter(f"{WORD_NS}{element}"))
     assert value is None or found.attrib[f"{WORD_NS}val"] == value
+
+
+def test_an_inline_equation_picture_holds_all_its_ink(tmp_path):
+    """The journal's inline equations (a subscript under the baseline, a dot over a letter, brackets, an exponent): a
+    picture that cuts one off has ink on its outer rows or columns; LibreOffice, which draws the PNG, shows it cut."""
+    report = tb.Report("Creep")
+    report.add("Rate $dot(epsilon)_m$ on $[0, 1)$ with $(1 - omega)^(-n)$ and $sum_(i=1)^m a_i$ inline.")
+    report.save(tmp_path / "creep.docx")
+    with zipfile.ZipFile(tmp_path / "creep.docx") as package:
+        pictures = [
+            PILImage.open(io.BytesIO(package.read(name))).convert("RGBA")
+            for name in package.namelist()
+            if name.startswith("word/media/") and name.endswith(".png")
+        ]
+    equations = [picture for picture in pictures if picture.height < 60]  # a page's art and a logo are larger
+    assert len(equations) == 4
+    for picture in equations:
+        alpha = picture.getchannel("A")
+        width, height = picture.size
+        edges = {
+            "top": alpha.crop((0, 0, width, 1)),
+            "bottom": alpha.crop((0, height - 1, width, height)),
+            "left": alpha.crop((0, 0, 1, height)),
+            "right": alpha.crop((width - 1, 0, width, height)),
+        }
+        assert {name for name, edge in edges.items() if edge.getextrema()[1] > 0} == set(), picture.size

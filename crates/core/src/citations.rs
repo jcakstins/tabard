@@ -6,7 +6,9 @@
 
 use hayagriva::archive::{ArchivedStyle, locales};
 use hayagriva::citationberg::taxonomy::Locator;
-use hayagriva::citationberg::{Collapse, FontStyle, FontVariant, FontWeight, IndependentStyle, LocaleCode, Style, VerticalAlign};
+use hayagriva::citationberg::{
+    Collapse, FontStyle, FontVariant, FontWeight, IndependentStyle, LocaleCode, Style, VerticalAlign,
+};
 use hayagriva::types::{
     ChunkKind, ChunkedString, EntryType, FormatString, MaybeTyped, PageRanges, PageRangesPart, Publisher, StringChunk,
 };
@@ -203,7 +205,9 @@ fn comma_between(parts: Vec<PageRangesPart>) -> Vec<PageRangesPart> {
 
 /// The title of `periodical` as its file spells it: no style changes its case.
 fn keep_as_written(periodical: &mut Entry) {
-    let Some(title) = periodical.title().cloned() else { return };
+    let Some(title) = periodical.title().cloned() else {
+        return;
+    };
     let verbatim = |text: &ChunkedString| {
         ChunkedString(
             text.0

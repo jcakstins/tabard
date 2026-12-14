@@ -56,7 +56,14 @@ fn prices_are_text(text: &str) -> std::borrow::Cow<'_, str> {
     for (event, range) in Parser::new_ext(text, OPTIONS).into_offset_iter() {
         match event {
             Event::Code(_) | Event::Html(_) | Event::InlineHtml(_) => kept.push(range),
-            Event::Start(Tag::CodeBlock(_) | Tag::HtmlBlock | Tag::Link { link_type: LinkType::Autolink, .. }) => {
+            Event::Start(
+                Tag::CodeBlock(_)
+                | Tag::HtmlBlock
+                | Tag::Link {
+                    link_type: LinkType::Autolink,
+                    ..
+                },
+            ) => {
                 kept.push(range);
             }
             _ => {}

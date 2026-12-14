@@ -314,15 +314,60 @@ fn reference(style: &str, key: &str) -> String {
 
 /// `(what, style, key, the text the style guide's rule makes it contain)`
 const PAPER_RULES: [(&str, &str, &str, &str); 9] = [
-    ("APA 7: a thesis names its institution", "apa", "holdsworth2004", "[Doctoral dissertation]. University of Cambridge."),
-    ("APA 7: a master's thesis names its institution", "apa", "ng2011", "[Master's thesis]. National University of Singapore."),
-    ("IEEE: a thesis names its institution", "ieee", "holdsworth2004", "University of Cambridge"),
-    ("IEEE: a master's thesis names its institution", "ieee", "ng2011", "National University of Singapore"),
-    ("IEEE: two page ranges are separated by a comma", "ieee", "hayhurst1972", "pp. 381–382, 385–390"),
-    ("APA 7: two page ranges are separated by a comma", "apa", "hayhurst1972", "381–382, 385–390"),
-    ("APA 7: a journal keeps its own capitals", "apa", "kloc2001", "Materials Science and Engineering A"),
-    ("APA 7: a journal keeps its own lower case", "apa", "zhang2020", "npj Computational Materials"),
-    ("a BibTeX title's LaTeX command is not printed", "apa", "nims2019", "Data Sheet No. 43"),
+    (
+        "APA 7: a thesis names its institution",
+        "apa",
+        "holdsworth2004",
+        "[Doctoral dissertation]. University of Cambridge.",
+    ),
+    (
+        "APA 7: a master's thesis names its institution",
+        "apa",
+        "ng2011",
+        "[Master's thesis]. National University of Singapore.",
+    ),
+    (
+        "IEEE: a thesis names its institution",
+        "ieee",
+        "holdsworth2004",
+        "University of Cambridge",
+    ),
+    (
+        "IEEE: a master's thesis names its institution",
+        "ieee",
+        "ng2011",
+        "National University of Singapore",
+    ),
+    (
+        "IEEE: two page ranges are separated by a comma",
+        "ieee",
+        "hayhurst1972",
+        "pp. 381–382, 385–390",
+    ),
+    (
+        "APA 7: two page ranges are separated by a comma",
+        "apa",
+        "hayhurst1972",
+        "381–382, 385–390",
+    ),
+    (
+        "APA 7: a journal keeps its own capitals",
+        "apa",
+        "kloc2001",
+        "Materials Science and Engineering A",
+    ),
+    (
+        "APA 7: a journal keeps its own lower case",
+        "apa",
+        "zhang2020",
+        "npj Computational Materials",
+    ),
+    (
+        "a BibTeX title's LaTeX command is not printed",
+        "apa",
+        "nims2019",
+        "Data Sheet No. 43",
+    ),
 ];
 
 #[test]
@@ -352,25 +397,40 @@ fn latex_in_a_field_is_set_as_text_with_scripts() {
     let cited = paper("apa", &[&["mueller2015"]]);
     let body = &cited.references[0].body;
     assert!(plain(body).contains("M23C6"), "{:?}", plain(body));
-    assert!(!plain(body).contains('$') && !plain(body).contains('_') && !plain(body).contains('{'), "{:?}", plain(body));
-    let lowered: String = body.iter().filter(|piece| piece.script == tabard::Script::Sub).map(|piece| piece.text.as_str()).collect();
+    assert!(
+        !plain(body).contains('$') && !plain(body).contains('_') && !plain(body).contains('{'),
+        "{:?}",
+        plain(body)
+    );
+    let lowered: String = body
+        .iter()
+        .filter(|piece| piece.script == tabard::Script::Sub)
+        .map(|piece| piece.text.as_str())
+        .collect();
     assert_eq!(lowered, "236", "the subscripts");
 }
 
 #[test]
 fn numbered_citations_of_consecutive_numbers_are_a_range() {
     // IEEE Editorial Style Manual: consecutive numbers are "[1]–[4]", two are "[1], [2]", others are listed
-    let groups: [&[&str]; 4] = [&["a1", "a2", "a3", "a4"], &["a1", "a2"], &["a1", "a3"], &["a2", "a3", "a4"]];
-    let said: Vec<String> = paper("ieee", &groups).citations.iter().map(|citation| plain(citation)).collect();
+    let groups: [&[&str]; 4] = [
+        &["a1", "a2", "a3", "a4"],
+        &["a1", "a2"],
+        &["a1", "a3"],
+        &["a2", "a3", "a4"],
+    ];
+    let said: Vec<String> = paper("ieee", &groups)
+        .citations
+        .iter()
+        .map(|citation| plain(citation))
+        .collect();
     assert_eq!(said, ["[1]–[4]", "[1], [2]", "[1], [3]", "[2]–[4]"]);
 }
 
 #[test]
 fn author_year_citations_of_several_works_are_joined_by_a_semicolon() {
     // APA 7 (two works in one parenthesis: ";") and Elsevier's Harvard ("Van der Geer et al., 2000; Strunk and White, 1979")
-    for (style, expected) in [
-        ("apa", "(Lemaitre & Chaboche, 1990; Rabotnov, 1969)"),
-    ] {
+    for (style, expected) in [("apa", "(Lemaitre & Chaboche, 1990; Rabotnov, 1969)")] {
         let said = plain(&paper(style, &[&["lemaitre1990", "rabotnov1969"]]).citations[0]);
         assert_eq!(said, expected, "{style}");
     }
