@@ -47,7 +47,9 @@
   if a.fill != none { place(top + left, dx: x, dy: y, rect(width: w, height: h, fill: rgb(a.fill))) }
   place(top + left, dx: x, dy: y, block(width: w, height: h, inset: inset, align(sides.at(a.h) + downs.at(a.v), body)))
   // an image's mark, for the problems found about it (its page is where this area is drawn)
-  if marked and a.takes == "image" { [#metadata(a.mark) <tabard-mark>] }
+  if marked and a.takes == "image" {
+    [#metadata(a.mark) <tabard-mark>]
+  }
   if marked and a.takes in ("text", "report") {
     let need = measure(block(width: w - 2 * inset, body)).height
     [#metadata((area: a.name, page: here().page(), need: need.pt(), have: (h - 2 * inset).pt())) <tabard-area>]
@@ -124,10 +126,11 @@
   if front.subtitle != none {
     block(above: gap, text(size: pt(c.subtitle_size), fill: rgb(text-color), front.subtitle))
   }
-  // the author and the date a gap apart on a line, as many lines as they need: a long byline wraps in its block
-  let meta = (front.author, front.date).filter(part => part != none)
-  if meta.len() > 0 {
-    block(above: pt(space.section), text(size: pt(c.size), fill: rgb(text-color), meta.join(h(gap, weak: true))))
+  // the author and the date a gap apart on a line, an author with lines of its own (affiliations) as they are, then the
+  // date on a line: a long line wraps in its block
+  let lines = front.byline.map(line => line.join(h(gap, weak: true)))
+  if lines.len() > 0 {
+    block(above: pt(space.section), text(size: pt(c.size), fill: rgb(text-color), lines.join(linebreak())))
   }
 }
 
@@ -196,13 +199,18 @@
   let summary = doc.blocks.slice(0, doc.summary)
   let titled = first.title != "cover"
   if titled or summary.len() > 0 {
-    place(top, scope: "parent", float: true, clearance: gap, block(width: 100%, align(start, {
+    let head = {
       if titled { opening() }
       if summary.len() > 0 {
         [#metadata("start") <tabard-summary>]
         summary.map(render).join()
         [#metadata("end") <tabard-summary>]
       }
+    }
+    // its height, for the layout: the columns below it on its page are that much shorter than a page's
+    place(top, scope: "parent", float: true, clearance: gap, block(width: 100%, align(start, {
+      place(context [#metadata(measure(block(width: pt(first.flow.at(2)), head)).height.pt()) <tabard-head>])
+      head
     })))
   }
   if summary.len() > 0 and first.title == "cover" { pagebreak() }

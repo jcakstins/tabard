@@ -15,7 +15,7 @@ import json
 import posixpath
 import re
 import xml.etree.ElementTree as ElementTree
-from collections.abc import Iterable, Iterator, Mapping, Sequence
+from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from dataclasses import asdict, dataclass, field, replace
 from pathlib import Path
 from types import MappingProxyType
@@ -392,7 +392,7 @@ def lay_out(
             laid_blocks[index]["keep"] = kept(block, after)
     data = {
         "brand": _brand(build, size),
-        "front": asdict(front),
+        "front": {**asdict(front), "byline": front.byline},
         "sheets": [_bled(_sheet_data(sheet, art, build), trim, margin) for sheet, art in drawn],
         "blocks": laid_blocks,
         "summary": summary,
@@ -413,7 +413,7 @@ def lay_out(
     for _ in range(SPLIT_PASSES):
         laid_out = cast(list[dict[str, Any]], data["blocks"])
         split = _split_tables(document, laid_out, split_rows)
-        flowed = _flow_tables(document, laid_out, foot, brand.page.empty * whole)
+        flowed = _flow_tables(document, laid_out, foot, _empty(document, brand.page.empty, whole, gap))
         if not (_shrink_figures(document, build, foot, whole) or split or flowed):
             break
         build.files["document.json"] = json.dumps(data, ensure_ascii=False).encode()
@@ -453,7 +453,7 @@ def lay_out(
         if found["height"] > whole + FIT_SLACK
     ]
     problems += _uncovered(texts, brand)
-    problems += _gaps(document, build, foot, whole)
+    problems += _gaps(document, build, foot, whole, _empty(document, brand.page.empty, whole, gap))
     problems += _unsafe(laid, trim, safe * POINTS_PER_MM, flows=sheets[0][0].flows)
     problems += _unprintable(laid, brand, flows=sheets[0][0].flows)
     over = cast(list[dict[str, Any]], document.query("query(<tabard-area>).map(m => m.value)"))
@@ -800,11 +800,11 @@ def lay_out_deck(
     headings = _headings([block for entry in slides for block in entry.blocks])
     build = _Build(brand, mode, "slide", headings, labels=not layered, boxes=not layered, frames=layered)
     names = [f"slide {number} {entry.title!r}" for number, entry in enumerate(slides, start=1)]
-    rooms = _rooms(build, front, slides, paper)
+    footer = front.footer or brand.style("running", mode, "slide").footer or None
+    rooms = _rooms(build, front, slides, paper, footer)
     stacked = _stacked(slides, build, paper, rooms)
     if stacked != slides:
-        slides, rooms = stacked, _rooms(build, front, stacked, paper)
-    footer = front.footer or brand.style("running", mode, "slide").footer or None
+        slides, rooms = stacked, _rooms(build, front, stacked, paper, footer)
     entries = []
     for number, (entry, name) in enumerate(zip(slides, names, strict=True), start=1):
         build.place = name
@@ -1101,10 +1101,13 @@ def _typeset(build: _Build, entry: str, data: Mapping[str, object]) -> engine.Ty
     return engine.typeset(entry, build.files, build.brand.font_files)
 
 
-def _rooms(build: _Build, front: Front, slides: Sequence[Slide], paper: tuple[float, float]) -> dict[int, float]:
+def _rooms(
+    build: _Build, front: Front, slides: Sequence[Slide], paper: tuple[float, float], footer: str | None
+) -> dict[int, float]:
     """The room of the figures in the body of each slide where one item holds figures (a figure, or columns holding
-    one): what the body's other items leave, measured by laying out those slides with that item empty, before any
-    figure is drawn; the height each of those figures gives its caption goes into `build.captions`.
+    one): what the body's other items and the slide's `footer` line leave, measured by laying out those slides with
+    that item empty, before any figure is drawn; the height each of those figures gives its caption goes into
+    `build.captions`.
 
     Returns:
         The height of each such room in points, by slide number.
@@ -1122,7 +1125,7 @@ def _rooms(build: _Build, front: Front, slides: Sequence[Slide], paper: tuple[fl
         return {}
     scratch = _Build(build.brand, build.mode, build.medium, build.headings, labels=False)
     entries = [
-        _slide(slides[number - 1], number, scratch, paper, None, measuring=True)
+        _slide(slides[number - 1], number, scratch, paper, None, measuring=True, footer=footer)
         | {"slots": [{"width": width, "caption": caption} for width, caption in slots]}
         for number, slots in filled.items()
     ]
@@ -1875,9 +1878,9 @@ def _run(run: Run, build: _Build) -> dict[str, object]:
 
 def _split_tables(document: engine.Typeset, blocks: Sequence[dict[str, Any]], least: int) -> bool:
     """Move where `blocks`' tables split across `document`'s pages (their `breaks`) where a page holds fewer than
-    `least` of a table's rows: a table that starts with too few starts on the next page; one that ends with too few,
-    or whose caption lands a page after its last row, breaks earlier, so the last page holds `least` and the caption.
-    A table in columns too: the columns start on the next page, or its last part does.
+    `least` of a table's rows: a table that starts with too few starts on the next page (its caption, over it, with
+    it); one that ends with too few breaks earlier, so the last page holds `least` rows. A table in columns too: the
+    columns start on the next page, or its last part does.
 
     Returns:
         Whether any table's breaks changed, so the report needs laying out again.
@@ -1885,26 +1888,39 @@ def _split_tables(document: engine.Typeset, blocks: Sequence[dict[str, Any]], le
     query = "query(<tabard-split>).map(m => (m.value.table, m.value.row, m.location().page()))"
     pages: dict[int, dict[int, int]] = {}
     for table, row, page in cast(list[tuple[int, int, int]], document.query(query)):
-        pages.setdefault(table, {})[row] = page  # row -1: the caption
+        pages.setdefault(table, {})[row] = page
     changed = False
     placed = (item for block in blocks for item in (block["items"] if block["kind"] == "columns" else [block]))
     for block in (block for block in placed if block["kind"] == "table"):
-        on = dict(pages[block["mark"]])
-        caption = on.pop(-1, None)
+        on = pages[block["mark"]]
         counts = [list(on.values()).count(page) for page in sorted(set(on.values()))]
-        alone = caption is not None and caption != max(on.values())
         breaks = cast(list[int], block["breaks"])
-        move = 0 if counts[0] < least else len(on) - least if counts[-1] < least or alone else None
-        if (len(counts) > 1 or alone) and move is not None and move >= 0 and move not in breaks:
+        move = 0 if counts[0] < least else len(on) - least if counts[-1] < least else None
+        if len(counts) > 1 and move is not None and move >= 0 and move not in breaks:
             block["breaks"] = sorted({*breaks, move})
             changed = True
     return changed
 
 
-def _flow_tables(document: engine.Typeset, blocks: Sequence[dict[str, Any]], foot: float, empty: float) -> bool:
-    """Let each of `blocks`' tables kept whole that moved to the next page of `document` and left more than `empty`
-    points empty above `foot` split at its page's foot instead (`flow`); `_split_tables` then keeps `[table]
-    split-rows` rows on each page, or moves it whole again.
+def _empty(document: engine.Typeset, share: float, whole: float, gap: float) -> Callable[[int], float]:
+    """How many points `[page] empty` (`share`) allows to stay empty at the foot of each page of `document`: that share
+    of what a page holds (`whole`), which in columns is less on the page where the title block and the summary span the
+    columns above them (their height and the `gap` below it).
+
+    Returns:
+        The points, by page number.
+    """
+    query = "query(<tabard-head>).map(m => (m.value, m.location().page()))"
+    heads = {page: height + gap for height, page in cast(list[tuple[float, int]], document.query(query))}
+    return lambda page: share * (whole - heads.get(page, 0.0))
+
+
+def _flow_tables(
+    document: engine.Typeset, blocks: Sequence[dict[str, Any]], foot: float, empty: Callable[[int], float]
+) -> bool:
+    """Let each of `blocks`' tables kept whole that moved to the next page of `document` and left more than `empty` of
+    the page it left (points) empty above `foot` split at its page's foot instead (`flow`); `_split_tables` then keeps
+    `[table] split-rows` rows on each page, or moves it whole again.
 
     Returns:
         Whether any table flows now, so the report needs laying out again.
@@ -1917,7 +1933,7 @@ def _flow_tables(document: engine.Typeset, blocks: Sequence[dict[str, Any]], foo
     changed = False
     for mark, page, y in cast(list[tuple[int, int, float]], document.query(query)):
         table = tables[mark]
-        if pages[mark] != page and foot - y > empty and not (table["flow"] or table["breaks"]):
+        if pages[mark] != page and foot - y > empty(page) and not (table["flow"] or table["breaks"]):
             table["flow"] = changed = True
     return changed
 
@@ -1952,7 +1968,9 @@ def _shrink_figures(document: engine.Typeset, build: _Build, foot: float, whole:
     return changed
 
 
-def _gaps(document: engine.Typeset, build: _Build, foot: float, whole: float) -> list[Problem]:
+def _gaps(
+    document: engine.Typeset, build: _Build, foot: float, whole: float, empty: Callable[[int], float]
+) -> list[Problem]:
     """A problem for each of the report's own figures that moved whole to the next page of `document` and left more
     than `[page] empty` of `whole` (the most a page holds, in points) empty above `foot`, in the final layout: one
     `_shrink_figures` could not draw shorter to stay. A table that would leave as much splits instead (`_flow_tables`).
@@ -1972,7 +1990,7 @@ def _gaps(document: engine.Typeset, build: _Build, foot: float, whole: float) ->
             f"{pages[found['figure']]}",
         )
         for found, page, y in cast(list[tuple[dict[str, Any], int, float]], document.query(query))
-        if page != pages[found["figure"]] and (room := foot - y) > build.brand.page.empty * whole
+        if page != pages[found["figure"]] and (room := foot - y) > empty(page)
     ]
 
 

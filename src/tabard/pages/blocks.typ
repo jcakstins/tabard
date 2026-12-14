@@ -49,8 +49,10 @@
   })
 }
 
-#let caption(words, id: none) = if words != none {
-  block(above: pt(space.cell), located(id, "caption", text(size: pt(style.text.caption_size), fill: rgb(style.text.muted), words)))
+// A caption under what it names (a figure, an image); `over`: above it (a table), kept with what follows it.
+#let caption(words, id: none, over: false) = if words != none {
+  let said = located(id, "caption", text(size: pt(style.text.caption_size), fill: rgb(style.text.muted), words))
+  if over { block(below: pt(space.cell), sticky: true, said) } else { block(above: pt(space.cell), said) }
 }
 
 // --- prose -------------------------------------------------------------------------------------------------------------
@@ -245,21 +247,20 @@
       ..cells.slice(1).enumerate(start: 1).map(((x, value)) => cell(value, t.looks.at(y).at(x))),
     )).flatten(),
   )
-  // the caption says where it lands too (as row -1): it stays on the last rows' page
-  let words = if t.caption != none { [#metadata((table: t.mark, row: -1)) <tabard-split>] + t.caption }
+  // the caption is over the table, kept with its first rows
   if t.breaks.len() == 0 {
     let kept = if t.flow { block } else { whole }
-    marked(t.mark, styled(kept({ located(t.box, "block", rows(0, t.rows.len())); caption(words, id: t.box) })))
+    marked(t.mark, styled(kept({ caption(t.caption, id: t.box, over: true); located(t.box, "block", rows(0, t.rows.len())) })))
   } else {
     if t.breaks.first() == 0 and not nested { colbreak(weak: true) }
+    caption(t.caption, id: t.box, over: true)
     let edges = (0, ..t.breaks.filter(row => row > 0), t.rows.len())
     for part in range(edges.len() - 1) {
       let drawn = styled(rows(edges.at(part), edges.at(part + 1)))
       if part == 0 { marked(t.mark, located(t.box, "block", drawn)) }
-      else if nested { block(breakable: false, { drawn; if part == edges.len() - 2 { caption(words, id: t.box) } }) }
+      else if nested { block(breakable: false, drawn) }
       else { colbreak(); drawn }
     }
-    if not nested or edges.len() == 2 { caption(words, id: t.box) }
   }
 }
 

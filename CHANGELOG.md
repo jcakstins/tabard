@@ -37,6 +37,15 @@ The release workflow writes each release's section from the Conventional Commits
 
 ### Fixed
 
+- maths: `sqrt(x, 3)` and other calls Typst rejects raise `MathError` at the call (with the nth-root hint), not at save; `bar(x)` is refused with the accent to write (`macron(x)`, `overline(x)`) instead of drawing a vertical bar
+- report: a heading starting "Appendix" (and every one after it) is left unnumbered under `section_numbers=True`; `@sec:` on one is an `InvalidError`; "Section @sec:x" is refused (it printed "Section Section 2")
+- report: in two columns the first page no longer leaves its right column empty under a table that fits a column: the table splits across the columns
+- report: the date is on its own line after an author block (PDF, Word and HTML); in Word each author line is a line of its own
+- report: a table's caption stands over the table in PDF, PNG, SVG, HTML and Word and stays with the first rows when it splits; a figure's stays under it
+- deck: a figure that fills its room is told the room the footer leaves, so it no longer overflows a slide by 7 pt
+- charts: a matplotlib figure whose text runs out of its edge (a panel title cut off) is a `CUT_OFF` problem; `tb.chart()` is annotated as returning the figure and its axes, with a panels example in the docs
+- citations: a page number with a leading zero (`pages = {013002}`) and a BibLaTeX `eid` are kept as the article number; a proceedings' or book's title keeps its own case ("Conf. on", not "Conf. On")
+- errors: the message for a name with nothing to choose from read "is not one: there is none"; it now says "matches nothing: there is no label to choose from"
 - docx: an inline equation picture is cut to its ink, so a tall or deep one no longer stretches its line (the Word report band failed `office-render`)
 - document: `save()` and `lint()` report an image in a page's area whose text is below the minimum as a problem naming its page and area, not a `KeyError`
 - markdown: `$10^5$`, `$3 times 10^4$` and `$2x$` are maths; a price (`costs $5 and $10`, `US$5 or US$6`) stays text

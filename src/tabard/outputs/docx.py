@@ -738,7 +738,9 @@ class _Report:
                 return self.spacer(above) + self.row(items, placed.columns, width)
             case Table():
                 table = self.table(block, placed.columns)
-                return self.spacer(above) + table + self.caption(block.caption, over=SEPARATOR)
+                # the caption over it, on its first rows' page, a cell's space between them
+                titled = self.caption(block.caption, over=0, kept=True) + self.spacer(self.cell, kept=True)
+                return self.spacer(above) + (titled if block.caption is not None else "") + table
             case FigureBlock():
                 svg = cast(str, placed.drawing)
                 root = ElementTree.fromstring(svg)  # noqa: S314  (a figure's drawing: expat caps expansion, fetches nothing)
@@ -800,7 +802,7 @@ class _Report:
         match block:
             case Text(content):
                 return self.room(self.last(content[-1], self.body()))[1]
-            case Table() | FigureBlock() | Image() if block.caption is not None:
+            case FigureBlock() | Image() if block.caption is not None:
                 return self.room(self.named["Caption"].look)[1]
             case FigureBlock() | Image() | Equation():
                 return self.room(self.body())[1]
@@ -818,9 +820,9 @@ class _Report:
         line = f'w:line="{_twips(height)}" w:lineRule="exact"'
         return f'<w:p><w:pPr>{WITH_NEXT * kept}<w:spacing w:before="0" w:after="0" {line}/></w:pPr></w:p>'
 
-    def caption(self, words: str | None, *, over: float) -> str:
-        """A caption in the Caption style under a table, figure or image, which reaches `over` points under its foot
-        or baseline (`end`).
+    def caption(self, words: str | None, *, over: float, kept: bool = False) -> str:
+        """A caption in the Caption style under a figure or image, which reaches `over` points under its foot or
+        baseline (`end`); over a table, `kept` on its page.
 
         Returns:
             The `w:p`, or nothing without words.
@@ -829,7 +831,12 @@ class _Report:
             return ""
         caption = self.named["Caption"]
         return self.words(
-            (Run(words),), caption.look, before=caption.before, over=over, extra=caption.extra, name=caption.key
+            (Run(words),),
+            caption.look,
+            before=0 if kept else caption.before,
+            over=over,
+            extra=WITH_NEXT * kept + caption.extra,
+            name=caption.key,
         )
 
     def inset(self, first: _Style, last: _Style) -> tuple[float, float, float, float]:
@@ -1016,13 +1023,12 @@ class _Report:
     def table(self, table: Table, widths: Sequence[float]) -> str:
         """A table: its columns as Typst sized them, the header filled and repeated on each page, rows striped and
         ruled, each cell inset as Typst insets it across, and above and below so its baseline is where Typst's is and
-        its row as tall (`room`, the rule over it); its last row on its caption's page, as Typst keeps them.
+        its row as tall (`room`, the rule over it).
 
         Returns:
             The table and the paragraph after it.
         """
         look = self.brand.style("table", self.mode, "page")
-        kept = table.caption is not None
         rows = []
         for y, values in enumerate((table.columns, *table.rows)):
             fill = look.header if y == 0 else look.stripe if look.stripes and y % 2 == 0 else ""
@@ -1031,12 +1037,11 @@ class _Report:
             cells = []
             for x, value in enumerate(values):
                 align = '<w:jc w:val="right"/>' if table.numeric[x] else ""
-                last = WITH_NEXT * (kept and y == len(table.rows))
                 tone, strong = cell_look(value)
                 shown = replace(style, color=getattr(look, tone) if tone else style.color)
                 if strong:
                     shown = replace(shown, weight=self.text.strong_weight)
-                content = self.words(cell_runs(value), shown, before=0, extra=last, later=align, name=named.key)
+                content = self.words(cell_runs(value), shown, before=0, later=align, name=named.key)
                 rule = look.border if y > 0 else ""  # a rule over every row but the header
                 drawn = _eighths(self.rule) / EIGHTHS if rule else 0  # the rule as Word draws it, over the row
                 held, depth = self.room(style)
@@ -1044,7 +1049,7 @@ class _Report:
                 inset = (top, self.cell, bottom, self.cell)
                 cells.append(self.cell_of(content, widths[x], fill=fill, rule=rule, inset=inset))
             rows.append(cells)
-        return self.table_of(rows, widths, header=True, kept=kept)
+        return self.table_of(rows, widths, header=True)
 
     # --- pictures -----------------------------------------------------------------------------------------------------
 
@@ -1231,7 +1236,11 @@ class _Report:
                 f'w:line="{_twips(tall)}" w:lineRule="exact"/>'
                 f'<w:ind w:right="{_twips(self.width * (1 - cover.rule_length))}"/></w:pPr></w:p>'
             )
-        meta = [part for part in (self.front.author, self.front.date) if part is not None]
+        byline = tuple(
+            run
+            for number, line in enumerate(self.front.byline)
+            for run in (*(Run("\n"),) * (number > 0), Run(EM_SPACE.join(line)))
+        )
         over: float | None = None  # how far the line over the next paragraph reaches under its baseline
         # what Word adds: each of the title's lines after its first (how tall Typst set it: `Pages.title`) its whole
         # line apart, not Typst's pitch; then each space Word cannot make as short as Typst's
@@ -1240,18 +1249,16 @@ class _Report:
         cap = step - look.leading * look.size
         taller = (self.pages.title - cap) / step * (self.room(look)[0] + cap - step)
         for key, words in (
-            ("Title", self.front.title),
-            ("Subtitle", self.front.subtitle),
-            ("Byline", EM_SPACE.join(meta) if meta else None),
+            ("Title", (Run(self.front.title),)),
+            ("Subtitle", None if self.front.subtitle is None else (Run(self.front.subtitle),)),
+            ("Byline", byline or None),
         ):
             if words is not None:
                 named = self.named[key]
                 held, depth = self.room(named.look)
                 if over is not None:
                     taller += max(0.0, held - depth + over - named.before)  # what `spacing` cannot take off
-                content += self.words(
-                    (Run(words),), named.look, before=named.before, over=over, extra=named.extra, name=key
-                )
+                content += self.words(words, named.look, before=named.before, over=over, extra=named.extra, name=key)
                 over = depth
         if first.title == "cover":
             # at the cover's foot: a cell as tall as its flow less the paragraph after it, the one ending the section

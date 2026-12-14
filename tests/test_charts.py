@@ -6,6 +6,7 @@ brand's colours as `Brand.color` gives them, the place's size, and pypdf reading
 """
 
 import hashlib
+import inspect
 import json
 import math
 import re
@@ -19,7 +20,7 @@ import pytest
 import seaborn as sns
 
 import tabard as tb
-from tabard.problems import BELOW_MINIMUM
+from tabard.problems import BELOW_MINIMUM, CUT_OFF
 
 SVG = "{http://www.w3.org/2000/svg}"
 ROWS = [
@@ -635,3 +636,44 @@ def test_a_figure_without_data_has_no_table(tmp_path):
     report.add(tb.figure(Sketch()))
     report.save(tmp_path / "sketch.html")
     assert chart_tables(tmp_path / "sketch.html").found == []
+
+
+def test_chart_names_the_types_it_returns_as_matplotlibs_own():
+    returned = inspect.signature(tb.chart).return_annotation
+    assert "matplotlib.figure.Figure" in returned
+    assert "Plotted" not in returned  # the reference showed tabard's private alias
+
+
+def test_a_chart_figure_can_be_cleared_and_split_into_panels_as_the_docs_say(tmp_path):
+    fig, _ = tb.chart()
+    fig.clf()
+    left, right = fig.subplots(1, 2)
+    left.plot([1, 2], [3, 4])
+    right.plot([1, 2], [4, 3])
+    report = tb.Report("Panels")
+    report.add(tb.figure(fig, caption="Two panels"))
+    assert report.save(tmp_path / "panels.pdf") == []
+
+
+def panels(title: str) -> Any:
+    """A `tb.chart()` figure of two panels, the right one titled `title`."""
+    fig, _ = tb.chart()
+    fig.clf()
+    left, right = fig.subplots(1, 2)
+    left.plot([1, 2, 3], [3, 1, 2])
+    right.hist([1, 2, 2, 3, 3, 3])
+    left.set_title("(a) rate")
+    right.set_title(title)
+    return fig
+
+
+@pytest.mark.parametrize(
+    ("title", "problems"),
+    [
+        pytest.param("(b) product", [], id="a title that fits its panel"),
+        pytest.param("(b) scatter of the product of the rate and the life", [CUT_OFF], id="a title wider than it"),
+    ],
+)
+def test_text_that_runs_out_of_a_matplotlib_figure_is_one_problem_as_the_svg_cuts_it(title, problems):
+    drawing = drawn(panels(title), medium="slide", width=330, height=250)
+    assert [problem.what for problem in drawing.problems if problem.what == CUT_OFF] == problems

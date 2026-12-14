@@ -39,9 +39,10 @@ from . import engine, webfonts
 from .brand import ROLES, Brand, ChartStyle
 from .drawing import DataTable, Drawing, Figure
 from .errors import ExtraError, InvalidError, missing
-from .problems import BELOW_MINIMUM, EDGE, UNCOVERED, Problem, too_small
+from .problems import BELOW_MINIMUM, CUT_OFF, EDGE, UNCOVERED, Problem, too_small
 
 if TYPE_CHECKING:
+    import matplotlib.figure
     from matplotlib.axes import Axes
     from matplotlib.figure import Figure as Plotted
     from matplotlib.typing import RcKeyType
@@ -567,7 +568,7 @@ def _config(brand: Brand, style: ChartStyle, mode: str, width: float) -> dict[st
 # --- matplotlib, the escape hatch -------------------------------------------------------------------------------------
 
 
-def chart(brand: Brand | Path | str | None = None) -> "tuple[Plotted, Axes]":
+def chart(brand: Brand | Path | str | None = None) -> "tuple[matplotlib.figure.Figure, Axes]":
     """A matplotlib figure and its axes in the brand's style: for what Vega-Lite does not draw, or for seaborn.
 
     It sets matplotlib's style to the brand's `[chart]` style, as `seaborn.set_theme` does (the brand's fonts,
@@ -578,10 +579,18 @@ def chart(brand: Brand | Path | str | None = None) -> "tuple[Plotted, Axes]":
     >>> lines = ax.plot([1, 2, 3], [410, 365, 380], label="visits")
     >>> visits = figure(fig, caption="Sunday visits")
 
+    For panels, replace the one axes: `fig.clf()`, then `left, right = fig.subplots(1, 2)`; the figure goes into the
+    document whole.
+
+    >>> fig, ax = chart()
+    >>> fig.clf()
+    >>> left, right = fig.subplots(1, 2)
+    >>> panels = figure(fig, caption="Two panels")
+
     `brand` is a `Brand`, a kit folder or a kit's name; without one, the brand `Brand.load()` finds.
 
     Returns:
-        The figure (`matplotlib.figure.Figure`) and its axes.
+        A `matplotlib.figure.Figure` and its one `matplotlib.axes.Axes`.
 
     Raises:
         ExtraError: matplotlib is not installed (`pip install "tabard[matplotlib]"`).
@@ -703,11 +712,19 @@ class Plot:
             # a glyph the font lacks is a problem of the drawing (`_uncovered`), not a warning on the caller's console
             warnings.filterwarnings("ignore", message="Glyph .* missing from font", category=UserWarning)
             copy.savefig(laid, format="svg", metadata={"Date": None})
+            reach = (
+                copy.get_tightbbox()
+            )  # every artist's extent, in inches: a title wider than its panel is beyond the figure
         svg, smallest = _plotted(laid.getvalue(), width_pt, tall)
         colours = _recolour(brand, mode)
         svg = HEX.sub(lambda found: colours.get(found[0].upper(), found[0]), svg)
         minimum = brand.size("minimum", medium)
         problems: list[Problem] = []
+        width_in, height_in = copy.get_size_inches()
+        beyond = max(-reach.x0, reach.x1 - width_in, -reach.y0, reach.y1 - height_in) * 72 * scale  # in points drawn
+        if beyond > EDGE:
+            why = f"{beyond:.0f} pt of it lies outside the figure: shorten the text or make the figure's sizes smaller"
+            problems.append(Problem(CUT_OFF, "matplotlib figure", why))
         if smallest is not None and smallest * scale < minimum:
             why = too_small(smallest * scale, minimum)
             problems.append(Problem(BELOW_MINIMUM, "matplotlib figure", why))

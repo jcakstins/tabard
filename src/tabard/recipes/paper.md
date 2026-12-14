@@ -46,4 +46,4 @@ print(r.save("paper.pdf", "paper.png", "paper.html", "paper.docx") or "no proble
   paragraphs only, with maths, citations and `@` references in it). PDF sets it at the page foot, Word has real footnotes, HTML
   a list at the end with links back; a deck or document raises `InvalidError`.
 - Numbered sections: `tb.Report(..., section_numbers=True)` numbers the headings 1, 1.1 (not the summary or the references);
-  `## Method {#sec:method}` names one and `@sec:method` reads "Section 2". An unknown label raises. No appendix letters.
+  `## Method {#sec:method}` names one and `@sec:method` reads "Section 2". An unknown label raises, and "Section @sec:method" does (the reference already says "Section"): write `@sec:method` alone. A table's caption stands over it, a figure's under it. A heading starting "Appendix" (and those after it) is not numbered: write its letter, "Appendix A".

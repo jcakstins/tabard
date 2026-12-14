@@ -933,6 +933,17 @@ class Front:
     footer: str | None = None
     """A deck's line at the foot of every slide (a report has none)."""
 
+    @property
+    def byline(self) -> tuple[tuple[str, ...], ...]:
+        """The lines under the title that say who and when, each the parts it holds, to be set a gap apart. The author
+        and the date share a line, unless the author has lines of its own (a byline with its affiliations): then each
+        stays a line and the date is a line after them."""
+        if self.author is not None and "\n" in self.author:
+            lines = [(line,) for line in self.author.split("\n")]
+            return (*lines, (self.date,)) if self.date is not None else tuple(lines)
+        shared = tuple(part for part in (self.author, self.date) if part is not None)
+        return (shared,) if shared else ()
+
 
 def front(
     title: str,

@@ -56,7 +56,9 @@ the style's order. An unknown key or style is a `CitationError` naming the allow
 
 `label=` on `tb.equation`, `tb.table`, `tb.figure` and `tb.image` numbers the block; its prefix says the kind: `eq:`, `fig:`,
 `tbl:`. Numbers count per kind in document order; `@sec:` is for sections (below). `@eq:vm` reads "Eq. (1)", `@fig:mesh` "Fig. 1", `@tbl:results` "Table 1";
-a caption reads "Figure 1. ..." and "Table 1. ...". An unknown label is an `InvalidError`. Other `@words` (an email
+a caption reads "Figure 1. ..." and "Table 1. ...": a table's stands over it, a figure's under it (a table that breaks
+across a column or page keeps its caption with the first rows). A reference carries its own word, so write `@sec:method`
+alone, never "Section @sec:method" (an `InvalidError`: it would read "Section Section 2"). An unknown label is an `InvalidError`. Other `@words` (an email
 address, a handle) stay text.
 
 ## Footnotes
@@ -93,7 +95,7 @@ print(paper.save("paper-notes.pdf", "paper-notes.docx", "paper-notes.html") or "
 the summary (the abstract) and the reference list are not numbered. Authors do not type the numbers, so moving a section
 renumbers it. A heading's id, `## Method {#sec:method}`, is its label, and `@sec:method` reads "Section 2" (or "Section 2.1").
 An unknown label is an `InvalidError` naming the close ones; so is `@sec:` in a report that does not number its sections.
-Appendices ("A", "A.1") are not numbered by tabard: write "Appendix A" in the heading.
+A heading that starts "Appendix", and every heading after it, is left unnumbered, as are its letters ("A", "A.1"): write "Appendix A" in the heading, and no `{#sec:}` id on it (it has no number to read).
 
 ## Columns
 

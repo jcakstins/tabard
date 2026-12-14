@@ -271,7 +271,7 @@ millimetres, its size by name and in points in that kit (or its own points), and
 An area in a margin's line (`edge`) takes `left`, `center` or `right`: its start, middle or end.
 
 **Pictures and art.** A picture keeps its shape, never stretched. An image area's picture, and a piece of art's,
-covers its box, centred, what reaches past it cut off: give a picture of about the box's shape. A piece of art with
+covers its box, centred, what reaches past it cut off: give a picture of about the box's shape. Nothing reports the cut, so a figure (a chart, a table drawn as a picture) is made at the box's own ratio (`figsize` of the box's width and height). A piece of art with
 `fit = "contain"` is drawn whole instead, at its own shape, centred in its box (its SVG needs a `viewBox`): for a logo or
 a mark in a box of another shape. It is a choice of each piece of a layout's `[[art]]`, not a rule for every SVG: a kit's
 own art (`contours.svg`, a pattern) covers a large box on purpose. A logo is drawn whole,

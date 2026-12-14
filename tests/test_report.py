@@ -7,6 +7,7 @@ Oracles are independent of tabard: pypdf reads the PDFs; A4 is 210 mm wide (ISO 
 import base64
 import hashlib
 import re
+import zipfile
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any, cast
@@ -344,6 +345,33 @@ def a_table(rows: int) -> Any:
     return tb.table([[f"Row {n:03}", "a cell"] for n in range(rows)], columns=["Name", "Value"], caption="Rows")
 
 
+def test_a_tables_caption_is_over_it_and_a_figures_under_it_in_pdf_and_word(tmp_path):
+    report = tb.Report("Captions", title_block="plain")
+    report.add("Intro.", a_table(3), tb.figure(Recorder(), caption="FIGCAP"))
+    report.save(tmp_path / "c.pdf", tmp_path / "c.docx")
+    ys = {
+        key: next(y for text, _, y in line_starts(tmp_path / "c.pdf") if key in text)
+        for key in ("Rows", "Name", "Row 002")
+    }
+    assert ys["Rows"] < ys["Name"] < ys["Row 002"]  # the caption, then the header, then the rows
+    figure = next(y for text, _, y in line_starts(tmp_path / "c.pdf") if "FIGCAP" in text)
+    assert figure > ys["Row 002"]
+    with zipfile.ZipFile(tmp_path / "c.docx") as package:
+        word = re.sub(r"<[^>]+>", " ", package.read("word/document.xml").decode("utf-8"))
+    assert word.index("Rows") < word.index("Name") < word.index("Row 002") < word.index("FIGCAP")
+
+
+@pytest.mark.parametrize("rows", [3, 30, 60])
+def test_a_tables_caption_stays_with_its_first_rows_when_the_table_splits(rows, tmp_path):
+    for filler in range(20, 44):  # brings the table's start down the page past where it fits whole
+        report = tb.Report("Captions")
+        report.add(*(f"Line {n} of the text before the table." for n in range(filler)), a_table(rows))
+        report.save(tmp_path / "c.pdf")
+        pages = [page.extract_text() for page in PdfReader(tmp_path / "c.pdf").pages]
+        caption = next(n for n, page in enumerate(pages) if "Rows" in page)
+        assert "Row 000" in pages[caption], (filler, "the caption is on a page of its own")
+
+
 def test_a_short_table_after_most_of_a_page_moves_whole_to_the_next(tmp_path):
     for filler in range(30, 46):  # brings the table's start down the page past where four rows still fit
         report = tb.Report("Short")
@@ -626,8 +654,10 @@ def test_a_table_too_long_for_a_page_splits_with_two_rows_at_least_on_each_side(
         assert sum(counts) == 60
         assert min(counts) >= 2, (filler, counts)
         assert all("Name" in page.extract_text() for page in PdfReader(tmp_path / "long.pdf").pages[-len(counts) :])
-        last = len(PdfReader(tmp_path / "long.pdf").pages) - 1
-        assert spot(tmp_path / "long.pdf", "Rows", last)[1] < foot, (filler, "the caption ran into the margin")
+        texts = [page.extract_text() for page in PdfReader(tmp_path / "long.pdf").pages]
+        first = next(n for n, page in enumerate(texts) if "Row 000" in page)
+        assert "Rows" in texts[first], (filler, "the caption, over the table, is with its first rows")
+        assert spot(tmp_path / "long.pdf", "Rows", first)[1] < foot, (filler, "the caption ran into the margin")
         seen.add(len(counts))
     assert seen >= {2}, "the table did split"
 
@@ -1479,6 +1509,50 @@ def test_text_flows_into_a_second_column_beside_the_first(tmp_path):
     runs = line_starts(tmp_path / "two.pdf", 1)  # a page with no title block over its columns
     tops = [min(y for _, at, y in runs if round(at) == round(x)) for x in (margin, margin + column + gutter)]
     assert tops[0] == pytest.approx(tops[1], abs=1)  # both columns start at the top
+
+
+def test_a_table_that_would_leave_a_column_of_the_first_page_empty_splits_instead(tmp_path):
+    margin, column, gutter = column_geometry()
+    right = margin + column + gutter
+    for before in range(2, 12):  # brings the table's start down the column, past where it fits whole
+        report = tb.Report(
+            "Creep rupture of a 9Cr-1Mo-V steel: coupled damage law and master curve",
+            title_block="plain",
+            columns=2,
+            author="A. Researcher\n¹ Department of Materials",
+        )
+        report.summary("## Abstract", "S00 " + "a short abstract of the work. " * 12)
+        report.add(*paragraphs(before), a_table(7), *paragraphs(12))
+        report.save(tmp_path / "p.pdf")
+        runs = line_starts(tmp_path / "p.pdf")
+        left_ys = [y for _, x, y in runs if round(x) == round(margin) and y > 100]
+        right_ys = [y for _, x, y in runs if x >= right - 1]
+        assert right_ys, before
+        # the foot of the left column is where a full column ends; the right one ends within a quarter of its height
+        height = max(left_ys) - min(y for text, x, y in runs if text.startswith("P00"))
+        assert max(left_ys) - max(right_ys) <= height / 4, (before, max(left_ys) - max(right_ys), height)
+
+
+def test_the_date_stands_on_a_line_after_an_author_block_of_several_lines_in_every_page_format(tmp_path):
+    lines = ["Anna Veldt¹, Jonas Aaltonen²", "¹ Department of Materials", "² Institute for Alloy Research"]
+    report = tb.Report("Creep", author="\n".join(lines), date="December 2026", title_block="plain")
+    report.add("Text.")
+    report.save(tmp_path / "p.pdf", tmp_path / "p.docx")
+    runs = line_starts(tmp_path / "p.pdf")
+    top = {key: next(y for text, _, y in runs if key in text) for key in (*lines, "December")}
+    assert top[lines[0]] < top[lines[1]] < top[lines[2]] < top["December"]  # each on a line of its own, the date last
+    with zipfile.ZipFile(tmp_path / "p.docx") as package:
+        word = package.read("word/document.xml").decode("utf-8")
+    text = re.sub(r"<[^>]+>", "", word.replace("<w:br/>", "\n"))
+    assert "\n".join(lines) + "\nDecember 2026" in text
+
+
+def test_an_author_of_one_line_and_the_date_still_share_a_line(tmp_path):
+    report = tb.Report("Creep", author="Anna Veldt", date="December 2026", title_block="plain")
+    report.add("Text.")
+    report.save(tmp_path / "p.pdf")
+    runs = line_starts(tmp_path / "p.pdf")
+    assert next(y for text, _, y in runs if "Anna" in text) == next(y for text, _, y in runs if "December" in text)
 
 
 def test_the_title_and_the_summary_span_the_page_above_the_columns(tmp_path):

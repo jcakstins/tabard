@@ -37,7 +37,9 @@ chart. A `url` and a `sequence()` call in an expression are refused too; the `In
 ## matplotlib and seaborn
 
 `fig, ax = tb.chart()` gives a matplotlib figure in the brand's style (the `tabard[matplotlib]` extra); draw on it with
-matplotlib or seaborn, and a document takes the figure as it takes an Altair chart. More: `examples/charts.py`.
+matplotlib or seaborn, and a document takes the figure as it takes an Altair chart. `tb.chart()` returns a
+`matplotlib.figure.Figure` and its one `Axes`; for panels, `fig.clf()` then `left, right = fig.subplots(1, 2)`.
+More: `examples/charts.py`.
 
 The same figure gives the same file on every run. seaborn draws a line's confidence band from a fresh random bootstrap
 each time: pass `seed=` (`sns.lineplot(..., seed=1)`), or the band, the axes and so the file change from run to run.

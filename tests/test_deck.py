@@ -452,6 +452,13 @@ def test_a_figure_that_fills_the_room_under_the_title_is_told_its_height_exactly
     assert [problem.what for problem in deck.lint()] == problems
 
 
+@pytest.mark.parametrize("items", FILLS.values(), ids=FILLS.keys())
+def test_a_figure_that_fills_the_room_is_told_the_room_a_footer_leaves(items):
+    deck = tb.Deck("Rooms", footer="Tabard test, not a real institution")
+    deck.slide("A title over the room", *items(Filler()))
+    assert deck.lint() == []
+
+
 class Wide(Recorder):
     """A figure whose text falls below the minimum when it is drawn narrower than a slide's body."""
 

@@ -487,10 +487,10 @@ title block, a quote, a code block, a figure's or a table's caption."""
 
 def what_typst_keeps_on_a_page_holds_together(saved: Saved) -> list[object]:
     """What Typst keeps on one page holds together: a paragraph of a style in `WHOLE` keeps its lines (itself and in its
-    style); a quote's paragraphs but the last, and what is over a caption (a picture; a table's last row and the
-    paragraph after the table), keep with the next; a box (a cell outlined all round: a note, a card, a metric tile)
-    is in a row that does not split, and so is a row holding one in a table of its own. LibreOffice split a three-line
-    quote over two pages, and cards in columns across a page's foot."""
+    style); a quote's paragraphs but the last, a picture over its caption, and a table's caption (over the
+    table), keep with the next; a box (a cell outlined all round: a note, a card, a metric tile) is in a row that does
+    not split, and so is a row holding one in a table of its own. LibreOffice split a three-line quote over two pages,
+    and cards in columns across a page's foot."""
     found: list[object] = []
     styles = {style.attrib[f"{W}styleId"]: style for style in xml(saved.files["word/styles.xml"]).iter(f"{W}style")}
     found += sorted(name for name in WHOLE if styles[name].find(f"{W}pPr/{W}keepLines") is None)
@@ -508,14 +508,12 @@ def what_typst_keeps_on_a_page_holds_together(saved: Saved) -> list[object]:
         ]
         for parent in tree.iter():
             children = list(parent)
-            for index, (over, under) in enumerate(itertools.pairwise(children)):
+            for over, under in itertools.pairwise(children):
                 quoted = style(over) == style(under) == "Quote"
-                if (quoted or style(under) == "Caption") and over.tag == f"{W}p" and not kept(over):
+                picture = style(under) == "Caption" and over.find(f".//{W}drawing") is not None
+                table_caption = style(over) == "Caption" and style(under) == "" and not under.findall(f"{W}r")
+                if (quoted or picture or table_caption) and over.tag == f"{W}p" and not kept(over):
                     found.append((name, "not with the next", style(over) or "a picture"))
-                table = children[index - 1] if index else None
-                if style(under) == "Caption" and table is not None and table.tag == f"{W}tbl":
-                    last = table.findall(f"{W}tr")[-1]
-                    found += [(name, "a table's last row") for p in last.iter(f"{W}p") if not kept(p)]
         for row in tree.iter(f"{W}tr"):
             boxed = any(
                 {side.get(f"{W}val") for side in cell.iterfind(f"{W}tcPr/{W}tcBorders/*")} == {"single"}

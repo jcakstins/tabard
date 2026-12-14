@@ -140,7 +140,8 @@ class Report:
                 path of a `.csl` file. Without one: `ieee`.
             section_numbers: Number the headings, as a paper's sections: "1", "1.1", counted from the top heading
                 level, and let `@sec:method` (a heading written `## Method {#sec:method}`) read "Section 2". The
-                numbers are written for you: do not type them in the headings. Without it, headings are as written.
+                numbers are written for you: do not type them in the headings. A heading starting "Appendix", and every
+                heading after it, is left unnumbered (write "Appendix A: ..."). Without it, headings are as written.
 
         Raises:
             InvalidError: `title` or another part is blank, `columns` is not a whole number of 1 or more or

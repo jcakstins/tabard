@@ -68,10 +68,12 @@ math { font-family: var(--font-math); }
   line-height: calc(1cap + var(--text-heading-line-spacing) * 1em);
   color: var(--text-muted);
 }
-.title-block .meta {
+.title-block .meta .line {
   display: flex;
   flex-wrap: wrap;
   gap: calc(var(--space-gap) * var(--rem));
+}
+.title-block .meta {
   margin: calc(var(--space-section) * var(--rem)) 0 0;
   font-size: calc(var(--cover-size) * var(--rem));
   color: var(--text-muted);
@@ -204,12 +206,12 @@ th { background: var(--table-header); color: var(--table-header-text); font-weig
 tbody tr { border-top: calc(var(--space-rule) * var(--rem)) solid var(--table-border); }
 .number { text-align: right; font-variant-numeric: tabular-nums; }
 caption, figcaption {
-  caption-side: bottom;
   margin-top: calc(var(--space-cell) * var(--rem));
   font-size: calc(var(--text-caption-size) * var(--rem));
   text-align: left;
   color: var(--text-muted);
 }
+caption { caption-side: top; margin: 0 0 calc(var(--space-cell) * var(--rem)); }
 /* A table's CSV (outputs/html.py, `download`): a quiet link under it, at its right; never printed. */
 .download {
   display: block;

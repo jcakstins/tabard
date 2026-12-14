@@ -1175,7 +1175,7 @@ def test_a_report_in_columns_is_sections_of_columns_with_the_wide_blocks_across_
     ]
     assert "Abstract words." in found[0][2]
     assert "Paper" in found[0][2]  # the title block is in the first section, across the page
-    assert [text for _, _, text in found[1:]] == ["Before words.", "kWide cellAcross caption", "After words."]
+    assert [text for _, _, text in found[1:]] == ["Before words.", "Across captionkWide cell", "After words."]
     body = xml(parts(tmp_path / "r.docx")["word/document.xml"])
     gutter = {cols.attrib[f"{W}space"] for cols in body.iter(f"{W}cols")}
     assert gutter == {str(round(tb.Brand.load().page.gutter / 25.4 * 1440))}  # the kit's gutter in twips

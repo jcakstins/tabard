@@ -162,7 +162,10 @@ def _title_block(front: Front, brand: Brand, modes: Sequence[str], first: Sheet,
         logo = _logo(brand.logos[0], brand, grounds, kind="logo ", more=f' data-place="{first.corner}"')
     art = _art(brand.art["cover"], brand, grounds, paper) if first.title == "cover" else ""
     subtitle = "" if front.subtitle is None else f'<p class="subtitle">{_escape(front.subtitle)}</p>'
-    meta = "".join(f"<span>{_escape(part)}</span>" for part in (front.author, front.date) if part is not None)
+    meta = "".join(
+        f'<span class="line">{"".join(f"<span>{_escape(part)}</span>" for part in line)}</span>'
+        for line in front.byline
+    )
     ruled = "" if brand.style("cover").rule is None else " data-rule"  # a role or none in every mode
     return (
         f'<header class="title-block" data-title="{first.title}"{ruled}>{art}<div class="measure">{logo}'

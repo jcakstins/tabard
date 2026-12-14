@@ -9,6 +9,7 @@ from dataclasses import dataclass
 
 __all__ = [
     "BELOW_MINIMUM",
+    "CUT_OFF",
     "EDGE",
     "FALLBACK",
     "GAP",
@@ -50,6 +51,10 @@ character."""
 BELOW_MINIMUM = "text set below the minimum size"
 """What a figure says when it cannot fit its place with its text at the brand's minimum size: a deck then gives a
 figure that sits beside text the full width."""
+
+CUT_OFF = "content cut off at the figure's edge"
+"""What a figure says when part of what it draws (a title wider than its panel, a label) lies outside it: the picture
+ends at its edge and shows no more."""
 
 LABEL_ON_NODE = "a link's label covers a node"
 """What a diagram's level says of a link's label drawn over a node: in print as in a browser (`tabard check`)."""
