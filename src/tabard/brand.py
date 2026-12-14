@@ -786,6 +786,8 @@ class SlideStyle:
 
     title_size: float = field(metadata=SIZE)  # noqa: V107  (read by writers through Brand.style)
     """The size of a slide's title where its layout sets none."""
+    equation_size: float = field(metadata=SIZE)  # noqa: V107  (read by the deck through Brand.style)
+    """The size of a display equation on a slide: the slide's focus, set larger than its body text."""
     body_position: float = field(metadata=SHARE)  # noqa: V107  (read by writers through Brand.style)
     """Where content set in the middle of an area (a short body under its title) sits in the room it leaves: 0 at the
     top, 0.5 in the middle, 1 at the bottom."""

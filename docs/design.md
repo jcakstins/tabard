@@ -116,7 +116,8 @@ figure-share` of the width; anything else is stacked; `tb.columns` sets columns 
 room under its title sits at `[slide] body-position` in it (the theme sets it a little above the middle, its optical
 centre), and on a slide the shorter column of a row sits at the same place in the row; a figure that fills the room
 (alone, or in columns that are the slide's one item) is drawn for the room's height as well as its width, less its
-caption.
+caption. A display equation is the slide's focus: set at `[slide] equation-size` (the theme: the heading size), not the
+body's.
 
 ### Document: pages of their own
 

@@ -358,6 +358,7 @@ padding = 0.4
 
 [slide]                  # what every slide layout shares; the layouts decide the rest, [running] the slide number
 title-size = "heading"   # a slide's title, where its layout sets no size
+equation-size = "heading"   # a display equation on a slide: the focus, a step up from the body ("body" sets it as text)
 body-position = 0.4      # where content set in an area's middle sits in the room it leaves: 0 top, 0.5 middle, 1 bottom
 figure-share = 0.667     # the share of the width a figure takes beside text: two thirds, the text the rest
 rule-length = 0.12       # an area's rule (the hairline over it) as a share of the area's width, where the layout sets
