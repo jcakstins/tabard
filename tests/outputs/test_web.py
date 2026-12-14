@@ -482,3 +482,32 @@ def test_an_equation_typst_cannot_export_as_mathml_is_a_picture_named_by_its_sou
 def test_the_page_carries_the_math_font_with_its_square_root_sign(paper_page):
     assert "STIX Two Math" in paper_page.css
     assert "math { font-family: var(--font-math)" in paper_page.css
+
+
+def test_columns_run_the_content_in_columns_on_a_wide_screen_and_a_wide_block_spans_them(tmp_path, page):
+    inside, across, summary = Shape(), Shape(), Shape()
+    report = tb.Report("Paper", columns=2)
+    report.summary("Abstract.", tb.figure(summary))
+    report.add("Text.", tb.figure(inside, caption="In a column"), tb.figure(across, caption="Across", wide=True))
+    report.save(tmp_path / "report.html")
+    saved = page(tmp_path / "report.html")
+    brand = tb.Brand.load()
+    full = (210 - 2 * brand.space("margin", "page")) * 72 / 25.4  # A4 is 210 mm wide (ISO 216)
+    column = (full - brand.page.gutter * 72 / 25.4) / 2
+    widths = [sorted({width for _, _, width in figure.calls}) for figure in (inside, across, summary)]
+    assert widths == [pytest.approx([column]), pytest.approx([full]), pytest.approx([full])]
+    main = next(iter(saved.all("main")))
+    spanning = [child for child in main if child.get("data-wide") is not None]
+    assert [[c.text for c in child.iter("figcaption")] for child in spanning] == [["Across"]]  # not the column one
+    assert not any(child.get("data-wide") is not None for child in saved.all("section"))  # the summary is no wide block
+    assert "column-count: var(--columns)" in saved.css
+    assert "column-span: all" in saved.css
+
+
+def test_a_report_in_one_column_has_no_columns_in_its_page(tmp_path, page):
+    report = tb.Report("Paper")
+    report.add("Text.", tb.figure(Shape(), caption="Across", wide=True))
+    report.save(tmp_path / "report.html")
+    saved = page(tmp_path / "report.html")
+    assert "column-count" not in saved.css
+    assert saved.having("data-wide", "") == []

@@ -418,15 +418,19 @@ class Markup:
         image: Callable[[Image], str],
         downloads: bool = False,
         maths: Maths | None = None,
+        spanning: bool = False,
     ) -> None:
         """Markup for a document whose top Markdown heading is level `top`, set as `<h{first}>`; with `downloads`, each
         table followed by a link that downloads it as CSV (`download`); with `maths` (`mathml`), equations as MathML,
-        without it as their source in Typst math syntax (a text copy of a page that is drawn another way)."""
+        without it as their source in Typst math syntax (a text copy of a page that is drawn another way); with
+        `spanning`, a figure, image, table or equation made `wide` in a box of its own (`data-wide`), which a page in
+        columns spans across them."""
         self._maths = maths or Maths()
         self._shift = first - top
         self._figure = figure
         self._image = image
         self._downloads = downloads
+        self._spanning = spanning
 
     def blocks(self, blocks: Sequence[Block]) -> str:
         """`blocks` as HTML, in order; a page break only before another block, as Typst's weak one: two make one,
@@ -436,10 +440,15 @@ class Markup:
             The markup.
         """
         return "".join(
-            self.block(block)
+            self._across(block)
             for block, after in itertools.pairwise((*blocks, None))
             if not isinstance(block, PageBreak) or (after is not None and not isinstance(after, PageBreak))
         )
+
+    def _across(self, block: Block) -> str:
+        """`block` as HTML, in a box of its own that spans the page's columns when it is wide."""
+        spans = self._spanning and isinstance(block, Equation | FigureBlock | Image | Table) and block.wide
+        return f"<div data-wide>{self.block(block)}</div>" if spans else self.block(block)
 
     @functools.singledispatchmethod
     def block(self, block: Block) -> str:

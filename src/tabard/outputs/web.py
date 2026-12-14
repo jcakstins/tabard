@@ -35,6 +35,7 @@ def write(
     sheets: Sequence[Sheet],
     paper: tuple[float, float],
     fonts: Fonts,
+    columns: int = 1,
 ) -> None:
     """Write the report, on `paper` (its width and height in points), to `path` as one HTML page, its fonts inside it
     or the host's (`fonts`): the title block
@@ -43,10 +44,16 @@ def write(
     opening in the reader's own setting. The first page's areas above its flow come before the title block and the
     text, in reading order, those under it after; the text and logos in a margin's line on any page once, as a row at
     its start, middle and end: a header's first and a footer's last, the page's footer. A later page's other areas,
-    and the report's facts in a margin (a page's number), are for paper."""
+    and the report's facts in a margin (a page's number), are for paper.
+
+    In `columns` columns (a gutter of `[page] gutter` between them) the content runs in them on a screen as wide as the
+    paper, one column on a narrower one; the summary and each `wide` block span the page, a figure drawn for the width
+    it spans or its column's."""
     modes = brand.modes if mode is None else (mode,)
     margin = brand.space("margin", "page") * POINTS_PER_MM
     measure = paper[0] - 2 * margin
+    gutter = brand.page.gutter * POINTS_PER_MM
+    column = (measure - (columns - 1) * gutter) / columns
     figures = itertools.count(1)
     live: list[str] = []  # the scripts the figures' drawings ask the page to run
     maths = mathml(brand, (*summary, *blocks))
@@ -54,9 +61,17 @@ def write(
         maths=maths,
         top=top_level((*summary, *blocks)),
         first=2,
-        figure=lambda block: _figure(block, brand, modes, measure, next(figures), live),
+        figure=lambda block: _figure(
+            block,
+            brand,
+            modes,
+            measure if block.wide or any(block is part for part in summary) else column,
+            next(figures),
+            live,
+        ),
         image=_image,
         downloads=True,
+        spanning=columns > 1,
     )
     content = f'<section class="summary">{markup.blocks(summary)}</section>' if summary else ""
     content += markup.blocks(blocks)
@@ -66,6 +81,14 @@ def write(
         f"@media (max-width: {narrow:.2f}rem) {{ .measure {{ padding-inline: calc(var(--space-gap) * var(--rem)); }} "
         ".row { grid-template-columns: minmax(0, 1fr); } }",
     ]
+    if columns > 1:  # as the pages' columns: on a screen as wide as the paper; the summary spans them
+        rules.append(
+            f":root {{ --columns: {columns}; --gutter: {gutter:g}; }} @media (min-width: {narrow:.2f}rem) {{ main {{ "
+            "column-count: var(--columns); column-gap: calc(var(--gutter) * var(--rem)); } "
+            "main > :is(.summary, [data-wide]) { column-span: all; } "
+            "main :is(figure, .table, .equation, .note, .card, .metric) { break-inside: avoid; } "
+            "main :is(h2, h3, h4, h5, h6) { break-after: avoid; } }"
+        )
     if maths.style:
         rules.append(maths.style)
     if brand.style("table").stripes:

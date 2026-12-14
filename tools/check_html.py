@@ -259,7 +259,13 @@ def documents(folder: Path) -> dict[str, Path]:
         variants.slide(title, tb.figure(variant(note, levels), caption=caption))
     for title, make in LEVELS:
         variants.slide(title, tb.figure(make(), caption="A caption"))
+    paper = tb.Report("Paper", columns=2)
+    paper.summary("## Abstract", "An abstract that spans the page. " * 12)
+    paper.add(*(f"Paragraph {n}. " + "Text that runs in a column. " * 8 for n in range(12)))
+    paper.add(tb.table(SUPPLIES, caption="Across", wide=True), "More text.")
+    paper.save(folder / "columns.html")
     files = {
+        "columns": folder / "columns.html",
         "report": folder / "report.html",
         "deck": folder / "deck.html",
         "variants": folder / "variants.html",
@@ -1458,6 +1464,28 @@ def the_kits_logo_shows_once_in_the_title_block_and_the_footer(page: Page) -> li
         problems.append("the logo is not under the text")
     if abs(box["height"] - tall) > PIXEL:
         problems.append(f"the logo is {box['height']} px tall, not {tall} px")
+    return problems
+
+
+def columns_run_on_a_wide_screen_and_one_column_on_a_phone(page: Page) -> list[str]:
+    """In a report in two columns the text runs in two on a wide screen, the summary and a wide table span them, and a
+    phone shows one column."""
+
+    def seen(selector: str) -> list[dict[str, float]]:
+        return [box for found in page.locator(selector).all() if (box := found.bounding_box()) is not None]
+
+    page.set_viewport_size({"width": 1280, "height": 900})
+    starts = {round(box["x"]) for box in seen("main > p")}
+    column = max(box["width"] for box in seen("main > p"))
+    problems = [] if len(starts) == 2 else [f"on a wide screen the text starts at {sorted(starts)}, not in two columns"]
+    for what, selector in (("summary", ".summary"), ("wide table", "main > [data-wide]")):
+        width = seen(selector)[0]["width"]
+        if width < 1.9 * column:
+            problems.append(f"the {what} is {width:.0f} px wide, not across both {column:.0f} px columns")
+    page.set_viewport_size({"width": 390, "height": 900})
+    starts = {round(box["x"]) for box in seen("main > p")}
+    if len(starts) != 1:
+        problems.append(f"on a phone the text starts at {sorted(starts)}, not in one column")
     return problems
 
 
@@ -2801,6 +2829,10 @@ def a_click_arms_a_slide_s_drawing_and_escape_gives_the_keys_back(page: Page) ->
 
 
 CHECKS: dict[str, tuple[str, Callable[[Page], list[str]]]] = {
+    "in columns the text runs in two on a wide screen, the summary and a wide block span them, a phone has one": (
+        "columns",
+        columns_run_on_a_wide_screen_and_one_column_on_a_phone,
+    ),
     "click opens a level and the way back closes it": ("report", click_opens_a_level),
     "Enter opens, Escape closes, the focus returns to the node": ("report", keys_open_and_close_levels),
     "in a deck: nothing focusable behind the frame, a click opens, the slide stays": ("deck", a_slide_keeps_its_keys),
