@@ -265,3 +265,113 @@ fn markup_a_bibliography_holds_stays_text() {
         cited.references[0].body
     );
 }
+
+/// A creep paper's own bibliography file (as a researcher writes it: LaTeX in fields, `school`, two page ranges, an
+/// organisation author, an `@inproceedings` without publisher).
+const PAPER_BIB: &str = r#"
+@article{hayhurst1972, author = {Hayhurst, D. R.}, title = {Creep rupture under multi-axial states of stress},
+  journal = {Journal of the Mechanics and Physics of Solids}, volume = {20}, number = {6},
+  pages = {381--382, 385--390}, year = {1972}}
+@article{kloc2001, author = {Kloc, Lubomir and Sklenicka, Vaclav}, title = {Creep in {P}91 steels},
+  journal = {Materials Science and Engineering A}, volume = {319}, pages = {774--778}, year = {2001}}
+@article{zhang2020, author = {Zhang, Xiaoyu and Li, Qiang}, title = {Machine-learning prediction of creep rupture life},
+  journal = {npj Computational Materials}, volume = {6}, pages = {1--9}, year = {2020}}
+@article{mueller2015, author = {M{\"u}ller, Hans}, title = {Cavity nucleation at {M}$_{23}${C}$_6$ carbides},
+  journal = {Acta Materialia}, volume = {89}, pages = {101--112}, year = {2015}}
+@inproceedings{wilshire2007, author = {Wilshire, Brian and Scharning, Peter J.},
+  title = {Creep and creep fracture of commercial aluminium alloys},
+  booktitle = {Proceedings of the 5th International Conference on Creep and Fatigue}, pages = {123--130},
+  address = {Tsukuba}, year = {2007}}
+@phdthesis{holdsworth2004, author = {Holdsworth, Stuart R.}, title = {Constitutive modelling of creep},
+  school = {University of Cambridge}, address = {Cambridge, UK}, year = {2004}}
+@mastersthesis{ng2011, author = {Ng, Wei Lin}, title = {Digital image correlation of creep specimens},
+  school = {National University of Singapore}, year = {2011}}
+@online{nims2019, author = {{National Institute for Materials Science}},
+  title = {{NIMS} Creep Data Sheet No.\ 43: 9Cr-1Mo-V-Nb steel}, url = {https://creep.example.org/datasheets/43},
+  urldate = {2026-11-30}, year = {2019}}
+@misc{astm2022, author = {{ASTM International}}, title = {{ASTM} {E139}-11: Standard test methods}, year = {2022},
+  howpublished = {Standard}}
+@book{rabotnov1969, author = {Rabotnov, Yu. N.}, title = {Creep Problems in Structural Members},
+  publisher = {North-Holland}, address = {Amsterdam}, year = {1969}}
+@book{lemaitre1990, author = {Lemaitre, Jean and Chaboche, Jean-Louis}, title = {Mechanics of Solid Materials},
+  publisher = {Cambridge University Press}, year = {1990}}
+@article{a1, author = {A, A.}, title = {One}, journal = {J.}, year = {2001}}
+@article{a2, author = {B, B.}, title = {Two}, journal = {J.}, year = {2002}}
+@article{a3, author = {C, C.}, title = {Three}, journal = {J.}, year = {2003}}
+@article{a4, author = {D, D.}, title = {Four}, journal = {J.}, year = {2004}}
+"#;
+
+/// One entry's reference text (label and body) and, for a group, its citation, in `style`.
+fn paper(style: &str, groups: &[&[&str]]) -> Cited {
+    let groups: Vec<Vec<Cite>> = groups.iter().map(|keys| cites(keys)).collect();
+    cite(PAPER_BIB, Csl::Named(style), &groups).unwrap_or_else(|error| unreachable!("{style}: {error}"))
+}
+
+fn reference(style: &str, key: &str) -> String {
+    let cited = paper(style, &[&[key]]);
+    plain(&cited.references[0].body)
+}
+
+/// `(what, style, key, the text the style guide's rule makes it contain)`
+const PAPER_RULES: [(&str, &str, &str, &str); 9] = [
+    ("APA 7: a thesis names its institution", "apa", "holdsworth2004", "[Doctoral dissertation]. University of Cambridge."),
+    ("APA 7: a master's thesis names its institution", "apa", "ng2011", "[Master's thesis]. National University of Singapore."),
+    ("IEEE: a thesis names its institution", "ieee", "holdsworth2004", "University of Cambridge"),
+    ("IEEE: a master's thesis names its institution", "ieee", "ng2011", "National University of Singapore"),
+    ("IEEE: two page ranges are separated by a comma", "ieee", "hayhurst1972", "pp. 381–382, 385–390"),
+    ("APA 7: two page ranges are separated by a comma", "apa", "hayhurst1972", "381–382, 385–390"),
+    ("APA 7: a journal keeps its own capitals", "apa", "kloc2001", "Materials Science and Engineering A"),
+    ("APA 7: a journal keeps its own lower case", "apa", "zhang2020", "npj Computational Materials"),
+    ("a BibTeX title's LaTeX command is not printed", "apa", "nims2019", "Data Sheet No. 43"),
+];
+
+#[test]
+fn a_researchers_entries_are_set_as_the_style_guides_say() {
+    let failed: Vec<String> = PAPER_RULES
+        .iter()
+        .filter_map(|(what, style, key, expected)| {
+            let text = reference(style, key);
+            (!text.contains(expected)).then(|| format!("{what}: {expected:?} not in {text:?}"))
+        })
+        .collect();
+    assert!(failed.is_empty(), "{}", failed.join("\n"));
+}
+
+#[test]
+fn no_reference_has_a_double_space() {
+    for style in ["ieee", "apa", "elsevier-harvard"] {
+        for key in ["wilshire2007", "ng2011", "nims2019", "astm2022", "holdsworth2004"] {
+            let text = reference(style, key);
+            assert!(!text.contains("  "), "{style} {key}: {text:?}");
+        }
+    }
+}
+
+#[test]
+fn latex_in_a_field_is_set_as_text_with_scripts() {
+    let cited = paper("apa", &[&["mueller2015"]]);
+    let body = &cited.references[0].body;
+    assert!(plain(body).contains("M23C6"), "{:?}", plain(body));
+    assert!(!plain(body).contains('$') && !plain(body).contains('_') && !plain(body).contains('{'), "{:?}", plain(body));
+    let lowered: String = body.iter().filter(|piece| piece.script == tabard::Script::Sub).map(|piece| piece.text.as_str()).collect();
+    assert_eq!(lowered, "236", "the subscripts");
+}
+
+#[test]
+fn numbered_citations_of_consecutive_numbers_are_a_range() {
+    // IEEE Editorial Style Manual: consecutive numbers are "[1]–[4]", two are "[1], [2]", others are listed
+    let groups: [&[&str]; 4] = [&["a1", "a2", "a3", "a4"], &["a1", "a2"], &["a1", "a3"], &["a2", "a3", "a4"]];
+    let said: Vec<String> = paper("ieee", &groups).citations.iter().map(|citation| plain(citation)).collect();
+    assert_eq!(said, ["[1]–[4]", "[1], [2]", "[1], [3]", "[2]–[4]"]);
+}
+
+#[test]
+fn author_year_citations_of_several_works_are_joined_by_a_semicolon() {
+    // APA 7 (two works in one parenthesis: ";") and Elsevier's Harvard ("Van der Geer et al., 2000; Strunk and White, 1979")
+    for (style, expected) in [
+        ("apa", "(Lemaitre & Chaboche, 1990; Rabotnov, 1969)"),
+    ] {
+        let said = plain(&paper(style, &[&["lemaitre1990", "rabotnov1969"]]).citations[0]);
+        assert_eq!(said, expected, "{style}");
+    }
+}

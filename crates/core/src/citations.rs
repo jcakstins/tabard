@@ -1,18 +1,23 @@
 //! Citations and bibliographies: BibLaTeX (or BibTeX) entries formatted by a CSL style, as Typst formats them
 //! (hayagriva), into pieces of text with their formatting that every writer draws.
 //!
-//! Nothing the bibliography holds is evaluated: the markup a style hands over (a title's maths) stays plain text.
+//! Nothing the bibliography holds is evaluated: the markup a style hands over (a title's maths) is read as LaTeX, as a
+//! BibTeX field is (`latex`), never as Typst.
 
 use hayagriva::archive::{ArchivedStyle, locales};
 use hayagriva::citationberg::taxonomy::Locator;
-use hayagriva::citationberg::{FontStyle, FontVariant, FontWeight, IndependentStyle, LocaleCode, Style, VerticalAlign};
+use hayagriva::citationberg::{Collapse, FontStyle, FontVariant, FontWeight, IndependentStyle, LocaleCode, Style, VerticalAlign};
+use hayagriva::types::{
+    ChunkKind, ChunkedString, EntryType, FormatString, MaybeTyped, PageRanges, PageRangesPart, Publisher, StringChunk,
+};
 use hayagriva::{
-    BibliographyDriver, BibliographyRequest, CitationItem, CitationRequest, ElemChild, ElemChildren, Library,
+    BibliographyDriver, BibliographyRequest, CitationItem, CitationRequest, ElemChild, ElemChildren, Entry, Library,
     LocatorPayload, SpecificLocator, io,
 };
 
 use crate::Error;
 use crate::error::guarded;
+use crate::latex;
 
 /// The longest bibliography file or CSL style, in bytes: a library of a few thousand entries is a few hundred KB.
 pub const MAX_CITATION_BYTES: usize = 4 * 1024 * 1024;
@@ -132,11 +137,88 @@ fn library(bibliography: &str) -> Result<Library, Error> {
         )));
     }
     guarded("reading the bibliography", || {
-        io::from_biblatex_str(bibliography).map_err(|errors| {
-            let reasons: Vec<String> = errors.iter().map(ToString::to_string).collect();
-            Error::Citation(format!("the bibliography is not BibLaTeX: {}", reasons.join("; ")))
-        })
+        io::from_biblatex_str(bibliography)
+            .map(|library| repaired(&library))
+            .map_err(|errors| {
+                let reasons: Vec<String> = errors.iter().map(ToString::to_string).collect();
+                Error::Citation(format!("the bibliography is not BibLaTeX: {}", reasons.join("; ")))
+            })
     })
+}
+
+/// IEEE's style with the range its Editorial Style Manual writes for consecutive numbers, `[1]–[4]` (the CSL file has no
+/// `collapse`, which hayagriva implements).
+fn numbered_in_ranges(name: &str, mut style: IndependentStyle) -> IndependentStyle {
+    if name == "ieee" {
+        style.citation.collapse = Some(Collapse::CitationNumber);
+    }
+    style
+}
+
+/// `library` with what hayagriva's BibLaTeX import leaves out put in, so the styles print what the file says:
+/// a thesis's `school` (it reads it as an organisation, which no style prints for a thesis) as its publisher; the comma
+/// of `pages = {381--382, 385--390}`; a journal's title as written (a style would re-case "npj" and "Engineering A").
+fn repaired(library: &Library) -> Library {
+    let mut fixed = Library::new();
+    for entry in library.iter() {
+        let mut entry = entry.clone();
+        if *entry.entry_type() == EntryType::Thesis
+            && let Some(school) = entry.organization().cloned()
+        {
+            let place = entry.publisher().and_then(|publisher| publisher.location().cloned());
+            entry.set_publisher(Publisher::new(Some(school), place));
+        }
+        if let Some(MaybeTyped::Typed(pages)) = entry.page_range().cloned() {
+            entry.set_page_range(MaybeTyped::Typed(PageRanges::new(comma_between(pages.ranges))));
+        }
+        let parents = entry
+            .parents()
+            .iter()
+            .map(|parent| {
+                let mut parent = parent.clone();
+                if *parent.entry_type() == EntryType::Periodical {
+                    keep_as_written(&mut parent);
+                }
+                parent
+            })
+            .collect();
+        entry.set_parents(parents);
+        fixed.push(&entry);
+    }
+    fixed
+}
+
+/// `parts` with the comma the import dropped between two ranges that nothing separates.
+fn comma_between(parts: Vec<PageRangesPart>) -> Vec<PageRangesPart> {
+    let separator = |part: &PageRangesPart| matches!(part, PageRangesPart::Comma | PageRangesPart::Ampersand);
+    let mut with: Vec<PageRangesPart> = Vec::new();
+    for part in parts {
+        if with.last().is_some_and(|last| !separator(last)) && !separator(&part) {
+            with.push(PageRangesPart::Comma);
+        }
+        with.push(part);
+    }
+    with
+}
+
+/// The title of `periodical` as its file spells it: no style changes its case.
+fn keep_as_written(periodical: &mut Entry) {
+    let Some(title) = periodical.title().cloned() else { return };
+    let verbatim = |text: &ChunkedString| {
+        ChunkedString(
+            text.0
+                .iter()
+                .map(|chunk| match chunk.kind {
+                    ChunkKind::Normal => StringChunk::verbatim(chunk.value.clone()),
+                    _ => chunk.clone(),
+                })
+                .collect(),
+        )
+    };
+    periodical.set_title(FormatString {
+        value: verbatim(&title.value),
+        short: title.short.as_deref().map(|short| Box::new(verbatim(short))),
+    });
 }
 
 /// The independent style `style` is: a dependent one is its parent (Elsevier's journals), which must be bundled.
@@ -146,7 +228,7 @@ fn independent(style: Csl<'_>) -> Result<IndependentStyle, Error> {
             let archived = ArchivedStyle::by_name(name)
                 .ok_or_else(|| Error::Citation(format!("{name:?} is not a bundled citation style")))?;
             guarded("reading the style", || match archived.get() {
-                Style::Independent(style) => Ok(style),
+                Style::Independent(style) => Ok(numbered_in_ranges(name, style)),
                 Style::Dependent(_) => Err(Error::Citation(format!("{name:?} is a dependent style"))),
             })
         }
@@ -237,6 +319,18 @@ fn pieces(children: &ElemChildren, citation: bool) -> Vec<Piece> {
             _ => merged.push(piece),
         }
     }
+    // an empty field leaves its neighbours' spaces side by side: a text has one space between words
+    let mut spaced = false;
+    for piece in &mut merged {
+        let mut text = String::with_capacity(piece.text.len());
+        for letter in piece.text.chars() {
+            if !(letter == ' ' && spaced) {
+                text.push(letter);
+            }
+            spaced = letter == ' ';
+        }
+        piece.text = text;
+    }
     merged.retain(|piece| !piece.text.is_empty());
     merged
 }
@@ -245,15 +339,18 @@ fn same_setting(a: &Piece, b: &Piece) -> bool {
     (a.strong, a.emphasis, a.small_caps, a.script, &a.link) == (b.strong, b.emphasis, b.small_caps, b.script, &b.link)
 }
 
-/// One child as pieces; the markup a style hands over (a title's maths) is text, never evaluated.
+/// One child as pieces; the markup a style hands over (a title's maths) is read as LaTeX, never evaluated.
 fn flatten(child: &ElemChild) -> Vec<Piece> {
     match child {
-        ElemChild::Text(formatted) => vec![piece(&formatted.text, formatted.formatting, None)],
+        ElemChild::Text(formatted) => latex::read(&piece(&formatted.text, formatted.formatting, None), false),
         ElemChild::Elem(elem) => elem.children.0.iter().flat_map(flatten).collect(),
-        ElemChild::Markup(text) => vec![Piece {
-            text: text.clone(),
-            ..Piece::default()
-        }],
+        ElemChild::Markup(text) => latex::read(
+            &Piece {
+                text: text.clone(),
+                ..Piece::default()
+            },
+            true,
+        ),
         ElemChild::Link { text, url } => vec![piece(&text.text, text.formatting, Some(url.clone()))],
         // a locator is given as text, so no style hands one back for the caller to fill
         ElemChild::Transparent { .. } => Vec::new(),

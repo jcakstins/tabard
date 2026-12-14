@@ -11,6 +11,7 @@ mod animation;
 mod citations;
 mod error;
 mod fonts;
+mod latex;
 mod markdown;
 mod math;
 mod picture;
