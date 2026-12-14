@@ -440,7 +440,7 @@ class Markup:
         """
         return "".join(
             self._across(block)
-            for block, after in zip(blocks, (*blocks[1:], None), strict=True)
+            for block, after in zip(blocks, (*blocks[1:], None), strict=False)  # the last has no block after it
             if not isinstance(block, PageBreak) or (after is not None and not isinstance(after, PageBreak))
         )
 
