@@ -58,6 +58,38 @@ the style's order. An unknown key or style is a `CitationError` naming the allow
 a caption reads "Figure 1. ..." and "Table 1. ...". An unknown label is an `InvalidError`. Other `@words` (an email
 address, a handle) stay text.
 
+## Columns
+
+A journal sets the text in columns, the title block and the abstract across the page above them. `columns=2`:
+
+```python
+import tabard as tb
+
+paper = tb.Report("Creep under stress", author="A. Researcher", title_block="plain", columns=2)
+paper.summary("## Abstract", "Creep life of a 9Cr steel at three temperatures, fitted by one coupled law.")
+paper.add(
+    "## Introduction",
+    "Creep follows Norton's law. " * 40,
+    tb.table([{"T (°C)": 550, "n": 4.0}, {"T (°C)": 600, "n": 4.6}], caption="Fitted exponent", label="tbl:fit"),
+    tb.table([{"Test": f"C{n:02d}", "Rate": f"{n}e-5"} for n in range(1, 9)], caption="All tests", wide=True),
+    tb.equation("y = " + " + ".join(f"a_{n} x^{n}" for n in range(1, 10)), label="eq:poly", wide=True),
+)
+print(paper.save("paper-columns.pdf", "paper-columns.docx", "paper-columns.html") or "no problems")
+```
+
+- `columns=` is the number of columns (the kit's `[page] columns` is the default, 1; `[page] gutter`, 6 mm, is the space
+  between them). The title block and `summary(...)` span the page; everything else runs in the columns.
+- A figure, image, table or equation fits its column, drawn for its width. `wide=True` on `tb.figure`, `tb.image`,
+  `tb.table` or `tb.equation` makes it span all of them (a journal's "figure\*"): it is placed at the top or foot of the
+  page it reaches, so a block that follows may be read before it, a wide equation before a lower-numbered one.
+  In one column `wide` changes nothing, so a script switches `columns=` freely.
+- A table that is longer than a column runs into the next, its header repeated. One too wide for its column is a
+  problem (`table wider than its place`): make it `wide`. A wide block taller than a page cannot run on, so it is a
+  problem too (`block across the columns taller than a page`): leave `wide` out.
+- Captions, numbering, `@fig:` references and citations work as in one column. A display equation too wide for its
+  column is reported (`equation wider than its column`): break it at a `\`, or make it `wide`.
+- `tb.columns(...)` is something else: a row of cards or figures in the flow.
+
 ## What each file does
 
 | Output | Equations | Citations and references |
@@ -67,6 +99,15 @@ address, a handle) stay text.
 | Word | a picture of the equation, its source the alt text; the number at a right tab | text |
 | PowerPoint | a display equation is a picture; inline maths shows its source and is reported | text |
 
-Limits: an inline equation in Word sits on the line's baseline by approximation; Office equations you can edit are not
+| Output | Columns |
+|---|---|
+| PDF, PNG, SVG | real columns; a `wide` block floats to the top or foot of a page |
+| HTML | CSS columns on a screen as wide as the paper, one column on a narrower one; the summary and `wide` blocks span them |
+| Word | sections of `columns` columns; the title block, the summary and each `wide` block in a one-column section |
+| PowerPoint | none: a deck has no flow |
+
+Limits: Word balances the columns above a `wide` block and sets the block where it falls, not at a page's top or foot. In
+the PDF, a block that moves to the next column of the same page is not drawn again to fill the room it left, nor
+reported. An inline equation in Word sits on the line's baseline by approximation; Office equations you can edit are not
 written; HTML falls back to the equation's SVG for an `overline`, `underline`, `cancel` or skewed fraction, which MathML
 export leaves out. Citations, equations with labels and `tb.references()` work in a `tb.Report` only.

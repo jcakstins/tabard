@@ -7,6 +7,7 @@ The release workflow writes each release's section from the Conventional Commits
 
 ### Added
 
+- report: `tb.Report(columns=2)` sets the content in columns, as a journal paper: the title block and the summary span the page, a figure, image, table or equation fits its column or, with `wide=True`, spans them all (placed at a page's top or foot); PDF, PNG and SVG have real columns, HTML CSS columns on a wide screen and one on a phone, Word sections of columns; `[page] columns` and `[page] gutter` are the kit's defaults, and a `wide` block taller than a page is a problem
 - maths: `tb.equation(source, label=)` and `$..$` in a string draw equations from Typst's math syntax in PDF, PNG, SVG, HTML (MathML), Word and PowerPoint (pictures); only maths is read, with a size and nesting cap, and `#` or a name the math library lacks raises `MathError`
 - citations: `tb.Report(bibliography="refs.bib", citation_style="ieee")` cites `[@key]`, `[@a; @b, p. 4]` from BibTeX or BibLaTeX in `ieee`, `apa`, `chicago-author-date`, `elsevier-harvard`, `elsevier-with-titles` or a `.csl` file (hayagriva), and `tb.references()` lists the cited entries
 - report: `label=` on `tb.equation`, `tb.table`, `tb.figure` and `tb.image` numbers the block; `@eq:name`, `@fig:name` and `@tbl:name` in a string read "Eq. (1)", "Fig. 1" and "Table 1"

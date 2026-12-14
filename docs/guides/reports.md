@@ -247,3 +247,7 @@ Every value shows as written: format a number as it should read (`f"{units:,}"`)
 fits its place, and what doesn't fit is reported.
 
 A report saves as an editable Word file too: [Office output](office.md).
+
+## Columns
+
+`columns=2` sets the content in columns, as a journal does, the title block and the summary across the page above them: [Papers](papers.md#columns).

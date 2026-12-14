@@ -37,3 +37,8 @@ print(r.save("paper.pdf", "paper.png", "paper.html", "paper.docx") or "no proble
 - Equations are pictures in Word and PowerPoint (the source is the alt text), MathML in HTML. Inline maths in a `.pptx` is shown
   as its source and reported as a problem. The font is the kit's `math` role (STIX Two Math in the built-in theme).
 - Citations and references only work in a `tb.Report`; a `tb.Deck` or `tb.Document` raises `InvalidError`.
+- Two columns, as a journal: `tb.Report(..., title_block="plain", columns=2)`. The title block and `r.summary(...)` (the
+  abstract) span the page; a figure, table, image or equation fits its column, and `wide=True` on `tb.figure`, `tb.image`,
+  `tb.table` or `tb.equation` spans both (a journal's "figure*"), placed at the top or foot of a page. A table too wide
+  for a column, or an equation too long for one, is a problem: make it `wide`. In Word the columns are sections, in HTML CSS
+  columns on a wide screen and one on a phone; a deck has none.
