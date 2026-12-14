@@ -1397,7 +1397,7 @@ def test_a_display_equation_wider_than_its_column_is_a_problem_naming_it(tmp_pat
     report = tb.Report("Wide")
     report.add("Before.", tb.equation("a = b", label="eq:fits"), tb.equation(wide_equation(), label="eq:wide"))
     problems = [p for p in report.save(tmp_path / "wide.pdf") if "equation" in p.what]
-    assert [p.what for p in problems] == ["equation wider than its column"]
+    assert [p.what for p in problems] == ["equation wider than the text"]  # one column: the page's text, no column
     assert problems[0].where.endswith("equation 2"), problems[0]  # the second one, not the narrow first
 
 
@@ -1535,17 +1535,32 @@ def long_equation(terms: int) -> str:
 
 
 @pytest.mark.parametrize(
-    ("columns", "wide", "problems"),
+    ("columns", "wide", "terms", "what"),
     [
-        pytest.param(1, False, 0, id="fits the one column"),
-        pytest.param(2, False, 1, id="too long for a column of two"),
-        pytest.param(2, True, 0, id="fits across both"),
+        pytest.param(1, False, 9, [], id="fits the one column"),
+        pytest.param(2, False, 9, ["equation wider than its column"], id="too long for a column of two"),
+        pytest.param(2, True, 9, [], id="fits across both"),
+        pytest.param(2, True, 15, ["equation wider than the text"], id="too long for the page though it spans"),
+        pytest.param(1, False, 15, ["equation wider than the text"], id="too long for the page's one column"),
     ],
 )
-def test_an_equation_too_long_for_a_column_is_reported_unless_it_spans(columns, wide, problems):
+def test_an_equation_too_long_for_its_room_is_reported_naming_it(columns, wide, terms, what):
     report = tb.Report("Paper", title_block="plain", columns=columns)
-    report.add(tb.equation(long_equation(9), label="eq:long", wide=wide))
-    assert [p.what for p in report.lint() if "equation" in p.what] == ["equation wider than its column"] * problems
+    report.add(tb.equation(long_equation(terms), label="eq:long", wide=wide))
+    assert [p.what for p in report.lint() if "equation" in p.what] == what
+
+
+def test_a_wide_equation_stays_below_the_heading_that_introduces_it(tmp_path):
+    report = tb.Report("Paper", title_block="plain", columns=2)
+    report.add(
+        *paragraphs(4), "## Appendix B: Long equation", tb.equation(long_equation(9), label="eq:long", wide=True)
+    )
+    report.add(*paragraphs(4))
+    assert report.save(tmp_path / "p.pdf") == []
+    starts = {text: y for text, _, y in line_starts(tmp_path / "p.pdf")}
+    heading = next(y for text, y in starts.items() if text.startswith("Appendix B"))
+    equation = next(y for text, y in starts.items() if text.strip() == "(1)")  # its number, drawn on its line
+    assert heading < equation  # y counts down the page
 
 
 @pytest.mark.parametrize("columns", [0, -1, True, 1.5])

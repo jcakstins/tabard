@@ -13,16 +13,23 @@ from pathlib import Path
 from ..blocks import Front, Image
 from ..brand import Brand
 from ..pages import Pages, Spot
-from ..webfonts import Fonts, fallbacks
+from ..problems import Problem
+from ..webfonts import Fonts, fallbacks, uncovered_in
 from .html import Markup, asset, head, inline_svg, shared_svg, stylesheet
 
 __all__ = ["write"]
 
 
-def write(front: Front, laid: Mapping[str, Pages], brand: Brand, path: Path, *, mode: str | None, fonts: Fonts) -> None:
+def write(
+    front: Front, laid: Mapping[str, Pages], brand: Brand, path: Path, *, mode: str | None, fonts: Fonts
+) -> list[Problem]:
     """Write the document, laid out in each of the modes of `laid`, to `path` as one HTML page: its pages one under
     another, each a drawing with what it says beside it for screen readers; opening in `mode`, or without one in the
-    reader's own setting; its fonts inside it, or the host's (`fonts`)."""
+    reader's own setting; its fonts inside it, or the host's (`fonts`).
+
+    Returns:
+        The problems of the page written (`webfonts.uncovered_in`).
+    """
     images = {name: pages.document.svg() for name, pages in laid.items()}
     first = next(iter(laid.values()))
     markup = Markup(top=1, first=3, figure=lambda block: "", image=_image_words)  # a page's areas hold no figure
@@ -59,6 +66,7 @@ def write(front: Front, laid: Mapping[str, Pages], brand: Brand, path: Path, *, 
         f":root {{ --page-width: {first.paper[0]:g}; }}\n{asset('proof.css')}</style></head>{body}</html>\n"
     )
     path.write_text(page, encoding="utf-8", newline="\n")  # the same bytes on every system
+    return uncovered_in(page, path.name, brand)
 
 
 def _spot(spot: Spot, markup: Markup) -> str:

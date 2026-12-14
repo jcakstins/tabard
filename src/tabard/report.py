@@ -5,7 +5,7 @@ Dependency direction: the assemble layer, beside `deck`. It imports `outputs` (t
 `source` (to turn what `add` takes into blocks), `brand`, `errors` and `problems`.
 """
 
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
 from types import MappingProxyType
 from typing import Literal
@@ -19,7 +19,7 @@ from .formats import in_pixels, size
 from .layouts import FLOW, TITLES
 from .outputs import docx, paged, web
 from .pages import Pages, lay_out
-from .problems import Problems
+from .problems import Problem, Problems
 from .refs import DEFAULT_STYLE, Bibliography, refuse, resolve
 from .source import as_blocks
 from .webfonts import Fonts, check_fonts
@@ -41,15 +41,16 @@ def _lines(text: Text) -> bool:
 
 def _paged(
     report: "Report", pages: Pages, path: Path, mode: str | None, ppi: float, press: paged.Press, fonts: Fonts
-) -> None:
+) -> Sequence[Problem]:
     paged.write(pages, path, report._brand, ppi=ppi, press=press)  # noqa: SLF001  (its own module)
+    return ()
 
 
 def _web(
     report: "Report", pages: Pages, path: Path, mode: str | None, ppi: float, press: paged.Press, fonts: Fonts
-) -> None:
+) -> Sequence[Problem]:
     summary, blocks = report._resolved()  # noqa: SLF001  (its own module)
-    web.write(
+    return web.write(
         report._front,  # noqa: SLF001  (its own module)
         summary,
         blocks,
@@ -65,11 +66,12 @@ def _web(
 
 def _docx(
     report: "Report", pages: Pages, path: Path, mode: str | None, ppi: float, press: paged.Press, fonts: Fonts
-) -> None:
+) -> Sequence[Problem]:
     docx.write(report._front, pages, report._brand, path, mode=mode or "light")  # noqa: SLF001  (its own module)
+    return ()
 
 
-WRITERS: Mapping[str, Callable[["Report", Pages, Path, str | None, float, paged.Press, Fonts], None]] = (
+WRITERS: Mapping[str, Callable[["Report", Pages, Path, str | None, float, paged.Press, Fonts], Sequence[Problem]]] = (
     MappingProxyType({".pdf": _paged, ".png": _paged, ".svg": _paged, ".html": _web, ".docx": _docx, ".dotx": _docx})
 )
 """The writer of each file suffix `save` takes."""
@@ -358,10 +360,11 @@ class Report:
             if file.suffix.lower() in (".docx", ".dotx"):
                 docx.check_paper((self._paper[0] * POINTS_PER_MM, self._paper[1] * POINTS_PER_MM))
         pages = self._lay_out(mode or "light", press.bleed, guide=press.guide)
+        problems = list(pages.problems)
         for file in files:
             file.parent.mkdir(parents=True, exist_ok=True)
-            WRITERS[file.suffix.lower()](self, pages, file, mode, ppi, press, fonts)
-        return Problems(pages.problems)
+            problems += WRITERS[file.suffix.lower()](self, pages, file, mode, ppi, press, fonts)
+        return Problems(problems)
 
     def _in_pixels(self) -> bool:
         return in_pixels(self._format)

@@ -52,8 +52,7 @@ def _paged(deck: "Deck", pages: Pages, path: Path, mode: str | None, ppi: float,
 
 
 def _slideshow(deck: "Deck", pages: Pages, path: Path, mode: str | None, ppi: float, fonts: Fonts) -> Sequence[Problem]:
-    slideshow.write(deck._front, deck._slides, deck._brand, deck._paper, path, mode=mode, fonts=fonts)  # noqa: SLF001  (its own module)
-    return ()
+    return slideshow.write(deck._front, deck._slides, deck._brand, deck._paper, path, mode=mode, fonts=fonts)  # noqa: SLF001  (its own module)
 
 
 def _pptx(deck: "Deck", pages: Pages, path: Path, mode: str | None, ppi: float, fonts: Fonts) -> Sequence[Problem]:

@@ -431,9 +431,11 @@ def lay_out(
         if spot.text is not None
         for text in shown(spot.text)
     ]
+    # a block on the page's own flow (not in a `columns` block) that spans the columns, or is alone in one, has the text
+    across = {entry["mark"] for entry in laid_blocks if entry["kind"] == "equation" and (entry["wide"] or columns == 1)}
     problems += [
         Problem(
-            "equation wider than its column",
+            f"equation wider than {'the text' if found['mark'] in across else 'its column'}",
             f"page {pages[found['mark']]}, {build.names[found['mark']]}",
             f"needs {found['need']:.0f} pt with its number, has {found['have']:.0f} pt: break it at a `\\`",
         )

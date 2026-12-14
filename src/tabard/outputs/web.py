@@ -18,7 +18,8 @@ from ..blocks import POINTS_PER_MM, Block, FigureBlock, Front, Image, top_level
 from ..brand import Brand, as_svg, variant
 from ..layouts import LINE, Art
 from ..pages import Sheet, Spot
-from ..webfonts import Fonts, fallbacks
+from ..problems import Problem
+from ..webfonts import Fonts, fallbacks, uncovered_in
 from .html import MEDIA_TYPES, Markup, asset, data_table, data_uri, head, inline_svg, mathml, scripts, stylesheet
 
 __all__ = ["write"]
@@ -36,7 +37,7 @@ def write(
     paper: tuple[float, float],
     fonts: Fonts,
     columns: int = 1,
-) -> None:
+) -> list[Problem]:
     """Write the report, on `paper` (its width and height in points), to `path` as one HTML page, its fonts inside it
     or the host's (`fonts`): the title block
     showing `front` where the first of its page layouts (`sheets`) opens with one, then `summary` in a section of its
@@ -48,7 +49,11 @@ def write(
 
     In `columns` columns (a gutter of `[page] gutter` between them) the content runs in them on a screen as wide as the
     paper, one column on a narrower one; the summary and each `wide` block span the page, a figure drawn for the width
-    it spans or its column's."""
+    it spans or its column's.
+
+    Returns:
+        The problems of the page written (`webfonts.uncovered_in`).
+    """
     modes = brand.modes if mode is None else (mode,)
     margin = brand.space("margin", "page") * POINTS_PER_MM
     measure = paper[0] - 2 * margin
@@ -136,6 +141,7 @@ def write(
         f"{body}</html>\n"
     )
     path.write_text(page, encoding="utf-8", newline="\n")  # the same bytes on every system
+    return uncovered_in(page, path.name, brand)
 
 
 def _title_block(front: Front, brand: Brand, modes: Sequence[str], first: Sheet, paper: tuple[float, float]) -> str:

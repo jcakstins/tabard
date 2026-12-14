@@ -31,14 +31,13 @@ from .problems import (
     LINE_ON_TEXT,
     TEXT_ON_EDGE,
     TEXT_ON_TEXT,
-    UNCOVERED,
     Problem,
     Problems,
     meeting,
     shared,
     within,
 )
-from .webfonts import missing_glyphs
+from .webfonts import uncovered_in
 
 if TYPE_CHECKING:
     from playwright.sync_api import Page
@@ -147,8 +146,7 @@ def check(file: Path) -> Problems:
             page.close()
         browser.close()
     problems = [Problem(what, place, _why(states, size)) for (place, what), (states, size) in found.items()]
-    if missing := missing_glyphs(file.read_text(encoding="utf-8")):  # each shows in the reader's fallback font
-        problems.append(Problem(UNCOVERED, file.name, missing))
+    problems += uncovered_in(file.read_text(encoding="utf-8"), file.name)  # each shows in the reader's fallback font
     return Problems(sorted([*problems, *failed], key=str))
 
 

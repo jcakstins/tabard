@@ -17,7 +17,8 @@ from pathlib import Path
 from ..blocks import POINTS_PER_MM, FigureBlock, Front, Image, Slide, top_level
 from ..brand import Brand
 from ..pages import lay_out_deck
-from ..webfonts import Fonts, fallbacks
+from ..problems import Problem
+from ..webfonts import Fonts, fallbacks, uncovered_in
 from .html import Markup, asset, data_table, head, inline_svg, scripts, shared_svg, stylesheet, svg_text
 
 __all__ = ["write"]
@@ -32,10 +33,14 @@ def write(
     *,
     mode: str | None,
     fonts: Fonts,
-) -> None:
+) -> list[Problem]:
     """Write the deck to `path` as one HTML page: `slides` laid out on `paper` (a slide's width and height in points)
     in each of the brand's modes, opening in `mode`, or without one in the reader's own setting; its fonts inside it,
-    or the host's (`fonts`)."""
+    or the host's (`fonts`).
+
+    Returns:
+        The problems of the page written (`webfonts.uncovered_in`).
+    """
     width, height = paper
     modes = brand.modes if mode is None else (mode,)
     layers = {name: lay_out_deck(front, slides, brand, name, paper, layered=True) for name in modes}
@@ -102,6 +107,7 @@ def write(
         f"{asset('slideshow.css')}</style></head>{body}</html>\n"
     )
     path.write_text(page, encoding="utf-8", newline="\n")  # the same bytes on every system
+    return uncovered_in(page, path.name, brand)
 
 
 def _copy(entry: Slide, markup: Markup) -> str:

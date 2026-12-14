@@ -207,6 +207,9 @@
   if summary.len() > 0 and first.title == "cover" { pagebreak() }
 } else if first.title != "cover" { opening() }
 
+// The headings that end the text before a wide block: they go into its span, so it never floats above the heading that
+// introduces it.
+#let carried = ()
 #for (i, b) in doc.blocks.enumerate() {
   if split and i < doc.summary { continue }
   if not split and i == 0 and doc.summary > 0 [#metadata("start") <tabard-summary>]
@@ -217,7 +220,14 @@
   let before = doc.blocks.at(i - 1, default: none)
   let next = doc.blocks.at(i + 1, default: none)
   if split and b.wide {
-    spanning(b.mark, render(b))
+    let lead = carried.map(prose).join()
+    carried = ()
+    spanning(b.mark, { lead; render(b) })
+  } else if split and b.kind == "text" and next != none and next.wide {
+    let n = b.content.len()
+    while n > 0 and b.content.at(n - 1).kind == "heading" { n -= 1 }
+    carried = b.content.slice(n)
+    render(b + (content: b.content.slice(0, n), keep: b.keep.slice(0, n)))
   } else if b.kind == "text" and next != none and next.kind in ("figure", "table") and not (split and next.wide) {
     // what leads into a figure or table moves with it: the text's last paragraph when it leads in (`keep`) and is
     // short, and the headings right above; its room is measured above them

@@ -5,7 +5,7 @@ Dependency direction: the assemble layer, beside `report` and `deck`. It imports
 (the layout), `blocks`, `formats`, `layouts`, `brand`, `errors` and `problems`.
 """
 
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import astuple
 from pathlib import Path
 from types import MappingProxyType
@@ -18,7 +18,7 @@ from .formats import in_pixels, size
 from .layouts import SAMPLE_PHOTO, Layout
 from .outputs import paged, pptx, proof
 from .pages import Pages, lay_out
-from .problems import Problems
+from .problems import Problem, Problems
 from .refs import refuse
 from .webfonts import Fonts, check_fonts
 
@@ -27,28 +27,30 @@ __all__ = ["Document", "sample"]
 
 def _paged(
     document: "Document", pages: Pages, path: Path, mode: str | None, press: paged.Press, ppi: float, fonts: Fonts
-) -> None:
+) -> Sequence[Problem]:
     paged.write(pages, path, document._brand, ppi=ppi, press=press)  # noqa: SLF001  (its own module)
+    return ()
 
 
 def _proof(
     document: "Document", pages: Pages, path: Path, mode: str | None, press: paged.Press, ppi: float, fonts: Fonts
-) -> None:
+) -> Sequence[Problem]:
     brand = document._brand  # noqa: SLF001  (its own module)
     modes = brand.modes if mode is None else (mode,)
     # `pages` are laid out in the mode asked for, else the light one; the others are laid out here
     laid = {name: pages if name == (mode or "light") else document._lay_out(name, 0) for name in modes}  # noqa: SLF001  (its own module)
-    proof.write(document._front, laid, brand, path, mode=mode, fonts=fonts)  # noqa: SLF001  (its own module)
+    return proof.write(document._front, laid, brand, path, mode=mode, fonts=fonts)  # noqa: SLF001  (its own module)
 
 
 def _pptx(
     document: "Document", pages: Pages, path: Path, mode: str | None, press: paged.Press, ppi: float, fonts: Fonts
-) -> None:
+) -> Sequence[Problem]:
     brand = document._brand  # noqa: SLF001  (its own module)
     pptx.write_pages(document._front, pages, brand.pages, brand, path, mode=mode or "light")  # noqa: SLF001  (its own module)
+    return ()
 
 
-WRITERS: Mapping[str, Callable[["Document", Pages, Path, str | None, paged.Press, float, Fonts], None]] = (
+WRITERS: Mapping[str, Callable[["Document", Pages, Path, str | None, paged.Press, float, Fonts], Sequence[Problem]]] = (
     MappingProxyType({".pdf": _paged, ".png": _paged, ".svg": _paged, ".html": _proof, ".pptx": _pptx, ".potx": _pptx})
 )
 """The writer of each file suffix `save` takes."""
@@ -263,10 +265,11 @@ class Document:
             raise InvalidError(
                 f"duplex takes pages in pairs, a front and its back; this document has {len(self._pages)}"
             )
+        problems = list(pages.problems)
         for file in files:
             file.parent.mkdir(parents=True, exist_ok=True)
-            WRITERS[file.suffix.lower()](self, pages, file, mode, press, ppi, fonts)
-        return Problems(pages.problems)
+            problems += WRITERS[file.suffix.lower()](self, pages, file, mode, press, ppi, fonts)
+        return Problems(problems)
 
     def _in_pixels(self) -> bool:
         """Whether the paper is in pixels: the format, else the first page's layout's paper, else the kit's."""

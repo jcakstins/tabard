@@ -130,6 +130,35 @@ def test_a_character_the_page_shows_but_its_fonts_do_not_draw_is_found(tmp_path)
     assert missing_glyphs(page.replace("<h2", f"<p>{planted}</p><h2", 1)) == planted
 
 
+def _approx_report(path: Path) -> list[tb.Problem]:
+    report = tb.Report("Fit")
+    report.add("The exponent n ≈ 11.5 here.")
+    return list(report.save(path))
+
+
+def _approx_deck(path: Path) -> list[tb.Problem]:
+    deck = tb.Deck("Fit")
+    deck.slide("Norton", "- Exponent n ≈ 11.5\n- Second")
+    return list(deck.save(path))
+
+
+def _approx_document(path: Path) -> list[tb.Problem]:
+    cards = tb.Document("Cards")
+    cards.page(layout="card-front", name="Zoë", role="n ≈ 11.5")
+    return list(cards.save(path))
+
+
+@pytest.mark.parametrize("make", [_approx_report, _approx_deck, _approx_document], ids=["report", "deck", "document"])
+def test_saving_a_page_names_the_characters_its_own_fonts_lack_as_the_check_does(make, tmp_path):
+    """A PDF falls back to any font of the brand, so `≈` is drawn there; the page carries the text faces only."""
+    assert [p for p in make(tmp_path / "fit.pdf") if "lack" in p.what] == []
+    found = [p for p in make(tmp_path / "fit.html") if "lack" in p.what]
+    assert [(p.what, p.where, p.why) for p in found] == [
+        ("characters the brand's fonts lack", "fit.html", missing_glyphs((tmp_path / "fit.html").read_text("utf-8")))
+    ]
+    assert "≈" in found[0].why
+
+
 def test_a_page_without_fonts_of_its_own_has_nothing_to_miss():
     assert missing_glyphs(tb.embed(diagram(), width=540, brand=BRAND, fonts="host").html) == ""
 

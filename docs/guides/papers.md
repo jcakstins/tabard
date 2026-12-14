@@ -82,13 +82,14 @@ print(paper.save("paper-columns.pdf", "paper-columns.docx", "paper-columns.html"
   between them). The title block and `summary(...)` span the page; everything else runs in the columns.
 - A figure, image, table or equation fits its column, drawn for its width. `wide=True` on `tb.figure`, `tb.image`,
   `tb.table` or `tb.equation` makes it span all of them (a journal's "figure\*"): it is placed at the top or foot of the
-  page it reaches, so a block that follows may be read before it, a wide equation before a lower-numbered one.
+  page it reaches, so a block that follows may be read before it, a wide equation before a lower-numbered one. The headings that end the text before it go with it.
   In one column `wide` changes nothing, so a script switches `columns=` freely.
 - A table that is longer than a column runs into the next, its header repeated. One too wide for its column is a
   problem (`table wider than its place`): make it `wide`. A wide block taller than a page cannot run on, so it is a
   problem too (`block across the columns taller than a page`): leave `wide` out.
 - Captions, numbering, `@fig:` references and citations work as in one column. A display equation too wide for its
-  column is reported (`equation wider than its column`): break it at a `\`, or make it `wide`.
+  column is reported (`equation wider than its column`): break it at a `\`, or make it `wide`; one too wide for the
+  text is `equation wider than the text`: break it.
 - `tb.columns(...)` is something else: a row of cards or figures in the flow.
 
 ## What each file does

@@ -22,6 +22,7 @@ from typing import Literal
 from . import engine
 from .brand import Brand
 from .errors import InvalidError, unknown
+from .problems import UNCOVERED, Problem
 
 __all__ = [
     "ALWAYS",
@@ -35,6 +36,7 @@ __all__ = [
     "generic",
     "missing_glyphs",
     "quoted",
+    "uncovered_in",
 ]
 
 Fonts = Literal["embedded", "host"]
@@ -165,6 +167,25 @@ def missing_glyphs(page: str) -> str:
     drawn = set().union(*(engine.font_characters(file) for file in files))
     shown = _Shown(page).characters
     return "".join(sorted(char for char in shown if char not in drawn and not char.isspace() and char.isprintable()))
+
+
+def uncovered_in(page: str, where: str, brand: Brand | None = None) -> list[Problem]:
+    """What a saved page `page` (named `where`) says of the characters its fonts do not draw (`missing_glyphs`): one
+    problem naming them, or none. `tabard check` and each writer of a page say it alike. A writer gives its `brand`:
+    a character none of the brand's fonts draws is the layout's problem already (`pages`), so only what the brand
+    draws and the page does not carry is said here (a PDF falls back to the brand's other fonts, a page does not).
+
+    Returns:
+        The problems, at most one.
+    """
+    missing = missing_glyphs(page)
+    if brand is not None:
+        missing = "".join(
+            char
+            for char, lack in zip(missing, engine.uncovered(list(missing), brand.font_files), strict=True)
+            if not lack
+        )
+    return [Problem(UNCOVERED, where, missing)] if missing else []
 
 
 def _picked(
