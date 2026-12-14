@@ -141,7 +141,9 @@ def write(front: Front, pages: Pages, brand: Brand, path: Path, *, mode: str) ->
     `mode`: its title block showing `front`, then its blocks in order."""
     report = _Report(front, pages, brand, mode)
     opening, over = report.title_block()
-    blocks, broken = "", False
+    # the content as sections of one or several columns, the summary and each wide block across the page
+    sections: list[tuple[int, str]] = [(1, "")]
+    broken = False
     for index, placed in enumerate(pages.placed):
         if isinstance(placed.block, PageBreak):
             broken = True  # the next block starts a page; as Typst's weak break, none at the end, two make one
@@ -151,13 +153,21 @@ def write(front: Front, pages: Pages, brand: Brand, path: Path, *, mode: str) ->
         before = report.section if index in (0, pages.summary) else report.gap
         if not index and pages.sheets[0].title in ("cover", None):
             before = 0  # no title block over it (a cover's on a page of its own): at the flow's top, as Typst sets it
+        across = index < pages.summary or getattr(placed.block, "wide", False)
+        count = 1 if across else pages.columns
+        if sections[-1][0] != count:
+            sections.append((count, ""))
+        xml = ""
         if broken or summary:
-            blocks += PAGE_BREAK
+            xml += PAGE_BREAK
             before, over = 0, SEPARATOR  # at a page's top, as Typst: no space above
             broken = False
-        blocks += report.block(placed, report.width, before=before, over=over)
+        xml += report.block(placed, report.width if across else report.column, before=before, over=over)
+        sections[-1] = (count, sections[-1][1] + xml)
         over = report.end(placed)
-    report.finish(path, opening, blocks)
+    if not sections[0][1] and len(sections) > 1 and pages.sheets[0].title == "cover":
+        sections.pop(0)  # no summary after a cover: the columns' section is the first
+    report.finish(path, opening, sections)
 
 
 @dataclass(frozen=True)
@@ -226,6 +236,7 @@ class _Report:
         )
         self.paper = self.pages.paper
         self.width = self.pages.sheets[0].flow.width
+        self.column = (self.width - (self.pages.columns - 1) * self.pages.gutter) / self.pages.columns
         blocks = [placed.block for placed in self.pages.placed]
         self.maths = pictures_of_maths(self.brand, blocks, size=self.text.size, ink=self.text.color)
         self.top = top_level(blocks)
@@ -1351,11 +1362,12 @@ class _Report:
         runs = ("".join(self.run(run, voice, name) for run in cast(Paragraph | Heading, item).runs) for item in items)
         return [line for words in runs for line in words.split(BREAK)]
 
-    def finish(self, path: Path, title: str, blocks: str) -> None:
-        """The document (the title block `title`, then `blocks`), its styles, numbering, settings, theme, headers and
-        footers; the package written to `path`. A cover is a section of its own, its title block at its foot, with the
-        first header and footer; the content's section has the later ones. Without one, a section's first page has
-        the first ones.
+    def finish(self, path: Path, title: str, sections: Sequence[tuple[int, str]]) -> None:
+        """The document (the title block `title`, then `sections`, each its number of columns and its blocks), its
+        styles, numbering, settings, theme, headers and footers; the package written to `path`. A cover is a section
+        of its own, its title block at its foot, with the first header and footer; the content's first section has
+        the later ones, the sections after it (continuous, on the page the last ends on) take them from it. Without a
+        cover, the first section's first page has the first ones.
         """
         package, part = self.package, "word/document.xml"
         package.relate("", part, "officeDocument")
@@ -1392,14 +1404,35 @@ class _Report:
             f'<w:pgMar w:top="{top}" w:right="{right}" w:bottom="{bottom}" w:left="{left}" w:header="{header}" '
             f'w:footer="{footer}" w:gutter="0"/>'
         )
+        space = _twips(self.pages.gutter)
+
+        def section(columns: int, refs: str, *, first_page: bool = False, continuous: bool = False) -> str:
+            """A section's properties: its header and footer `refs`, how it starts, the page, its `columns`."""
+            start = '<w:type w:val="continuous"/>' * continuous
+            cols = f'<w:cols w:num="{columns}" w:space="{space}"/>' * (columns > 1)
+            return f"<w:sectPr>{refs}{start}{sheet}{cols}{'<w:titlePg/>' * first_page}</w:sectPr>"
+
+        # a section ends with a paragraph a point tall that holds its properties (under a cover's title block too)
+        tall = f'w:line="{_twips(SEPARATOR)}" w:lineRule="exact"'
         if first.title == "cover":
-            # the cover's section ends with a paragraph a point tall, under the title block at the cover's foot
-            cover = f"<w:sectPr>{references(1, 'default')}{sheet}</w:sectPr>"
-            tall = f'w:line="{_twips(SEPARATOR)}" w:lineRule="exact"'
-            title += f'<w:p><w:pPr><w:spacing w:before="0" w:after="0" {tall}/>{cover}</w:pPr></w:p>'
-            page = f"<w:sectPr>{references(2, 'default')}{sheet}</w:sectPr>"
+            ending = section(1, references(1, "default"))
+            title += f'<w:p><w:pPr><w:spacing w:before="0" w:after="0" {tall}/>{ending}</w:pPr></w:p>'
+            opening = references(2, "default")
         else:
-            page = f"<w:sectPr>{references(1, 'first')}{references(2, 'default')}{sheet}<w:titlePg/></w:sectPr>"
+            opening = references(1, "first") + references(2, "default")
+        blocks = ""
+        for number, (columns, content) in enumerate(sections):
+            properties = section(
+                columns,
+                opening if number == 0 else "",
+                first_page=number == 0 and first.title != "cover",
+                continuous=number > 0,
+            )
+            if number < len(sections) - 1:
+                blocks += f'{content}<w:p><w:pPr><w:spacing w:before="0" w:after="0" {tall}/>{properties}</w:pPr></w:p>'
+            else:
+                blocks += content
+                page = properties
         paper = self.brand.color("background", self.mode)
         # a page colour only for paper that is not white, Word's own: none to print or to switch off
         background, shown = (

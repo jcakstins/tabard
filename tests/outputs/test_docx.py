@@ -1131,3 +1131,58 @@ def test_an_inline_equation_picture_holds_all_its_ink(tmp_path):
             "right": alpha.crop((width - 1, 0, width, height)),
         }
         assert {name for name, edge in edges.items() if edge.getbbox() is not None} == set(), picture.size
+
+
+def sections_of(path: Path) -> list[tuple[int, str, str]]:
+    """Each section of the document in order: its number of columns, how it starts, and the text its blocks hold."""
+    body = xml(parts(path)["word/document.xml"]).find(f"{W}body")
+    assert body is not None
+    found, text = [], ""
+    for child in body:
+        text += "".join(t.text or "" for t in child.iter(f"{W}t"))
+        properties = (
+            child.find(f"{W}pPr/{W}sectPr") if child.tag == f"{W}p" else child if child.tag == f"{W}sectPr" else None
+        )
+        if properties is not None:
+            cols = properties.find(f"{W}cols")
+            kind = properties.find(f"{W}type")
+            found.append(
+                (
+                    int(cols.attrib[f"{W}num"]) if cols is not None else 1,
+                    kind.attrib[f"{W}val"] if kind is not None else "",
+                    text,
+                )
+            )
+            text = ""
+    return found
+
+
+def test_a_report_in_columns_is_sections_of_columns_with_the_wide_blocks_across_the_page(tmp_path):
+    report = tb.Report("Paper", title_block="plain", columns=2)
+    report.summary("Abstract words.")
+    report.add(
+        "Before words.",
+        tb.table([{"k": "Wide cell"}], caption="Across caption", wide=True),
+        "After words.",
+    )
+    assert report.save(tmp_path / "r.docx") == []
+    found = sections_of(tmp_path / "r.docx")
+    assert [(count, kind) for count, kind, _ in found] == [
+        (1, ""),
+        (2, "continuous"),
+        (1, "continuous"),
+        (2, "continuous"),
+    ]
+    assert "Abstract words." in found[0][2]
+    assert "Paper" in found[0][2]  # the title block is in the first section, across the page
+    assert [text for _, _, text in found[1:]] == ["Before words.", "kWide cellAcross caption", "After words."]
+    body = xml(parts(tmp_path / "r.docx")["word/document.xml"])
+    gutter = {cols.attrib[f"{W}space"] for cols in body.iter(f"{W}cols")}
+    assert gutter == {str(round(tb.Brand.load().page.gutter / 25.4 * 1440))}  # the kit's gutter in twips
+
+
+def test_a_report_in_one_column_is_one_section(tmp_path):
+    report = tb.Report("Paper", title_block="plain")
+    report.add("Words.", tb.table([{"k": "v"}], wide=True))
+    report.save(tmp_path / "r.docx")
+    assert [(count, kind) for count, kind, _ in sections_of(tmp_path / "r.docx")] == [(1, "")]
