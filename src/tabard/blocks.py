@@ -580,8 +580,16 @@ def cell_look(text: str) -> tuple[Tone | None, bool]:
 
 
 def cell_runs(text: str) -> tuple[Run, ...]:
-    """The runs of a table cell: those of a Markdown cell (`table(..., markdown=True)`), else its text as one run."""
-    return text.runs if isinstance(text, Cell) and text.runs is not None else (Run(text),)
+    """The runs of a table cell: those of a Markdown cell (`table(..., markdown=True)`), else its text as one run. A
+    number's sign is shown as a minus (U+2212), not a hyphen; the cell's text, which a CSV download carries, is not
+    changed.
+
+    Returns:
+        The runs.
+    """
+    if isinstance(text, Cell) and text.runs is not None:
+        return text.runs
+    return (Run(text.replace("-", "\u2212") if NUMBER.fullmatch(text) else text),)
 
 
 def table(

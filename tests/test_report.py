@@ -1388,6 +1388,19 @@ def test_maths_that_starts_with_a_digit_is_maths_and_a_price_is_text(source, dol
     assert pdf_text(tmp_path / "digits.pdf").count("$") == dollars
 
 
+def test_a_negative_number_in_a_table_is_shown_with_a_minus_sign_and_other_hyphens_stay(tmp_path, pdf_text):
+    report = tb.Report("Signs")
+    report.add(tb.table([{"T (°C)": -73.6, "Rate": "-5 %", "Note": "a-b", "Range": "10-20"}], caption="Signs"))
+    assert report.save(tmp_path / "signs.pdf", tmp_path / "signs.html") == []
+    html = (tmp_path / "signs.html").read_text(encoding="utf-8")
+    shown = pdf_text(tmp_path / "signs.pdf")
+    for cell in ("\u221273.6", "\u22125 %", "a-b", "10-20"):
+        assert cell in shown
+        assert f">{cell}</td>" in html
+    assert "-73.6" not in shown
+    assert "%0D%0A-73.6%2C-5" in html, "the CSV download keeps the hyphen: a spreadsheet reads it"
+
+
 def wide_equation() -> str:
     """A polynomial of 59 terms, one display line far wider than any column (the journal's case, entry 11)."""
     return "y = " + " + ".join(f"a_{n} x^{n}" for n in range(1, 60))
