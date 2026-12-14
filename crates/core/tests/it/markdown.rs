@@ -439,3 +439,66 @@ fn maths_that_is_refused_in_text_names_the_text_around_it() {
         other => unreachable!("{other:?}"),
     }
 }
+
+/// A footnote mark becomes an inline `footnote` node holding the blocks of its definition; the definition itself is
+/// not a block of the document.
+#[test]
+fn a_footnote_mark_holds_the_blocks_of_its_definition() {
+    assert_eq!(
+        parsed("Claim[^a] stands.\n\n[^a]: First note.\n\n    Second paragraph."),
+        vec![paragraph(vec![
+            text("Claim"),
+            node(
+                "footnote",
+                vec![
+                    paragraph(vec![text("First note.")]),
+                    paragraph(vec![text("Second paragraph.")])
+                ]
+            ),
+            text(" stands."),
+        ])]
+    );
+}
+
+/// A footnote is Markdown inside: emphasis and links in its body keep their nodes.
+#[test]
+fn a_footnote_body_is_markdown() {
+    let tree = parsed("x[^n]\n\n[^n]: *Note* and [a page](https://example.com).");
+    let [Node { children, .. }] = tree.as_slice() else {
+        unreachable!("one paragraph")
+    };
+    let kinds: Vec<_> = children[1].children[0]
+        .children
+        .iter()
+        .map(|child| child.kind)
+        .collect();
+    assert_eq!(kinds, ["emphasis", "text", "link", "text"]);
+}
+
+/// A bracket that is not a footnote mark (no definition for it) stays text, as `[^abc]` in a pattern does.
+#[test]
+fn a_mark_without_a_definition_stays_text() {
+    assert_eq!(parsed("a[^1] b"), vec![paragraph(vec![text("a[^1] b")])]);
+}
+
+/// A footnote defined and not used, used twice, or used inside a footnote is refused naming its label.
+#[test]
+fn a_footnote_that_is_unused_repeated_or_nested_is_refused_naming_it() {
+    let rows = [
+        ("unused", "No mark.\n\n[^lost]: Nobody points here."),
+        ("twice", "a[^twice] b[^twice]\n\n[^twice]: One note."),
+        ("nested", "a[^outer]\n\n[^outer]: inside[^inner]\n\n[^inner]: deeper"),
+        ("a list", "a[^bullets]\n\n[^bullets]: - one\n    - two"),
+    ];
+    for (name, markdown) in rows {
+        let Err(Error::Markdown(message)) = parse_markdown(markdown) else {
+            unreachable!("{name}: refused");
+        };
+        assert!(
+            ["lost", "twice", "inner", "bullets"]
+                .iter()
+                .any(|label| message.contains(label)),
+            "{name}: {message}"
+        );
+    }
+}

@@ -8,8 +8,8 @@ use crate::Error;
 ///
 /// Kinds: `paragraph`, `heading` (`level`, and `id` when the heading ends in exactly `{#id}`), `list` (`ordered`),
 /// `item`, `strong`, `emphasis`, `code` (its text), `math` (its Typst math source, checked like `check_math`), `code_block` (its text, and `lang` when the fence names one),
-/// `link` (`url`; an email autolink's starts `mailto:`), `text` (its text), `line_break`, `quote`, `rule`, and for a
-/// pipe table `table` (a `table_head`, then `table_row`s, each of `table_cell`s holding inline nodes). Only `code`,
+/// `link` (`url`; an email autolink's starts `mailto:`), `text` (its text), `line_break`, `quote`, `rule`, `footnote`
+/// (a note's mark, holding the paragraphs of its note), and for a pipe table `table` (a `table_head`, then `table_row`s, each of `table_cell`s holding inline nodes). Only `code`,
 /// `math`, `code_block` and `text` have text; only containers have children.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Node {
@@ -26,7 +26,7 @@ pub struct Node {
 /// The value of a [`Node`] attribute.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Attr {
-    /// A heading's `id`, a code block's `lang`, a link's `url`.
+    /// A heading's `id`, a code block's `lang`, a link's `url`, a footnote's `label` (while parsing only).
     Text(String),
     /// A heading's `level`, 1 to 6.
     Int(u8),
@@ -42,7 +42,9 @@ const NESTING: usize = 64;
 /// (`#results`) or a path; any other (`javascript:`, `data:`, `file:`) is one a reader's browser would run or open.
 const LINK_SCHEMES: [&str; 4] = ["http", "https", "mailto", "tel"];
 
-const OPTIONS: Options = Options::ENABLE_TABLES.union(Options::ENABLE_MATH);
+const OPTIONS: Options = Options::ENABLE_TABLES
+    .union(Options::ENABLE_MATH)
+    .union(Options::ENABLE_FOOTNOTES);
 
 /// Whether the `$` pair around `source` (closing before `after`) is a price rather than maths, when it opens on a digit
 /// (`$5 and US$ 5`): a `$` inside it, a digit right after its closing `$` (`US$5 or US$6`), or a source that is no
@@ -88,12 +90,14 @@ fn prices_are_text(text: &str) -> std::borrow::Cow<'_, str> {
 /// Promises: everything that is not Markdown syntax comes back as literal text, raw HTML included (`Vec<u8>` is text),
 /// and so do braces ending a heading other than exactly `{#id}` (`## Results {2024}`); adjacent text is one node; a
 /// soft line break is a space; no node is nested deeper than `NESTING` (64); a link's scheme, if it has one, is one of
-/// `LINK_SCHEMES` (http, https, mailto, tel).
+/// `LINK_SCHEMES` (http, https, mailto, tel). A footnote mark (`text[^1]`) is a `footnote` node holding the paragraphs of
+/// its definition (`[^1]: note`, in the same text), which is not a block of its own; a mark with no definition is text.
 ///
 /// # Errors
 ///
 /// [`Error::Markdown`] naming the image for a Markdown image (`![alt](src)`), naming the link for a link to another
-/// scheme, and for nesting deeper than `NESTING`.
+/// scheme, for nesting deeper than `NESTING`, and naming the label of a footnote defined and not used, used twice, used
+/// inside a footnote, or holding more than paragraphs.
 pub fn parse_markdown(text: &str) -> Result<Vec<Node>, Error> {
     let text = prices_are_text(text);
     let mut open = vec![node("root")];
@@ -147,13 +151,103 @@ pub fn parse_markdown(text: &str) -> Result<Vec<Node>, Error> {
                     "a display equation `$$..$$` in text: make it a block with the `equation` function".to_owned(),
                 ));
             }
+            Event::FootnoteReference(name) => add(
+                &mut open,
+                Node {
+                    attrs: vec![("label", Attr::Text(name.into_string()))],
+                    ..node("footnote")
+                },
+            ),
             Event::HardBreak => add(&mut open, node("line_break")),
             Event::Rule => add(&mut open, node("rule")),
             // the other events need an option this parser does not turn on
-            other => return Err(Error::Markdown(format!("unsupported Markdown: {other:?}"))),
+            other @ Event::TaskListMarker(_) => {
+                return Err(Error::Markdown(format!("unsupported Markdown: {other:?}")));
+            }
         }
     }
-    Ok(open.pop().map(|root| root.children).unwrap_or_default())
+    let mut tree = open.pop().map(|root| root.children).unwrap_or_default();
+    attach_footnotes(&mut tree)?;
+    Ok(tree)
+}
+
+/// The text of the label a footnote mark or definition names.
+fn label(node: &Node) -> String {
+    node.attrs
+        .iter()
+        .find_map(|(name, value)| match value {
+            Attr::Text(label) if *name == "label" => Some(label.clone()),
+            _ => None,
+        })
+        .unwrap_or_default()
+}
+
+/// Takes the footnote definitions out of `tree` and puts each one's blocks into the mark that points at it.
+fn attach_footnotes(tree: &mut Vec<Node>) -> Result<(), Error> {
+    let (definitions, rest): (Vec<_>, Vec<_>) = std::mem::take(tree)
+        .into_iter()
+        .partition(|node| node.kind == "footnote_definition");
+    *tree = rest;
+    let mut notes: Vec<(String, Vec<Node>)> = definitions
+        .into_iter()
+        .map(|definition| (label(&definition), definition.children))
+        .collect();
+    fill(tree, &mut notes)?;
+    match notes.first() {
+        Some((unused, _)) => Err(Error::Markdown(format!(
+            "the footnote [^{unused}] is defined and no text points to it: add the mark [^{unused}] where it belongs"
+        ))),
+        None => Ok(()),
+    }
+}
+
+/// Each footnote mark in `nodes` holds its note, taken from `defs`.
+fn fill(nodes: &mut [Node], defs: &mut Vec<(String, Vec<Node>)>) -> Result<(), Error> {
+    for node in nodes {
+        if node.kind == "footnote" {
+            let name = label(node);
+            let Some(at) = defs.iter().position(|(label, _)| *label == name) else {
+                return Err(Error::Markdown(format!(
+                    "the footnote [^{name}] is pointed to twice: a note has one mark"
+                )));
+            };
+            node.children = defs.remove(at).1;
+            node.attrs.clear();
+            if node.children.is_empty() {
+                return Err(Error::Markdown(format!(
+                    "the footnote [^{name}] is empty: write its note"
+                )));
+            }
+            if let Some(other) = node.children.iter().find(|child| child.kind != "paragraph") {
+                return Err(Error::Markdown(format!(
+                    "the footnote [^{name}] holds a {}: a note is paragraphs of text",
+                    other.kind
+                )));
+            }
+            if let Some(inner) = node.children.iter().find_map(find_mark) {
+                return Err(Error::Markdown(format!(
+                    "the footnote [^{name}] holds the mark [^{inner}]: a note has no defs of its own"
+                )));
+            }
+        } else if node.kind == "footnote_definition" {
+            return Err(Error::Markdown(format!(
+                "the footnote [^{}] is defined inside a list or a quote: define it on a line of its own",
+                label(node)
+            )));
+        } else {
+            fill(&mut node.children, defs)?;
+        }
+    }
+    Ok(())
+}
+
+/// The label of the first footnote mark in `node`, which may be `node`.
+fn find_mark(node: &Node) -> Option<String> {
+    if node.kind == "footnote" {
+        Some(label(node))
+    } else {
+        node.children.iter().find_map(find_mark)
+    }
 }
 
 /// `error` of the maths at `range` in `text`, saying where: the text around it (a few words each side).
@@ -199,6 +293,10 @@ fn opened(tag: Tag<'_>) -> Result<Node, Error> {
             ..node("list")
         },
         Tag::Item => node("item"),
+        Tag::FootnoteDefinition(name) => Node {
+            attrs: vec![("label", Attr::Text(name.into_string()))],
+            ..node("footnote_definition")
+        },
         // a column's alignment is not kept: tabard aligns a column of numbers right, as it does every table
         Tag::Table(_) => node("table"),
         Tag::TableHead => node("table_head"),
