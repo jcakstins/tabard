@@ -52,6 +52,14 @@ grouped and spelled `e q`, since a run of letters is a name), `sqrt(3/2 s)`, `in
 the in-text form and the reference list both follow it. `tb.references(heading="References")` lists the cited entries, in
 the style's order. An unknown key or style is a `CitationError` naming the allowed values.
 
+Known limits of the citation engine (hayagriva 0.10.1), not tabard's to fix:
+
+- `elsevier-harvard` joins single citations in a group with a comma, not a semicolon: "(Lemaitre and Chaboche, 1990,
+  Rabotnov, 1969)" (hayagriva issue #379).
+- `apa` prints a year-only date of a web page or `@misc` entry as "(2019,)" (fixed in hayagriva after 0.10.1).
+- `elsevier-harvard` can print a double full stop before a DOI or URL; `ieee` keeps a comma outside the closing quote of
+  a title that ends in maths.
+
 ## Cross-references
 
 `label=` on `tb.equation`, `tb.table`, `tb.figure` and `tb.image` numbers the block; its prefix says the kind: `eq:`, `fig:`,
