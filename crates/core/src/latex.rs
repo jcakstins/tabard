@@ -69,9 +69,8 @@ fn command(letters: &[char], at: &mut usize, base: &Piece, text: &mut String, ou
     }
     let name: String = letters[start..*at].iter().collect();
     // a space ends a command name and is not text
-    while letters.get(*at) == Some(&' ') && !matches!(name.as_str(), "emph" | "textit") {
+    if letters.get(*at) == Some(&' ') && !matches!(name.as_str(), "emph" | "textit") {
         *at += 1;
-        break;
     }
     if let Some(symbol) = symbol(&name) {
         text.push(symbol);
