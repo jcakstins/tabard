@@ -1,6 +1,8 @@
 """`tabard.refs.resolve`: the numbers, cross-references and citations a report writes out, through the blocks a
 user makes. The oracles are the reference guides of the styles (see crates/core/tests/it/citations.rs) and counting."""
 
+import re
+import zipfile
 from pathlib import Path
 
 import pytest
@@ -285,3 +287,40 @@ def test_a_document_refuses_a_citation(tmp_path):
     document = tb.Document("Cards")
     with pytest.raises(InvalidError, match="belong to a Report"):
         document.page(layout="card-front", name="[@smith2010]", role="Chair")
+
+
+@pytest.fixture
+def captioned(bib, tmp_path):
+    """A report whose figure and table captions refer to an equation and cite a work: the journal's repro, saved as PDF,
+    HTML and Word."""
+    report = tb.Report("Creep", bibliography=bib, citation_style="apa")
+    report.add(
+        tb.equation("a = b", label="eq:a"),
+        tb.table([["a", "b"]], columns=["x", "y"], caption="fits as @eq:a [@smith2010]", label="tbl:t"),
+        tb.table([["c", "d"]], columns=["x", "y"], caption="plain", label="tbl:u"),
+        tb.references(),
+    )
+    for kind in ("pdf", "html", "docx"):
+        report.save(tmp_path / f"captioned.{kind}")
+    return tmp_path
+
+
+def test_a_caption_resolves_a_cross_reference_and_a_citation_in_every_writer(captioned, pdf_text):
+    expected = "Table 1. fits as Eq. (1) (Smith et al., 2010)"
+    assert expected in pdf_text(captioned / "captioned.pdf")
+    assert expected in re.sub(r"<[^>]+>", "", (captioned / "captioned.html").read_text(encoding="utf-8"))
+    with zipfile.ZipFile(captioned / "captioned.docx") as package:
+        words = re.sub(r"<[^>]+>", "", package.read("word/document.xml").decode("utf-8"))
+    assert expected in words
+    for kind in ("pdf", "html", "docx"):
+        assert "@eq:a" not in (captioned / f"captioned.{kind}").read_bytes().decode("utf-8", "ignore")
+
+
+def test_a_work_cited_only_in_a_caption_is_cited(bib):
+    blocks = resolve([table([["a"]], columns=["x"], caption="see [@smith2010]"), references()], Bibliography.load(bib))
+    assert "J. A. J. Smith, J. Doe" in "".join(run.text for item in blocks[1].content for run in item.runs)  # type: ignore[union-attr]
+
+
+def test_a_caption_with_a_label_nobody_has_is_refused_naming_it(bib):
+    with pytest.raises(InvalidError, match="eq:nope"):
+        resolve([table([["a"]], columns=["x"], caption="see @eq:nope")], Bibliography.load(bib))

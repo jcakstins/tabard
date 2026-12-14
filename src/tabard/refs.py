@@ -34,6 +34,7 @@ from .blocks import (
     Table,
     Text,
     Xref,
+    caption_runs,
 )
 from .errors import CitationError, InvalidError, unknown
 
@@ -216,8 +217,17 @@ def _each_run[B: (Block | Prose)](block: B, change: Callable[[tuple[Run, ...]], 
             return replace(block, items=tuple(_each_run(item, change) for item in block.items))
         case Table():
             rows = tuple(tuple(_cell(item, change) for item in row) for row in block.rows)
-            return replace(block, rows=rows)
+            return replace(block, rows=rows, caption=_caption(block.caption, change))
+        case FigureBlock() | Image():
+            return replace(block, caption=_caption(block.caption, change))
     return block
+
+
+def _caption(caption: str | None, change: Callable[[tuple[Run, ...]], tuple[Run, ...]]) -> str | None:
+    """A caption with `change` applied to its runs, read back as text: a caption is one plain line."""
+    if caption is None:
+        return None
+    return "".join(run.text for run in change(caption_runs(caption)))
 
 
 def _cell(cell: str, change: Callable[[tuple[Run, ...]], tuple[Run, ...]]) -> str:
@@ -240,16 +250,16 @@ class _Rewrite:
         match block:
             case Equation() if block.label is not None:
                 return replace(block, number=self.numbers[block.label])
-            case FigureBlock() | Image() | Table() if block.label is not None:
-                kind, number = block.label.partition(":")[0], self.numbers[block.label]
-                caption = f"{CAPTION[kind]} {number}." + (f" {block.caption}" if block.caption else "")
-                return replace(block, caption=caption)
             case References():
                 return self.bibliography(block)
             case Columns():
                 return replace(block, items=tuple(self.block(item) for item in block.items))
         changed = _each_run(block, self.runs)
         assert isinstance(changed, Block)  # noqa: S101  (a block stays one)
+        if isinstance(changed, FigureBlock | Image | Table) and changed.label is not None:
+            kind, number = changed.label.partition(":")[0], self.numbers[changed.label]
+            caption = f"{CAPTION[kind]} {number}." + (f" {changed.caption}" if changed.caption else "")
+            return replace(changed, caption=caption)
         return changed
 
     def runs(self, runs: tuple[Run, ...]) -> tuple[Run, ...]:

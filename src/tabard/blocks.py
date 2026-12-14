@@ -49,6 +49,7 @@ __all__ = [
     "Text",
     "Xref",
     "as_block",
+    "caption_runs",
     "card",
     "cell",
     "cell_look",
@@ -391,6 +392,19 @@ def _refs(text: str, style: Run) -> Iterator[Run]:
             yield replace(style, text=word, ref=Xref(word[1:]))
     if at < len(text):
         yield replace(style, text=text[at:])
+
+
+def caption_runs(caption: str) -> tuple[Run, ...]:
+    """The runs of a caption: its text, each citation and cross-reference a run of its own that marks it, as in a
+    paragraph.
+
+    Returns:
+        The runs, in order.
+
+    Raises:
+        InvalidError: a `[@` that starts no citation.
+    """
+    return tuple(_refs(caption, Run("")))
 
 
 def _cited(part: str) -> tuple[str, str | None]:
