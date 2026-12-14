@@ -6,6 +6,7 @@ Dependency direction: the assemble layer, beside `report`. It imports `outputs` 
 """
 
 from collections.abc import Callable, Mapping, Sequence
+from dataclasses import astuple
 from pathlib import Path
 from types import MappingProxyType
 from typing import Literal
@@ -126,6 +127,7 @@ class Deck:
             BrandError: the brand cannot be found or fails its checks.
         """
         self._front = front(title, author=author, date=date, footer=footer)
+        refuse((), "a deck", plain=astuple(self._front))
         self._format = format
         self._paper = points(format)
         self._brand = Brand.load(brand)
@@ -161,8 +163,8 @@ class Deck:
 
         Raises:
             InvalidError: the brand has no such layout, the layout has no such area or no body for items, an area
-                it needs is missing, the slide fills none of its areas, a text is blank, or an item is a page
-                break (a slide is one page).
+                it needs is missing, the slide fills none of its areas, a text is blank or holds a citation or a
+                cross-reference (a report's), or an item is a page break (a slide is one page).
             TypeError: an area is given what it does not take, or an item is not a block, Markdown or a figure.
             MarkdownError: a string holds a Markdown image; use `image(path, alt=...)`.
         """
@@ -184,7 +186,7 @@ class Deck:
             MappingProxyType(filled),
             None if notes is None else markdown(words("notes", notes)),
         )
-        refuse((*slide.blocks, *(() if slide.notes is None else (slide.notes,))), "a deck")
+        refuse((*slide.blocks, *(() if slide.notes is None else (slide.notes,))), "a deck", plain=(title,))
         self._slides.append(slide)
 
     def save(  # noqa: V105  (public API)

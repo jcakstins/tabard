@@ -124,6 +124,22 @@ def test_speaker_notes_stay_off_the_slides(tmp_path, pdf_text):
     assert "launch crew" not in text
 
 
+@pytest.mark.parametrize(
+    "build",
+    [
+        pytest.param(lambda: tb.Deck("d").slide("Creep follows Norton [@norton1929]"), id="a slide's title"),
+        pytest.param(lambda: tb.Deck("d").slide("T", "see [@norton1929]"), id="a slide's text"),
+        pytest.param(lambda: tb.Deck("d").slide("T", "see @eq:a"), id="a cross-reference"),
+        pytest.param(lambda: tb.Deck("d", footer="after [@norton1929]"), id="the footer"),
+        pytest.param(lambda: tb.Deck("d [@norton1929]"), id="the deck's title"),
+        pytest.param(lambda: tb.Document("d [@norton1929]"), id="a document's title"),
+    ],
+)
+def test_a_citation_or_cross_reference_in_a_deck_or_document_is_refused_wherever_it_stands(build):
+    with pytest.raises(tb.InvalidError, match="belong to a Report"):
+        build()
+
+
 def test_light_and_dark_give_the_same_slides_and_text(tmp_path, pdf_text):
     deck = a_deck()
     deck.save(tmp_path / "light.pdf")

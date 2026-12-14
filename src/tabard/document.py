@@ -6,6 +6,7 @@ Dependency direction: the assemble layer, beside `report` and `deck`. It imports
 """
 
 from collections.abc import Callable, Mapping
+from dataclasses import astuple
 from pathlib import Path
 from types import MappingProxyType
 from typing import Literal
@@ -96,6 +97,7 @@ class Document:
             BrandError: the brand cannot be found or fails its checks.
         """
         self._front = front(title, author=author, date=date)
+        refuse((), "a document", plain=astuple(self._front))
         loaded = Brand.load(brand)
         self._brand = loaded.plain if plain else loaded
         self._format = format

@@ -7,7 +7,8 @@ Writers get blocks that need nothing more: they never see a reference.
 Dependency direction: the describe layer, beside `source`. It imports `blocks`, `engine` and `errors`.
 """
 
-from collections.abc import Callable, Iterator, Sequence
+import re
+from collections.abc import Callable, Iterable, Iterator, Sequence
 from dataclasses import dataclass, replace
 from functools import partial
 from pathlib import Path
@@ -15,6 +16,8 @@ from typing import Literal
 
 from . import engine
 from .blocks import (
+    CITATION,
+    CROSS_REFERENCE,
     Block,
     Card,
     Cell,
@@ -117,8 +120,9 @@ def resolve(blocks: Sequence[Block], bibliography: Bibliography | None) -> tuple
     return tuple(rewrite.block(block) for block in blocks)
 
 
-def refuse(blocks: Sequence[Block], where: str) -> None:
-    """Refuse `blocks` that hold what only a report writes out: a citation, a cross-reference, a label, `references()`.
+def refuse(blocks: Sequence[Block], where: str, plain: Iterable[str | None] = ()) -> None:
+    """Refuse `blocks` that hold what only a report writes out: a citation, a cross-reference, a label, `references()`;
+    and the `plain` texts (a title, a footer: shown as written) that read as a citation or a cross-reference.
 
     Raises:
         InvalidError: naming the first, and that `where` (a deck, a document) has no numbers or bibliography.
@@ -127,6 +131,9 @@ def refuse(blocks: Sequence[Block], where: str) -> None:
     for block in blocks:
         _each_run(block, partial(_collect_references, found=found))
     named = [run.text for run in found[:1]]
+    named += [
+        word[0] for text in plain if text and (word := re.search(f"{CITATION.pattern}|{CROSS_REFERENCE.pattern}", text))
+    ][:1]
     named += [block.label for block in _labelled(blocks) if block.label][:1]
     named += ["references()" for block in _flat(blocks) if isinstance(block, References)][:1]
     if named:
