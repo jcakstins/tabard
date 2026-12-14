@@ -365,6 +365,18 @@ fn dollars_around_maths_make_a_math_node_and_prices_stay_text() {
         ),
         ("prices", "costs $5 and $10", vec![text("costs $5 and $10")]),
         ("a price and a space", "pay $ 5 or $ 6", vec![text("pay $ 5 or $ 6")]),
+        (
+            "a price with a decimal and a prefixed one",
+            "a $5.50 and US$ 5",
+            vec![text("a $5.50 and US$ 5")],
+        ),
+        (
+            "a price before maths",
+            "$5 and $x$ here",
+            vec![text("$5 and "), leaf("math", "x"), text(" here")],
+        ),
+        ("a price in code", "`$5 and US$`", vec![leaf("code", "$5 and US$")]),
+        ("a price already escaped", "\\$5 and US$ 5", vec![text("$5 and US$ 5")]),
         ("code keeps it", "`$x$`", vec![leaf("code", "$x$")]),
         ("an escaped dollar", "a \\$x\\$ b", vec![text("a $x$ b")]),
         ("in emphasis", "*$x$*", vec![node("emphasis", vec![leaf("math", "x")])]),

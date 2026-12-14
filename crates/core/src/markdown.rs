@@ -42,6 +42,41 @@ const NESTING: usize = 64;
 /// (`#results`) or a path; any other (`javascript:`, `data:`, `file:`) is one a reader's browser would run or open.
 const LINK_SCHEMES: [&str; 4] = ["http", "https", "mailto", "tel"];
 
+const OPTIONS: Options = Options::ENABLE_TABLES.union(Options::ENABLE_MATH);
+
+/// `text` with every `$` that has a digit after it escaped (`$5`, `US$5.50`): the parser lets a `$` open maths when any
+/// non-space follows, so `a $5.50 and US$ 5` would read `5.50 and US` as maths. Code and raw HTML keep their text.
+fn prices_are_text(text: &str) -> std::borrow::Cow<'_, str> {
+    let bytes = text.as_bytes();
+    let price = |at: usize| bytes[at] == b'$' && bytes.get(at + 1).is_some_and(u8::is_ascii_digit);
+    if !(0..bytes.len()).any(price) {
+        return text.into();
+    }
+    let mut kept: Vec<std::ops::Range<usize>> = Vec::new();
+    for (event, range) in Parser::new_ext(text, OPTIONS).into_offset_iter() {
+        match event {
+            Event::Code(_) | Event::Html(_) | Event::InlineHtml(_) => kept.push(range),
+            Event::Start(Tag::CodeBlock(_) | Tag::HtmlBlock | Tag::Link { link_type: LinkType::Autolink, .. }) => {
+                kept.push(range);
+            }
+            _ => {}
+        }
+    }
+    let mut escaped = String::with_capacity(text.len() + 8);
+    let mut from = 0;
+    for at in (0..bytes.len()).filter(|at| price(*at)) {
+        let slashes = bytes[..at].iter().rev().take_while(|byte| **byte == b'\\').count();
+        if slashes % 2 == 1 || kept.iter().any(|range| range.contains(&at)) {
+            continue;
+        }
+        escaped.push_str(&text[from..at]);
+        escaped.push('\\');
+        from = at;
+    }
+    escaped.push_str(&text[from..]);
+    escaped.into()
+}
+
 /// The blocks of the Markdown (`CommonMark`) text `text`.
 ///
 /// Promises: everything that is not Markdown syntax comes back as literal text, raw HTML included (`Vec<u8>` is text),
@@ -54,8 +89,9 @@ const LINK_SCHEMES: [&str; 4] = ["http", "https", "mailto", "tel"];
 /// [`Error::Markdown`] naming the image for a Markdown image (`![alt](src)`), naming the link for a link to another
 /// scheme, and for nesting deeper than `NESTING`.
 pub fn parse_markdown(text: &str) -> Result<Vec<Node>, Error> {
+    let text = prices_are_text(text);
     let mut open = vec![node("root")];
-    for event in Parser::new_ext(text, Options::ENABLE_TABLES | Options::ENABLE_MATH) {
+    for event in Parser::new_ext(&text, OPTIONS) {
         match event {
             Event::Start(tag) => {
                 if open.len() > NESTING {

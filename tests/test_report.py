@@ -1362,3 +1362,10 @@ def test_a_pipe_table_and_a_mermaid_fence_in_added_text_are_a_table_and_a_diagra
     assert order == sorted(order), "the prose around them stays, in order"
     assert "```" not in html
     assert "<strong>Mill</strong>" in html, "a pipe table's cells are Markdown"
+
+
+def test_a_price_with_a_dollar_sign_stays_text_whatever_follows_it(tmp_path, pdf_text):
+    report = tb.Report("Prices")
+    report.add("A $5.50 ticket and US$ 5 and $10, or $x$ maths.")
+    assert report.save(tmp_path / "prices.pdf") == []
+    assert "A $5.50 ticket and US$ 5 and $10, or" in pdf_text(tmp_path / "prices.pdf")
