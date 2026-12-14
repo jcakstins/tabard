@@ -38,7 +38,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Any, Literal, get_args
 
-from playwright.sync_api import Error, Locator, Page, Route, sync_playwright
+from playwright.sync_api import Error, FloatRect, Locator, Page, Route, sync_playwright
 from playwright.sync_api import TimeoutError as Late
 
 import tabard as tb
@@ -1471,7 +1471,7 @@ def columns_run_on_a_wide_screen_and_one_column_on_a_phone(page: Page) -> list[s
     """In a report in two columns the text runs in two on a wide screen, the summary and a wide table span them, and a
     phone shows one column."""
 
-    def seen(selector: str) -> list[dict[str, float]]:
+    def seen(selector: str) -> list[FloatRect]:
         return [box for found in page.locator(selector).all() if (box := found.bounding_box()) is not None]
 
     page.set_viewport_size({"width": 1280, "height": 900})

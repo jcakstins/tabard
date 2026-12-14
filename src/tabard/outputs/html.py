@@ -11,7 +11,6 @@ Dependency direction: the base of the write layer, below `web` and `slideshow`. 
 import base64
 import functools
 import html
-import itertools
 import re
 import urllib.parse
 import xml.etree.ElementTree as ElementTree
@@ -441,7 +440,7 @@ class Markup:
         """
         return "".join(
             self._across(block)
-            for block, after in itertools.pairwise((*blocks, None))
+            for block, after in zip(blocks, (*blocks[1:], None), strict=True)
             if not isinstance(block, PageBreak) or (after is not None and not isinstance(after, PageBreak))
         )
 

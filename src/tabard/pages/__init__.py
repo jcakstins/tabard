@@ -383,8 +383,8 @@ def lay_out(
         for index, block in enumerate(blocks)
     ]
     laid_blocks = [_block(block, build, content if span else column) for block, span in zip(blocks, wide, strict=True)]
-    for block, span in zip(laid_blocks, wide, strict=True):
-        block["wide"] = span
+    for entry, span in zip(laid_blocks, wide, strict=True):
+        entry["wide"] = span
     for index, block in enumerate(blocks):  # each paragraph leading into what follows, not across the summary's end
         if isinstance(block, Text):
             after = blocks[index + 1] if index + 1 < len(blocks) and index + 1 != summary else None
