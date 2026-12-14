@@ -34,6 +34,15 @@ The release workflow writes each release's section from the Conventional Commits
 
 ### Fixed
 
+- refs: a cross-reference (`@eq:`, `@fig:`, `@tbl:`) or a citation in a figure's or table's caption is resolved, in PDF, HTML and Word, and counts as a citation
+- citations: LaTeX in a BibTeX field (`M$_{23}$C$_6$`, `No.\ 43`, `\&`, `\emph{}`) is set as text with its scripts; a thesis keeps its `school`; `381--382, 385--390` keeps its comma; a journal's title keeps its case in APA; no reference has a double space
+- citations: in `ieee`, consecutive numbers are a range, `[1]–[4]`
+- markdown: a `$` before a digit is text, as the guide says (`$5.50`, `US$ 5`), whatever follows
+- report: a display equation wider than its column is a Problem naming its page and the width it needs; in HTML it scrolls in its own box, which a keyboard reaches
+- deck: a display equation on a slide is set at the slide's `[slide] equation-size` (the heading size in the built-in theme; `"body"` for the old size)
+- layouts: a Markdown heading in a page-layout text area is sized from the area's text size
+- report: a range of numbers (`550–650`) is not broken after its dash in a title or a paragraph in PDF, PNG and SVG
+- docx: an inline equation's picture keeps its whole ink: its subscripts, accents and brackets are no longer cut off
 - cli: `tabard preview` stops a reader that has not finished in 60 seconds (`preview.DEADLINE`, `deadline=`; Quick Look hung for minutes on a `.potx`) and says what to install; its PNGs are named from the whole file name (`deck.potx-1.png`), so a `.potx` and a `.dotx` of one stem keep each their own
 - deck: a `.potx` of a kit that has logos and places none (`[page] logo`) returns a problem saying its master has no logo; a deck draws a logo only where the kit places one, in PDF as in PowerPoint
 - cli: `tabard help` lists `brand.save_logos` and a `signature` recipe (the email-signature script, one place, the brands guide points to it), and the skill names every recipe; `tabard help` starts with the skill's start page, a test says so
