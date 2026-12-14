@@ -70,7 +70,7 @@ def test_text_is_measured_in_points():
     [
         pytest.param(
             COURIER,
-            FontInfo("Courier Prime", (400,), 400, False, (), "Courier Prime", False, 1600, -700, 2048),
+            FontInfo("Courier Prime", (400,), 400, False, (), "Courier Prime", False, 1600, -700, 2048, False),
             id="a static font draws its weight (hhea and head, as ttx reads them)",
         ),
         pytest.param(
@@ -86,23 +86,29 @@ def test_text_is_measured_in_points():
                 950,
                 -250,
                 1000,
+                False,
             ),
             id="a variable font draws its default instance (fvar and name ID 1, as fontTools' ttx reads them)",
         ),
         pytest.param(
             THEME_FONTS / "Figtree-SemiBold.ttf",
-            FontInfo("Figtree", (600,), 600, False, (), "Figtree SemiBold", False, 950, -250, 1000),
+            FontInfo("Figtree", (600,), 600, False, (), "Figtree SemiBold", False, 950, -250, 1000, False),
             id="a weight beyond regular and bold has a legacy family of its own (name ID 1, as ttx reads it)",
         ),
         pytest.param(
             THEME_FONTS / "Figtree-Bold.ttf",
-            FontInfo("Figtree", (700,), 700, False, (), "Figtree", True, 950, -250, 1000),
+            FontInfo("Figtree", (700,), 700, False, (), "Figtree", True, 950, -250, 1000, False),
             id="a bold is its legacy family's bold (OS/2 fsSelection, as ttx reads it)",
         ),
     ],
 )
 def test_a_font_file_gives_its_facts(path, facts):
     assert font_info(path) == facts
+
+
+def test_a_font_with_a_math_table_says_so():
+    assert font_info(FONTS / "stix" / "STIXTwoMath-Regular.otf").math is True
+    assert font_info(COURIER).math is False
 
 
 def test_an_svg_becomes_a_picture_that_needs_no_font():

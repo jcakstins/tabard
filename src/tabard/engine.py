@@ -8,7 +8,7 @@ fills V8's memory; a Mermaid diagram Mermaid refuses), `ExtraError` (a layout, a
 what the extras `charts`, `diagrams` and `mermaid` install).
 
     font_info(path)                       -> FontInfo(family, weights, default_weight, italic, axes, legacy_family,
-                                             bold, ascender, descender, units_per_em)
+                                             bold, ascender, descender, units_per_em, math)
     installed(family, folders)            -> (path, ...): the installed font files holding the family
     parse_markdown(text)                  -> (MdNode, ...)
     picture(svg, fonts, ppi)              -> Picture: .svg (its text as outlines), .png (drawn from it)
@@ -16,6 +16,12 @@ what the extras `charts`, `diagrams` and `mermaid` install).
     typeset(entry, files, fonts)          -> Typeset: .pages, .warnings, .pdf(), .png(ppi), .svg(), .query(expr)
     measure([(text, family, size_pt, weight), ...], fonts) -> [(width_pt, height_pt), ...]
     uncovered([text, ...], fonts)         -> [the characters of each no font draws, ...]
+    check_math(source)                    -> None, or a `MathError` naming what is not an equation
+    equations([(source, display), ...], font, size, ink, fonts) -> [an SVG each]
+    mathml([(source, display), ...], fonts) -> Mathml: .style, .equations (a `<math>` element each)
+    citation_styles()                     -> the bundled CSL style names
+    bibliography_keys(bib)                -> the keys of a BibLaTeX text, in order
+    cite(bib, style, groups, xml=False)   -> Cited: .citations (pieces each), .references (key, label, body)
     web_font(path, text)                  -> the face cut down to the glyphs of text, as WOFF2 bytes
     font_characters(data)                 -> the characters a font (OpenType or WOFF2 bytes) maps to a glyph
     has_v8()                              -> whether V8 is installed: layouts and charts need it
@@ -45,18 +51,27 @@ if TYPE_CHECKING:
     from py_mini_racer import MiniRacer
 
 __all__ = [
+    "Cited",
     "FontInfo",
+    "Mathml",
     "MdNode",
     "Picture",
+    "Piece",
     "Rendered",
     "Typeset",
+    "bibliography_keys",
     "chart_scripts",
+    "check_math",
+    "citation_styles",
+    "cite",
+    "equations",
     "font_characters",
     "font_info",
     "gif",
     "has_v8",
     "installed",
     "layout_graph",
+    "mathml",
     "measure",
     "parse_markdown",
     "picture",
@@ -77,7 +92,8 @@ class FontInfo:
     `axes` are its variation axis tags; `legacy_family` is the family Office selects the face by (name ID 1, which names
     a weight beyond regular and bold apart: "Figtree SemiBold"), and `bold` whether the face is that family's bold;
     `ascender` and `descender` how far a line reaches above and (negative) below its baseline (`hhea`: the box a
-    browser gives a line of text), in font units, `units_per_em` of them in an em.
+    browser gives a line of text), in font units, `units_per_em` of them in an em; `math` whether it has an OpenType
+    MATH table, which equations are set in.
     """
 
     family: str
@@ -90,13 +106,16 @@ class FontInfo:
     ascender: int
     descender: int
     units_per_em: int
+    math: bool
 
 
 def font_info(path: Path) -> FontInfo:
     """The facts of the font file at `path` (a collection: its first face); a `FontError` names one that is not."""
-    family, weights, default_weight, italic, axes, legacy_family, bold, ascender, descender, em = _core.font_info(path)
+    family, weights, default_weight, italic, axes, legacy_family, bold, ascender, descender, em, math = _core.font_info(
+        path
+    )
     return FontInfo(
-        family, tuple(weights), default_weight, italic, tuple(axes), legacy_family, bold, ascender, descender, em
+        family, tuple(weights), default_weight, italic, tuple(axes), legacy_family, bold, ascender, descender, em, math
     )
 
 
@@ -157,9 +176,9 @@ class MdNode:
     """One node of parsed Markdown.
 
     Kinds, with their `attrs`: `paragraph`, `heading` (`level`; `id` when written `{#id}`), `list` (`ordered`), `item`,
-    `strong`, `emphasis`, `code`, `code_block` (`lang` when the fence names one), `link` (`url`), `text`,
-    `line_break`, `quote`, `rule`. `text` holds the literal text of `text`, `code` and `code_block`; containers have
-    `children`.
+    `strong`, `emphasis`, `code`, `math` (Typst math source), `code_block` (`lang` when the fence names one), `link`
+    (`url`), `text`, `line_break`, `quote`, `rule`. `text` holds the literal text of `text`, `code`, `math` and
+    `code_block`; containers have `children`.
     """
 
     kind: str
@@ -182,6 +201,102 @@ def parse_markdown(text: str) -> tuple[MdNode, ...]:
 def _tree(node: tuple[str, str, dict[str, str | int | bool], list[Any]]) -> MdNode:
     kind, text, attrs, children = node
     return MdNode(kind, text, MappingProxyType(attrs), tuple(_tree(child) for child in children))
+
+
+def check_math(source: str) -> None:
+    """Check that `source` is an equation in Typst math syntax that tabard draws.
+
+    Raises:
+        MathError: it holds `#` (code), is not maths, uses a name Typst math does not define, or is too large.
+    """
+    _core.check_math(source)
+
+
+def equations(items: Sequence[tuple[str, bool]], font: str, size: float, ink: str, fonts: Sequence[Path]) -> list[str]:
+    """Each `(source, display)` equation drawn by Typst as an SVG, as large as it is: `display` for one set on its own
+    line, in the family `font` (among `fonts`, one with a MATH table) at `size` points, in the colour `ink` (`#rrggbb`).
+
+    Returns:
+        One SVG document per item.
+    """
+    return _core.equations(list(items), font, size, ink, list(fonts))
+
+
+@dataclass(frozen=True)
+class Mathml:
+    """Equations as MathML: `style` is the CSS Typst gives it, once for the page; `equations` one `<math>` each."""
+
+    style: str
+    equations: tuple[str, ...]
+
+
+def mathml(items: Sequence[tuple[str, bool]], fonts: Sequence[Path]) -> Mathml:
+    """Each `(source, display)` equation as MathML, drawn by Typst's HTML target.
+
+    Returns:
+        The equations in order, with their style sheet.
+    """
+    style, equations_ = _core.mathml(list(items), list(fonts))
+    return Mathml(style, tuple(equations_))
+
+
+@dataclass(frozen=True)
+class Piece:
+    """A run of citation text: `script` is `""`, `"super"` or `"sub"`; `link` the URL of a link."""
+
+    text: str
+    strong: bool
+    emphasis: bool
+    small_caps: bool
+    script: str
+    link: str | None
+
+
+@dataclass(frozen=True)
+class Cited:
+    """Citations as they read in the text, in the order given, and the references of what they cite as `(key, label,
+    body)` in the style's order (`label` is what precedes an entry apart from it, `[1]`; empty when none)."""
+
+    citations: tuple[tuple[Piece, ...], ...]
+    references: tuple[tuple[str, tuple[Piece, ...], tuple[Piece, ...]], ...]
+
+
+def citation_styles() -> tuple[str, ...]:
+    """The names of the bundled CSL styles, sorted."""
+    return tuple(_core.citation_styles())
+
+
+def bibliography_keys(bibliography: str) -> tuple[str, ...]:
+    """The keys of the entries of the BibLaTeX text `bibliography`, in order.
+
+    Returns:
+        The keys.
+
+    Raises:
+        CitationError: the text is not BibLaTeX or is too large.
+    """
+    return tuple(_core.bibliography_keys(bibliography))
+
+
+def cite(
+    bibliography: str, style: str, groups: Sequence[Sequence[tuple[str, str | None]]], *, xml: bool = False
+) -> Cited:
+    """`groups` (each a citation: the `(key, locator)` of what it cites) set in the CSL style `style` (a bundled name,
+    or with `xml` the text of a `.csl` file, a dependent one resolving to its bundled parent), with the bibliography of
+    what they cite, over the BibLaTeX text `bibliography`. A `CitationError` names a key, a style or a text that is
+    not valid or is too large.
+
+    Returns:
+        The citations and the references.
+    """
+    citations, references = _core.cite(bibliography, style, xml, [list(group) for group in groups])
+    return Cited(
+        tuple(tuple(Piece(*piece) for piece in citation) for citation in citations),
+        tuple(
+            (key, tuple(Piece(*piece) for piece in label), tuple(Piece(*piece) for piece in body))
+            for key, label, body in references
+        ),
+    )
 
 
 @dataclass(frozen=True)

@@ -13,8 +13,10 @@ from collections.abc import Iterable
 
 __all__ = [
     "BrandError",
+    "CitationError",
     "ExtraError",
     "FontError",
+    "InternalError",
     "InvalidError",
     "MarkdownError",
     "MathError",
@@ -58,6 +60,16 @@ class MarkdownError(TabardError, ValueError):
 class MathError(TabardError, ValueError):
     """An equation is not Typst math syntax, holds what is not maths (code, a name Typst math does not define) or is too
     large: the message names it."""
+
+
+class CitationError(TabardError, ValueError):
+    """A bibliography or citation style is not valid or too large, or a citation names a key, a style or a label that is
+    not there: the message names it."""
+
+
+class InternalError(TabardError, RuntimeError):
+    """A dependency of tabard failed on an input it did not expect: the message names the stage; the input is worth
+    reporting."""
 
 
 class ExtraError(TabardError, ModuleNotFoundError):

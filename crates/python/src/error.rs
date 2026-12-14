@@ -11,6 +11,8 @@ static TYPESET_ERROR: PyOnceLock<Py<PyType>> = PyOnceLock::new();
 static FONT_ERROR: PyOnceLock<Py<PyType>> = PyOnceLock::new();
 static MARKDOWN_ERROR: PyOnceLock<Py<PyType>> = PyOnceLock::new();
 static MATH_ERROR: PyOnceLock<Py<PyType>> = PyOnceLock::new();
+static CITATION_ERROR: PyOnceLock<Py<PyType>> = PyOnceLock::new();
+static INTERNAL_ERROR: PyOnceLock<Py<PyType>> = PyOnceLock::new();
 static INVALID_ERROR: PyOnceLock<Py<PyType>> = PyOnceLock::new();
 
 /// The Python exception for `error`: its class in `tabard.errors`, with the core's message.
@@ -20,6 +22,8 @@ pub(crate) fn raised(py: Python<'_>, error: &Error) -> PyErr {
         Error::Font(_) => (&FONT_ERROR, "FontError"),
         Error::Markdown(_) => (&MARKDOWN_ERROR, "MarkdownError"),
         Error::Math(_) => (&MATH_ERROR, "MathError"),
+        Error::Citation(_) => (&CITATION_ERROR, "CitationError"),
+        Error::Internal(_) => (&INTERNAL_ERROR, "InternalError"),
         Error::Svg(_) | Error::Pdf(_) | Error::Gif(_) => (&INVALID_ERROR, "InvalidError"),
     };
     match class.import(py, "tabard.errors", name) {

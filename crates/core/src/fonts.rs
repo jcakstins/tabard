@@ -42,6 +42,8 @@ pub struct FontInfo {
     pub descender: i16,
     /// The font units in an em (`head`).
     pub units_per_em: u16,
+    /// Whether the face has an OpenType `MATH` table, which Typst needs to set equations in it.
+    pub math: bool,
 }
 
 /// The facts of the font file at `path`; a collection (`.ttc`) is described by its first face.
@@ -75,6 +77,7 @@ pub fn font_info(path: &Path) -> Result<FontInfo, Error> {
         ascender: face.tables().hhea.ascender,
         descender: face.tables().hhea.descender,
         units_per_em: face.units_per_em(),
+        math: face.tables().math.is_some(),
     })
 }
 

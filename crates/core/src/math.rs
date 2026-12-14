@@ -10,6 +10,7 @@ use std::path::PathBuf;
 use typst::syntax::{SyntaxKind, SyntaxNode, parse_math};
 use typst::{Library, LibraryExt};
 
+use crate::error::guarded;
 use crate::{Error, typeset};
 
 /// The longest source of one equation, in bytes. A formula in a paper is a few hundred; this bounds the work and the
@@ -57,12 +58,13 @@ pub fn check_math(source: &str) -> Result<(), Error> {
             "an equation with brackets nested more than {MAX_MATH_NESTING} deep"
         )));
     }
-    let tree = parse_math(source);
-    if let Some(error) = tree.errors_and_warnings().0.first() {
-        return Err(Error::Math(format!("{source:?}: {}", error.message)));
-    }
-    let library = Library::default();
-    walk(&tree, &library, source)
+    guarded("reading the equation", || {
+        let tree = parse_math(source);
+        if let Some(error) = tree.errors_and_warnings().0.first() {
+            return Err(Error::Math(format!("{source:?}: {}", error.message)));
+        }
+        walk(&tree, &Library::default(), source)
+    })
 }
 
 /// Draws each `(source, display)` as an SVG of its own, as large as the equation, `display` for an equation set on its
@@ -98,11 +100,13 @@ pub fn equations(
         ("equations.typ".to_owned(), EQUATIONS.as_bytes().to_vec()),
         ("equations.json".to_owned(), data.to_string().into_bytes()),
     ];
-    let document = typeset::typeset("equations.typ", files, fonts)?;
-    if !document.warnings().is_empty() {
-        return Err(Error::Math(document.warnings().join("\n")));
-    }
-    Ok(document.svg())
+    guarded("drawing equations", || {
+        let document = typeset::typeset("equations.typ", files, fonts)?;
+        if !document.warnings().is_empty() {
+            return Err(Error::Math(document.warnings().join("\n")));
+        }
+        Ok(document.svg())
+    })
 }
 
 /// How deep the brackets of `source` nest, leaving out what a string holds.
@@ -230,7 +234,7 @@ pub fn mathml(items: &[(String, bool)], fonts: &[PathBuf]) -> Result<Mathml, Err
         ("equations.typ".to_owned(), MATHML.as_bytes().to_vec()),
         ("equations.json".to_owned(), data.to_string().into_bytes()),
     ];
-    let html = typeset::html("equations.typ", files, fonts)?;
+    let html = guarded("drawing equations", || typeset::html("equations.typ", files, fonts))?;
     let style = between(&html, "<style>", "</style>").unwrap_or_default().to_owned();
     let mut equations = Vec::new();
     let mut rest = html.split_once("<body>").map_or("", |(_, body)| body);

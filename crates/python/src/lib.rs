@@ -16,8 +16,8 @@ use tabard::Attr;
 mod _core {
     #[pymodule_export]
     use super::{
-        Document, font_characters, font_info, gif, installed, measure, parse_markdown, picture, preview, typeset,
-        uncovered, web_font,
+        Document, bibliography_keys, check_math, cite, citation_styles, equations, font_characters, font_info, gif,
+        installed, mathml, measure, parse_markdown, picture, preview, typeset, uncovered, web_font,
     };
 }
 
@@ -134,7 +134,7 @@ pub(crate) fn installed(family: &str, folders: Vec<PathBuf>) -> Vec<PathBuf> {
 }
 
 /// A font file's facts as Python gets them: (family, weights, default weight, italic, axes, legacy family, bold).
-type FontFacts = (String, Vec<u16>, u16, bool, Vec<String>, String, bool, i16, i16, u16);
+type FontFacts = (String, Vec<u16>, u16, bool, Vec<String>, String, bool, i16, i16, u16, bool);
 
 /// The family, weights, default weight, italic flag, variation axes, legacy family and bold flag of the font file at
 /// `path`.
@@ -156,6 +156,7 @@ pub(crate) fn font_info(py: Python<'_>, path: PathBuf) -> PyResult<FontFacts> {
         info.ascender,
         info.descender,
         info.units_per_em,
+        info.math,
     ))
 }
 
@@ -210,4 +211,105 @@ fn tuple(py: Python<'_>, node: tabard::Node) -> PyResult<Bound<'_, PyTuple>> {
         .map(|child| tuple(py, child))
         .collect::<PyResult<Vec<_>>>()?;
     (node.kind, node.text, attrs, children).into_pyobject(py)
+}
+
+/// Raises `MathError` unless `source` is an equation in Typst math syntax.
+#[pyfunction]
+pub(crate) fn check_math(py: Python<'_>, source: &str) -> PyResult<()> {
+    tabard::check_math(source).map_err(|error| error::raised(py, &error))
+}
+
+/// Each `(source, display)` equation drawn as an SVG, in `font` at `size` points, in the colour `ink`.
+#[pyfunction]
+#[expect(
+    clippy::needless_pass_by_value,
+    reason = "PyO3 hands over the converted arguments by value"
+)]
+pub(crate) fn equations(
+    py: Python<'_>,
+    items: Vec<(String, bool)>,
+    font: &str,
+    size: f64,
+    ink: &str,
+    fonts: Vec<PathBuf>,
+) -> PyResult<Vec<String>> {
+    tabard::equations(&items, font, size, ink, &fonts).map_err(|error| error::raised(py, &error))
+}
+
+/// Each `(source, display)` equation as MathML: `(style sheet, [one `<math>` element each])`.
+#[pyfunction]
+#[expect(
+    clippy::needless_pass_by_value,
+    reason = "PyO3 hands over the converted arguments by value"
+)]
+pub(crate) fn mathml(
+    py: Python<'_>,
+    items: Vec<(String, bool)>,
+    fonts: Vec<PathBuf>,
+) -> PyResult<(String, Vec<String>)> {
+    let marked = tabard::mathml(&items, &fonts).map_err(|error| error::raised(py, &error))?;
+    Ok((marked.style, marked.equations))
+}
+
+/// The names of the bundled citation styles.
+#[pyfunction]
+pub(crate) fn citation_styles() -> Vec<String> {
+    tabard::citation_styles()
+}
+
+/// The keys of the entries of the BibLaTeX text `bibliography`.
+#[pyfunction]
+pub(crate) fn bibliography_keys(py: Python<'_>, bibliography: &str) -> PyResult<Vec<String>> {
+    tabard::bibliography_keys(bibliography).map_err(|error| error::raised(py, &error))
+}
+
+/// A piece of citation text as Python gets it: `(text, strong, emphasis, small caps, script, link)`, the script one of
+/// `""`, `"super"` and `"sub"`.
+type PieceFacts = (String, bool, bool, bool, &'static str, Option<String>);
+
+/// Citations and bibliography as Python gets them: each citation's pieces, and each reference's `(key, label, body)`.
+type CitedFacts = (Vec<Vec<PieceFacts>>, Vec<(String, Vec<PieceFacts>, Vec<PieceFacts>)>);
+
+fn piece_facts(pieces: Vec<tabard::Piece>) -> Vec<PieceFacts> {
+    pieces
+        .into_iter()
+        .map(|piece| {
+            let script = match piece.script {
+                tabard::Script::Normal => "",
+                tabard::Script::Super => "super",
+                tabard::Script::Sub => "sub",
+            };
+            (piece.text, piece.strong, piece.emphasis, piece.small_caps, script, piece.link)
+        })
+        .collect()
+}
+
+/// Formats `citations` (groups of `(key, locator)`) and the bibliography of what they cite, over the BibLaTeX text
+/// `bibliography`, in the CSL style `style`: a bundled name, or the XML of a `.csl` file when `xml` is true.
+#[pyfunction]
+#[expect(
+    clippy::needless_pass_by_value,
+    reason = "PyO3 hands over the converted arguments by value"
+)]
+pub(crate) fn cite(
+    py: Python<'_>,
+    bibliography: &str,
+    style: &str,
+    xml: bool,
+    citations: Vec<Vec<(String, Option<String>)>>,
+) -> PyResult<CitedFacts> {
+    let groups: Vec<Vec<tabard::Cite>> = citations
+        .into_iter()
+        .map(|group| group.into_iter().map(|(key, locator)| tabard::Cite { key, locator }).collect())
+        .collect();
+    let style = if xml { tabard::Csl::Xml(style) } else { tabard::Csl::Named(style) };
+    let cited = tabard::cite(bibliography, style, &groups).map_err(|error| error::raised(py, &error))?;
+    Ok((
+        cited.citations.into_iter().map(piece_facts).collect(),
+        cited
+            .references
+            .into_iter()
+            .map(|reference| (reference.key, piece_facts(reference.label), piece_facts(reference.body)))
+            .collect(),
+    ))
 }
