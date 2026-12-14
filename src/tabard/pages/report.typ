@@ -8,7 +8,7 @@
 // areas and art on its own ground.
 
 #import "blocks.typ": (
-  art, brand, doc, edge, figure-block, gap, hairline, mark, prose, pt, render, setup, short, space, style, text-block,
+  art, brand, doc, edge, figure-block, gap, hairline, headed, mark, prose, pt, render, setup, short, space, style, text-block,
 )
 
 #let front = doc.front
@@ -24,6 +24,7 @@
 #let area-body(a) = setup({
   set text(font: a.font, size: pt(a.size), fill: rgb(a.color), weight: a.weight)
   set par(leading: a.leading * 1em)
+  show: headed.with(a.size)
   if a.takes == "text" { text-block(a.content) }
   else if a.takes == "report" { a.lines.map(line => if line == none { counter(page).display() } else { line }).join(linebreak()) }
   else if a.takes == "image" { image(a.file, width: 100%, height: 100%, fit: "cover") }

@@ -9,7 +9,7 @@
 // space) say where each slide starts and ends, and where each area's content landed and whether it fits. Measuring
 // (`doc.rooms`), a body holds nothing and says how much room it has.
 
-#import "blocks.typ": art, boxes, brand, doc, figure-block, hairline, located, pt, render, running, setup, space, style, text-block
+#import "blocks.typ": art, boxes, brand, doc, figure-block, hairline, headed, located, pt, render, running, setup, space, style, text-block
 
 #let front = doc.front
 
@@ -28,6 +28,7 @@
 #let voice(a, body) = {
   set text(font: a.font, size: pt(a.size), fill: rgb(a.color), weight: a.weight)
   set par(leading: a.leading * 1em)
+  show: headed.with(a.size)
   body
 }
 

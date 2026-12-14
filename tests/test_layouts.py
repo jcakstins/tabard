@@ -2026,3 +2026,26 @@ def test_an_invoice_with_more_line_items_than_a_page_holds_goes_on_to_a_later_pa
     pages = pdf_text(tmp_path / "quote.pdf", pages=True)
     assert len(pages) > 1
     assert "Item 79" in pages[-1]
+
+
+def test_a_heading_in_a_text_area_scales_with_the_areas_size(light_only_kit, tmp_path, size_of):
+    # the flow sets a top-level heading at some multiple of its body text; a text area of 24 pt does the same, and a
+    # second level one step of the type scale (ratio 1.25) smaller
+    flow = tb.Report("Flow")
+    flow.add("# Abstract", "Body words of the flow.")
+    assert flow.save(tmp_path / "flow.pdf") == []
+    ratio = size_of(tmp_path / "flow.pdf", "Abstract", 1) / size_of(
+        tmp_path / "flow.pdf", "Body", 1
+    )  # page 1: after the cover
+    area = MEMO.replace("box = [20, 20, 80, 30]", "box = [20, 20, 170, 60]\nsize = 24").replace(
+        "[20, 60, -20, -20]", "[20, 90, -20, -20]"
+    )
+    report = tb.Report(
+        "Memo", date="4 December 2026", brand=a_memo_kit(light_only_kit, tmp_path / "kit", area), layout="memo"
+    )
+    report.place(routing="# Abstract\n\n## Method\n\nBody words of the area.")
+    report.add("Text.")
+    assert report.save(tmp_path / "memo.pdf") == []
+    assert size_of(tmp_path / "memo.pdf", "Body") == pytest.approx(24, abs=0.1)
+    assert size_of(tmp_path / "memo.pdf", "Abstract") == pytest.approx(24 * ratio, abs=0.2)
+    assert size_of(tmp_path / "memo.pdf", "Method") == pytest.approx(24 * 1.25, abs=0.2)

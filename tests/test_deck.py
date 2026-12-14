@@ -924,23 +924,10 @@ def test_a_footer_is_text(light_only_kit, tmp_path):
         tb.Deck("Harbour", footer=" ")
 
 
-def drawn_sizes(path: Path) -> dict[str, float]:
-    """The size in points each text of the PDF's first page is set in."""
-    found: dict[str, float] = {}
-
-    def visit(text: str, _cm: Any, matrix: list[float], _font: Any, size: float) -> None:
-        if text.strip():
-            found[text.strip()] = round(size * abs(matrix[3]), 2)
-
-    PdfReader(path).pages[0].extract_text(visitor_text=visit)
-    return found
-
-
-def test_a_display_equation_on_a_slide_is_set_larger_than_the_body_text(tmp_path):
+def test_a_display_equation_on_a_slide_is_set_larger_than_the_body_text(tmp_path, size_of):
     deck = tb.Deck("Talk")
     deck.slide("Rate follows a power law", "Body text under the title.", tb.equation("y = 5 x"))
     assert deck.save(tmp_path / "talk.pdf") == []
-    sizes = drawn_sizes(tmp_path / "talk.pdf")
     # the built-in theme: a slide's body is 22 pt and the type scale steps by 1.25: "heading" is two steps up
-    assert sizes["Body text under the title."] == pytest.approx(22, abs=0.1)
-    assert sizes["="] == pytest.approx(22 * 1.25**2, abs=0.1)
+    assert size_of(tmp_path / "talk.pdf", "Body text under") == pytest.approx(22, abs=0.1)
+    assert size_of(tmp_path / "talk.pdf", "=") == pytest.approx(22 * 1.25**2, abs=0.1)

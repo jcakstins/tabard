@@ -311,6 +311,24 @@ def spot():
 
 
 @pytest.fixture
+def size_of():
+    """`size_of(path, words, page)` is the size in points the first text of page `page` (from 0) of a PDF that holds
+    `words` is set in, as pypdf reads it."""
+
+    def find(path: Path, words: str, page: int = 0) -> float:
+        found: list[float] = []
+
+        def visit(text: str, _cm: object, tm: list[float], _font: object, size: float) -> None:
+            if words in text:
+                found.append(round(size * abs(tm[3]), 2))
+
+        PdfReader(path).pages[page].extract_text(visitor_text=visit)
+        return found[0]
+
+    return find
+
+
+@pytest.fixture
 def painted():
     """`painted(page, ppi, against)` is where a PNG page draws, in millimetres from its top-left corner: the box
     `(left, top, right, bottom)` of its pixels that differ from the PNG `against` (a path), or that are the colour

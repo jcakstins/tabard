@@ -339,6 +339,23 @@
   else if b.kind == "break" { pagebreak(weak: true) }
 }
 
+// Headings in text whose body size is `base` points: each level's share of the brand's body size, times `base`. In a
+// flow `base` is the body size, so a heading is the brand's own size; in a text area of its own size it keeps its share.
+#let headed(base, body) = {
+  let t = style.text
+  show heading: it => block(above: pt(space.section), below: gap, sticky: true, {
+    set par(leading: t.heading_line_spacing * 1em)
+    text(
+      font: brand.fonts.heading,
+      size: pt(brand.headings.at(it.level - 1) / t.size * base),
+      weight: t.heading_weight,
+      fill: rgb(t.heading),
+      it.body,
+    )
+  })
+  body
+}
+
 // The look of everything the blocks hold: text, headings, links, code.
 #let setup(body) = {
   let t = style.text
@@ -352,16 +369,7 @@
   set strong(delta: 0)
   show strong: set text(weight: t.strong_weight)
   show link: it => underline(text(fill: rgb(t.link), it))
-  show heading: it => block(above: pt(space.section), below: gap, sticky: true, {
-    set par(leading: t.heading_line_spacing * 1em)
-    text(
-      font: brand.fonts.heading,
-      size: pt(brand.headings.at(it.level - 1)),
-      weight: t.heading_weight,
-      fill: rgb(t.heading),
-      it.body,
-    )
-  })
+  show: headed.with(t.size)
   show raw: set text(font: brand.fonts.mono, size: pt(code.size), fill: rgb(code.color))
   // Typst sets maths in its own default font unless told: the kit's math font
   show math.equation: set text(font: brand.fonts.math)
