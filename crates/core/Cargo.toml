@@ -19,6 +19,7 @@ doctest = false
 typst.workspace = true
 typst-eval.workspace = true
 typst-html.workspace = true
+biblatex.workspace = true
 hayagriva.workspace = true
 typst-layout.workspace = true
 typst-pdf.workspace = true

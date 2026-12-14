@@ -2414,6 +2414,7 @@ dependencies = [
 name = "tabard"
 version = "0.0.0"
 dependencies = [
+ "biblatex",
  "brotli-decompressor 5.0.3",
  "gif",
  "hayagriva",

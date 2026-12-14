@@ -296,6 +296,12 @@ const PAPER_BIB: &str = r#"
 @book{lemaitre1990, author = {Lemaitre, Jean and Chaboche, Jean-Louis}, title = {Mechanics of Solid Materials},
   publisher = {Cambridge University Press}, year = {1990}}
 @article{quoted2000, author = {Quote, A.}, title = {The ``quoted'' word and {NaCl}}, journal = {Acta}, year = {2000}}
+@article{abe2008, author = {Abe, Fujio}, title = {Precipitate design for creep strengthening}, journal = {Science and Technology of Advanced Materials},
+  volume = {9}, number = {1}, pages = {013002}, year = {2008}}
+@article{abe2008e, author = {Abe, Fujio}, title = {Precipitate design for creep strengthening}, journal = {Science and Technology of Advanced Materials},
+  volume = {9}, number = {1}, eid = {013002}, year = {2008}}
+@inproceedings{muller2014, author = {M{\"u}ller, Jakob}, title = {Cavity nucleation at carbides},
+  booktitle = {Proc. Int. Conf. on Creep and Fracture of Engineering Materials}, pages = {455--460}, address = {Toulouse}, year = {2014}}
 @article{a1, author = {A, A.}, title = {One}, journal = {J.}, year = {2001}}
 @article{a2, author = {B, B.}, title = {Two}, journal = {J.}, year = {2002}}
 @article{a3, author = {C, C.}, title = {Three}, journal = {J.}, year = {2003}}
@@ -314,7 +320,7 @@ fn reference(style: &str, key: &str) -> String {
 }
 
 /// `(what, style, key, the text the style guide's rule makes it contain)`
-const PAPER_RULES: [(&str, &str, &str, &str); 11] = [
+const PAPER_RULES: [(&str, &str, &str, &str); 17] = [
     (
         "APA 7: a thesis names its institution",
         "apa",
@@ -374,6 +380,42 @@ const PAPER_RULES: [(&str, &str, &str, &str); 11] = [
         "ieee",
         "quoted2000",
         "The \u{201c}quoted\u{201d} word",
+    ),
+    (
+        "IEEE: an article number given as pages keeps its leading zero",
+        "ieee",
+        "abe2008",
+        "013002",
+    ),
+    (
+        "APA 7: an article number given as pages keeps its leading zero",
+        "apa",
+        "abe2008",
+        "013002",
+    ),
+    (
+        "IEEE: a BibLaTeX eid is the article number (Art. no.)",
+        "ieee",
+        "abe2008e",
+        "Art. no. 013002",
+    ),
+    (
+        "APA 7: a BibLaTeX eid is the article number (Article)",
+        "apa",
+        "abe2008e",
+        "Article 013002",
+    ),
+    (
+        "APA 7: a proceedings title keeps its own words (on)",
+        "apa",
+        "muller2014",
+        "Proc. Int. Conf. on Creep",
+    ),
+    (
+        "Elsevier Harvard: a proceedings title keeps its own words (on)",
+        "elsevier-harvard",
+        "muller2014",
+        "Proc. Int. Conf. on Creep",
     ),
     (
         "a BibTeX title's LaTeX command is not printed",

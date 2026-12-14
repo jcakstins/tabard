@@ -4,6 +4,7 @@
 //! Nothing the bibliography holds is evaluated: the markup a style hands over (a title's maths) is read as LaTeX, as a
 //! BibTeX field is (`latex`), never as Typst.
 
+use biblatex::{Bibliography, ChunksExt};
 use hayagriva::archive::{ArchivedStyle, locales};
 use hayagriva::citationberg::taxonomy::Locator;
 use hayagriva::citationberg::{
@@ -139,12 +140,15 @@ fn library(bibliography: &str) -> Result<Library, Error> {
         )));
     }
     guarded("reading the bibliography", || {
-        io::from_biblatex_str(bibliography)
-            .map(|library| repaired(&library))
-            .map_err(|errors| {
-                let reasons: Vec<String> = errors.iter().map(ToString::to_string).collect();
-                Error::Citation(format!("the bibliography is not BibLaTeX: {}", reasons.join("; ")))
-            })
+        let not_biblatex = |errors: Vec<io::BibLaTeXError>| {
+            let reasons: Vec<String> = errors.iter().map(ToString::to_string).collect();
+            Error::Citation(format!("the bibliography is not BibLaTeX: {}", reasons.join("; ")))
+        };
+        let written =
+            Bibliography::parse(bibliography).map_err(|error| not_biblatex(vec![io::BibLaTeXError::Parse(error)]))?;
+        let library = io::from_biblatex(&written)
+            .map_err(|errors| not_biblatex(errors.into_iter().map(io::BibLaTeXError::Type).collect()))?;
+        Ok(repaired(&library, &written))
     })
 }
 
@@ -157,13 +161,30 @@ fn numbered_in_ranges(name: &str, mut style: IndependentStyle) -> IndependentSty
     style
 }
 
-/// `library` with what hayagriva's BibLaTeX import leaves out put in, so the styles print what the file says:
-/// a thesis's `school` (it reads it as an organisation, which no style prints for a thesis) as its publisher; the comma
-/// of `pages = {381--382, 385--390}`; a journal's title as written (a style would re-case "npj" and "Engineering A").
-fn repaired(library: &Library) -> Library {
+/// `library` (read from `written`) with what hayagriva's BibLaTeX import leaves out put in, so the styles print what the
+/// file says: a thesis's `school` (it reads it as an organisation, which no style prints for a thesis) as its publisher;
+/// the comma of `pages = {381--382, 385--390}`; a journal's, proceedings' or book's title as written (a style would
+/// re-case "npj", "Engineering A" and "Conf. on"); an article's `eid` as its article number, and a page number with a
+/// leading zero (`pages = {013002}`: an article number) as the text it is.
+fn repaired(library: &Library, written: &Bibliography) -> Library {
     let mut fixed = Library::new();
     for entry in library.iter() {
         let mut entry = entry.clone();
+        let raw = written.get(entry.key());
+        let field = |name: &str| raw.and_then(|raw| raw.get(name)).map(ChunksExt::format_verbatim);
+        let (eid, pages) = (field("eid"), field("pages"));
+        if *entry.entry_type() == EntryType::Article
+            && let Some(number) = eid
+        {
+            entry.set_keyed_serial_number("serial", number);
+        }
+        if let Some(pages) = pages
+            && pages.len() > 1
+            && pages.starts_with('0')
+            && pages.chars().all(|digit| digit.is_ascii_digit())
+        {
+            entry.set_page_range(MaybeTyped::String(pages));
+        }
         if *entry.entry_type() == EntryType::Thesis
             && let Some(school) = entry.organization().cloned()
         {
@@ -178,7 +199,10 @@ fn repaired(library: &Library) -> Library {
             .iter()
             .map(|parent| {
                 let mut parent = parent.clone();
-                if *parent.entry_type() == EntryType::Periodical {
+                if matches!(
+                    parent.entry_type(),
+                    EntryType::Periodical | EntryType::Proceedings | EntryType::Anthology | EntryType::Book
+                ) {
                     keep_as_written(&mut parent);
                 }
                 parent
@@ -203,9 +227,9 @@ fn comma_between(parts: Vec<PageRangesPart>) -> Vec<PageRangesPart> {
     with
 }
 
-/// The title of `periodical` as its file spells it: no style changes its case.
-fn keep_as_written(periodical: &mut Entry) {
-    let Some(title) = periodical.title().cloned() else {
+/// The title of `container` (a journal, proceedings or book) as its file spells it: no style changes its case.
+fn keep_as_written(container: &mut Entry) {
+    let Some(title) = container.title().cloned() else {
         return;
     };
     let verbatim = |text: &ChunkedString| {
@@ -219,7 +243,7 @@ fn keep_as_written(periodical: &mut Entry) {
                 .collect(),
         )
     };
-    periodical.set_title(FormatString {
+    container.set_title(FormatString {
         value: verbatim(&title.value),
         short: title.short.as_deref().map(|short| Box::new(verbatim(short))),
     });

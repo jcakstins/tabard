@@ -23,6 +23,7 @@ typst = "0.15.1"
 typst-eval = "0.15.1"
 typst-html = "0.15.1"
 # Citations (docs/design-decisions.md): BibLaTeX and CSL, as Typst itself formats them. Typst's own version, so no new crate.
+biblatex = "0.12.0"
 hayagriva = "0.10.1"
 typst-layout = "0.15.1"
 typst-pdf = "0.15.1"
