@@ -29,6 +29,7 @@ from ..blocks import (
     Card,
     CodeBlock,
     Columns,
+    Equation,
     FigureBlock,
     Front,
     Heading,
@@ -1537,7 +1538,7 @@ def _brand(build: _Build, paper: tuple[float, float]) -> dict[str, object]:
         "paper": list(paper),
         "space": {name: brand.space(name, medium) * POINTS_PER_MM for name in SPACES},
         "background": brand.color("background", mode),
-        "fonts": {role: brand.font(role).family for role in ("heading", "body", "mono")},
+        "fonts": {role: brand.font(role).family for role in ("heading", "body", "mono", "math")},
         "styles": {element: asdict(brand.style(element, mode, medium)) for element in STYLES},
         "headings": [brand.heading_size(depth, medium) for depth in range(6)],
         "lead_in": brand.page.lead_in,
@@ -1763,6 +1764,12 @@ def _(block: Image, build: _Build, width: float, room: float | None = None) -> d
     return {"kind": "image", "mark": mark, "box": box, "file": file, "alt": block.alt, "caption": block.caption}
 
 
+@_block.register
+def _(block: Equation, build: _Build, width: float, room: float | None = None) -> dict[str, object]:
+    engine.check_math(block.source)
+    return {"kind": "equation", "box": build.locate(block), "source": block.source, "tag": block.tag}
+
+
 def _prose_data(item: Prose, build: _Build) -> dict[str, object]:
     match item:
         case Paragraph(runs):
@@ -1787,11 +1794,16 @@ def _prose_data(item: Prose, build: _Build) -> dict[str, object]:
 
 def _run(run: Run, build: _Build) -> dict[str, object]:
     internal = run.link is not None and run.link.startswith("#")
+    if run.math:
+        engine.check_math(run.text)  # the one place a user's text reaches Typst as code: only maths passes
     return {
         "text": run.text,
         "strong": run.strong,
         "emphasis": run.emphasis,
         "code": run.code,
+        "math": run.math,
+        "small_caps": run.small_caps,
+        "script": run.script,
         "link": None if internal else run.link,
         "label": HEADING_LABEL + run.link[1:] if internal and run.link is not None and build.labels else None,
     }

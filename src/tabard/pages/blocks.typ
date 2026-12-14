@@ -1,6 +1,7 @@
 // What each block of tabard's content model looks like. Everything comes from `document.json`: the brand's resolved
 // styles (colours, sizes in points, weights), its spaces in points, and the content. User text is only ever placed as
-// text (`text(s)`, `raw(s)`), never evaluated.
+// text (`text(s)`, `raw(s)`), never evaluated, but a math string: `maths` evaluates it in math mode, and tabard has
+// checked it (`check_math`) to be Typst math syntax and nothing else before it is data here.
 
 #let doc = json("document.json")
 #let brand = doc.brand
@@ -54,8 +55,12 @@
 
 // --- prose -------------------------------------------------------------------------------------------------------------
 
+#let maths(source, display: false) = math.equation(eval(source, mode: "math"), block: display)
+
 #let run(r) = {
-  let body = if r.code { raw(r.text) } else if r.text == "\n" { linebreak() } else { text(r.text) }
+  let body = if r.code { raw(r.text) } else if r.math { maths(r.text) } else if r.text == "\n" { linebreak() } else { text(r.text) }
+  if r.small_caps { body = smallcaps(body) }
+  if r.script == "super" { body = super(body) } else if r.script == "sub" { body = sub(body) }
   if r.strong { body = strong(body) }
   if r.emphasis { body = emph(body) }
   if r.link != none { body = link(r.link, body) }
@@ -267,6 +272,15 @@
   caption(i.caption, id: i.box)
 }))
 
+// A display equation, centred, its number (`e.tag`, "(1)") at the right edge; kept whole.
+#let equation-block(e) = block(width: 100%, breakable: false, above: gap, below: gap, located(e.box, "block", grid(
+  columns: (1fr, auto, 1fr),
+  align: (left + horizon, center + horizon, right + horizon),
+  [],
+  maths(e.source, display: true),
+  if e.tag != none { e.tag } else { [] },
+)))
+
 // --- page chrome: the running text, the logo in its `[page] logo` corner ------------------------------------------------
 
 #let running(words) = text(size: pt(style.running.size), fill: rgb(style.running.text), words)
@@ -312,6 +326,7 @@
   else if b.kind == "table" { table-block(b, nested: nested) }
   else if b.kind == "figure" { figure-block(b) }
   else if b.kind == "image" { image-block(b) }
+  else if b.kind == "equation" { equation-block(b) }
   // weak: two in a row, or one at the end, leave no empty page
   else if b.kind == "break" { pagebreak(weak: true) }
 }
@@ -340,6 +355,8 @@
     )
   })
   show raw: set text(font: brand.fonts.mono, size: pt(code.size), fill: rgb(code.color))
+  // Typst sets maths in its own default font unless told: the kit's math font
+  show math.equation: set text(font: brand.fonts.math)
   show raw.where(block: true): it => whole(block(
     width: 100%,
     fill: rgb(code.background),

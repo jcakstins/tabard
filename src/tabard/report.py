@@ -20,6 +20,7 @@ from .layouts import TITLES
 from .outputs import docx, paged, web
 from .pages import Pages, lay_out
 from .problems import Problems
+from .refs import DEFAULT_STYLE, Bibliography, resolve
 from .source import as_blocks
 from .webfonts import Fonts, check_fonts
 
@@ -47,10 +48,11 @@ def _paged(
 def _web(
     report: "Report", pages: Pages, path: Path, mode: str | None, ppi: float, press: paged.Press, fonts: Fonts
 ) -> None:
+    summary, blocks = report._resolved()  # noqa: SLF001  (its own module)
     web.write(
         report._front,  # noqa: SLF001  (its own module)
-        report._summary,  # noqa: SLF001  (its own module)
-        report._blocks,  # noqa: SLF001  (its own module)
+        summary,
+        blocks,
         report._brand,  # noqa: SLF001  (its own module)
         path,
         mode=mode,
@@ -98,6 +100,8 @@ class Report:
         title_block: Literal["plain", "band", "cover"] | None = None,
         layout: str | None = None,
         format: str | None = None,  # noqa: A002  (the word the API uses: Report, Deck and Document take it)
+        bibliography: str | Path | None = None,
+        citation_style: str | Path | None = None,
     ) -> None:
         """Start a report; its title block shows `title` and whichever of the others are given, as written.
 
@@ -120,10 +124,18 @@ class Report:
                 then "report-quiet").
             format: The paper: a name of `FORMATS` ("a5", "us-legal") or a size, "6x9 in" or "170x240 mm";
                 "landscape" or "portrait" after it turns it. Without one: the kit's `[page] paper`.
+            bibliography: A BibTeX or BibLaTeX file of the works the text cites (`[@key]`, `[@a; @b, p. 4]`), listed
+                by `references()`.
+            citation_style: How they are set: a name of a bundled CSL style (`ieee`, `apa`, `chicago-author-date`,
+                `elsevier-harvard`, `elsevier-with-titles`, ...; `engine.citation_styles()` lists them all) or the
+                path of a `.csl` file. Without one: `ieee`.
 
         Raises:
             InvalidError: `title` or another part is blank, the brand has no such page layout, `title_block` is not
-                one of those or is given with `layout`, or `format` is not a format.
+                one of those or is given with `layout`, `format` is not a format, or `citation_style` is given
+                without a `bibliography`.
+            CitationError: the bibliography is no file or no BibLaTeX, or the style is not one (naming the close
+                ones) or no CSL file.
             TypeError: a part is not text (write a date as it should read).
             BrandError: the brand cannot be found or fails its checks, or a page layout the report takes runs off its
                 paper, crowds its flow (an area or a shape within the page's gap of it) or sets a block in a margin's
@@ -133,6 +145,11 @@ class Report:
         loaded = Brand.load(brand)
         self._brand = loaded.plain if plain else loaded
         self._plain = plain
+        if bibliography is None and citation_style is not None:
+            raise InvalidError("citation_style is given without a bibliography: Report(..., bibliography='refs.bib')")
+        self._bibliography = (
+            None if bibliography is None else Bibliography.load(bibliography, str(citation_style or DEFAULT_STYLE))
+        )
         self._summary: list[Block] = []
         self._blocks: list[Block] = []
         self._filled: dict[str, Text | Image] = {}
@@ -352,12 +369,13 @@ class Report:
             for area in one.areas.values():
                 if not area.optional and area.name not in self._filled:
                     raise InvalidError(f"layout {one.name!r} needs area {area.name!r}: place({area.name}=...)\n{one}")
+        summary, blocks = self._resolved()
         return lay_out(
             self._front,
-            (*self._summary, *self._blocks),
+            (*summary, *blocks),
             self._brand,
             mode,
-            summary=len(self._summary),
+            summary=len(summary),
             sheets=[(one, self._filled) for one in self._layouts],
             paper=self._paper,
             safe=self._brand.print.office,
@@ -365,6 +383,15 @@ class Report:
             bleed=bleed,
             guide=guide,
         )
+
+    def _resolved(self) -> tuple[list[Block], list[Block]]:
+        """The summary and the content with their references written out (`refs.resolve`), numbered through both.
+
+        Returns:
+            The summary's blocks and the content's.
+        """
+        done = resolve((*self._summary, *self._blocks), self._bibliography)
+        return list(done[: len(self._summary)]), list(done[len(self._summary) :])
 
     def __repr__(self) -> str:
         """The report as one line: its title, how many items it holds, its brand."""

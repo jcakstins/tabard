@@ -69,6 +69,7 @@ mono = [
     "fonts/IBMPlexMono-Bold.ttf",
     "fonts/IBMPlexMono-BoldItalic.ttf",
 ]
+math = "fonts/STIXTwoMath-Regular.otf"
 
 [type]
 ratio = 1.25             # each step of the scale is this many times the one below

@@ -1,12 +1,13 @@
 """The content model: what a document can hold, as frozen values made by small functions.
 
-A document takes blocks (`note`, `metric`, `metrics`, `card`, `columns`, `table`, `figure`, `image`) and plain strings,
+A document takes blocks (`note`, `metric`, `metrics`, `card`, `columns`, `table`, `figure`, `image`, `equation`,
+`references`) and plain strings,
 which are Markdown (`markdown`). Each function checks its arguments when it is called, so a mistake fails there,
 naming the argument, the value and what is allowed. Markdown is parsed into tabard's own model (`Paragraph`, `Heading`,
 `ListBlock`, `Quote`, `CodeBlock`, `Rule`, made of `Run`s of styled text); writers read these types and nothing else.
 
 Dependency direction: the describe layer. It imports `charts` (a chart given as a figure becomes one), `drawing` (the
-`Figure` protocol), `layouts` (a slide's), `engine` (to parse Markdown) and `errors`.
+`Figure` protocol), `layouts` (a slide's), `engine` (to parse Markdown and to check an equation) and `errors`.
 """
 
 import re
@@ -25,8 +26,10 @@ from .layouts import Layout
 __all__ = [
     "Block",
     "Card",
+    "Citation",
     "CodeBlock",
     "Columns",
+    "Equation",
     "FigureBlock",
     "Front",
     "Heading",
@@ -38,17 +41,20 @@ __all__ = [
     "Paragraph",
     "Prose",
     "Quote",
+    "References",
     "Rule",
     "Run",
     "Slide",
     "Table",
     "Text",
+    "Xref",
     "as_block",
     "card",
     "cell",
     "cell_look",
     "cell_runs",
     "columns",
+    "equation",
     "figure",
     "front",
     "image",
@@ -61,6 +67,7 @@ __all__ = [
     "note",
     "points",
     "prose",
+    "references",
     "shown",
     "table",
     "top_level",
@@ -68,6 +75,16 @@ __all__ = [
 ]
 
 NOTE_KINDS = ("info", "success", "warning", "danger")
+LABEL_KINDS = ("eq", "fig", "tbl")
+"""What a label's prefix says it names: an equation, a figure or a table (`eq:vm`, `fig:mesh`, `tbl:results`)."""
+LABEL = re.compile(r"(eq|fig|tbl):[A-Za-z0-9_-]+(?:[.:][A-Za-z0-9_-]+)*")
+"""A label: its kind, a colon, a name of letters, digits, `_` and `-` (with `.` or `:` between parts)."""
+KEY = r"[A-Za-z0-9_][A-Za-z0-9_-]*(?:[.:][A-Za-z0-9_-]+)*"
+CITATION = re.compile(rf"\[@{KEY}(?:\s*,[^\[\];@]*)?(?:\s*;\s*@{KEY}(?:\s*,[^\[\];@]*)?)*\s*\]")
+"""A citation: `[@key]`, `[@key, p. 4]` or several, `[@a; @b, p. 4]`; the part after a comma is printed as written."""
+CROSS_REFERENCE = re.compile(r"(?<![\w@])@(?:eq|fig|tbl):[A-Za-z0-9_-]+(?:[.:][A-Za-z0-9_-]+)*")
+"""A reference to a labelled equation, figure or table: `@eq:vm`."""
+CITATION_START = re.compile(r"\[@")
 IMAGE_SUFFIXES = (".png", ".jpg", ".jpeg", ".svg")
 _CURRENCY = "[$\u00a2-\u00a5\u20a0-\u20cf]"  # Unicode's Currency Symbols block, and the Latin-1 ones
 _SIGN = "[+\\-\u2212]"
@@ -114,15 +131,36 @@ def words(argument: str, value: str) -> str:
 
 
 @dataclass(frozen=True)
+class Citation:
+    """A citation in the text, `[@a; @b, p. 4]`: each cited `(key, locator)`, the locator (`p. 4`) None when it has
+    none. A report sets it in its citation style."""
+
+    items: tuple[tuple[str, str | None], ...]
+
+
+@dataclass(frozen=True)
+class Xref:
+    """A reference to a labelled equation, figure or table, `@eq:vm`: a report writes its number."""
+
+    label: str
+
+
+@dataclass(frozen=True)
 class Run:
     """A stretch of inline text in one style: plain, strong, emphasised, code, a link (`link` its URL), or any mix.
-    A line break is a run whose text is a newline."""
+    A line break is a run whose text is a newline. `math` makes `text` an equation in Typst math syntax, set inline;
+    `small_caps` and `script` (`"super"` or `"sub"`, else `""`) come from citation styles. `ref` marks the text of a
+    citation or a cross-reference, which a report replaces by what it reads as."""
 
     text: str
     strong: bool = False  # noqa: V107  (public: writers read the model's fields; so below)
     emphasis: bool = False  # noqa: V107
     code: bool = False  # noqa: V107
     link: str | None = None  # noqa: V107
+    math: bool = False  # noqa: V107
+    small_caps: bool = False  # noqa: V107
+    script: Literal["", "super", "sub"] = ""  # noqa: V107
+    ref: Citation | Xref | None = None  # noqa: V107
 
 
 @dataclass(frozen=True)
@@ -241,7 +279,7 @@ def _plain(runs: Iterable[Run]) -> str:
     return "".join(run.text for run in runs)
 
 
-INLINE = frozenset({"text", "code", "line_break", "strong", "emphasis", "link"})
+INLINE = frozenset({"text", "code", "math", "line_break", "strong", "emphasis", "link"})
 
 
 def _content(nodes: Sequence[engine.MdNode]) -> tuple[Prose, ...]:
@@ -292,7 +330,13 @@ def _runs(nodes: Iterable[engine.MdNode]) -> tuple[Run, ...]:
     """Inline nodes as runs, neighbours in the same style joined into one; a line break stays a run of its own."""
     runs: list[Run] = []
     for run in _styled(nodes, Run("")):
-        if runs and "\n" not in (runs[-1].text, run.text) and replace(runs[-1], text="") == replace(run, text=""):
+        mergeable = run.ref is None and not run.math
+        if (
+            runs
+            and mergeable
+            and "\n" not in (runs[-1].text, run.text)
+            and replace(runs[-1], text="") == replace(run, text="")
+        ):
             runs[-1] = replace(run, text=runs[-1].text + run.text)
         else:
             runs.append(run)
@@ -303,7 +347,9 @@ def _styled(nodes: Iterable[engine.MdNode], style: Run) -> Iterator[Run]:
     for node in nodes:
         match node.kind:
             case "text":
-                yield replace(style, text=node.text)
+                yield from _refs(node.text, style)
+            case "math":
+                yield replace(style, text=node.text, math=True)
             case "code":
                 yield replace(style, text=node.text, code=True)
             case "line_break":
@@ -316,6 +362,42 @@ def _styled(nodes: Iterable[engine.MdNode], style: Run) -> Iterator[Run]:
                 yield from _styled(node.children, replace(style, link=str(node.attrs["url"])))
             case _:
                 raise ValueError(f"the Markdown parser returned an inline node tabard does not know: {node.kind!r}")
+
+
+def _refs(text: str, style: Run) -> Iterator[Run]:
+    """`text` as runs in `style`, a citation (`[@a; @b, p. 4]`) and a cross-reference (`@eq:vm`) each a run of its own
+    that marks it.
+
+    Yields:
+        The runs, in order.
+
+    Raises:
+        InvalidError: a `[@` that starts no citation.
+    """
+    at = 0
+    for found in re.finditer(f"{CITATION.pattern}|{CROSS_REFERENCE.pattern}|{CITATION_START.pattern}", text):
+        if found.start() > at:
+            yield replace(style, text=text[at : found.start()])
+        at = found.end()
+        word = found[0]
+        if word.startswith("[@"):
+            if CITATION.fullmatch(word) is None:
+                raise InvalidError(
+                    f"{text[found.start() :][:40]!r} is not a citation: write [@key], [@key, p. 4] or [@a; @b], "
+                    "keys of letters, digits, _ and -"
+                )
+            items = tuple(_cited(part) for part in word[1:-1].split(";"))
+            yield replace(style, text=word, ref=Citation(items))
+        else:
+            yield replace(style, text=word, ref=Xref(word[1:]))
+    if at < len(text):
+        yield replace(style, text=text[at:])
+
+
+def _cited(part: str) -> tuple[str, str | None]:
+    """The key and the locator of one `@key, p. 4` of a citation."""
+    key, _, locator = part.strip().removeprefix("@").partition(",")
+    return key.strip(), locator.strip() or None
 
 
 # --- blocks -----------------------------------------------------------------------------------------------------------
@@ -429,6 +511,8 @@ class Table:
     columns: tuple[str, ...]
     rows: tuple[tuple[str, ...], ...]
     caption: str | None = None
+    label: str | None = None
+    """Its label (`tbl:results`), which numbers it and lets the text refer to it; None: not numbered."""
 
     @property
     def numeric(self) -> tuple[bool, ...]:
@@ -486,7 +570,12 @@ def cell_runs(text: str) -> tuple[Run, ...]:
 
 
 def table(
-    rows: object, *, columns: Sequence[str] | None = None, caption: str | None = None, markdown: bool = False
+    rows: object,
+    *,
+    columns: Sequence[str] | None = None,
+    caption: str | None = None,
+    markdown: bool = False,
+    label: str | None = None,
 ) -> Table:
     """A table from `rows`: a list of dicts (columns from the first row's keys; `columns=` picks and orders them), a
     list of lists with `columns=` naming them, or anything with `to_dict("records")` (a pandas DataFrame). Cells are
@@ -495,7 +584,8 @@ def table(
     ("£1,608.00", "-€3.50", "$12k") among them; a totals row is a last row of
     `cell(..., strong=True)`. With `markdown=True` each cell is one paragraph of inline Markdown (`**strong**`,
     `*emphasis*`, `` `code` ``, `[link](https://...)`), drawn as runs; a column of numbers still aligns by the text
-    without marks.
+    without marks. A `label="tbl:visits"` numbers the table (its caption starts "Table 1.") and lets the text refer to
+    it as `@tbl:visits`.
 
     >>> branches = table([{"branch": "Millbrook", "visits": 410}, {"branch": "Eastgate", "visits": 365}])
     >>> branches.columns
@@ -507,7 +597,7 @@ def table(
     Raises:
         InvalidError: no rows; rows of mixed shapes or lengths; `columns=` missing for lists, or naming a key the
             rows lack; with `markdown=True`, a cell that is more than one paragraph of inline Markdown (a list, a
-            heading, a quote).
+            heading, a quote); a `label` that is not `tbl:` and a name.
     """
     to_dict = getattr(rows, "to_dict", None)
     records = to_dict("records") if callable(to_dict) else rows
@@ -531,7 +621,12 @@ def table(
             if isinstance(row, Mapping | str) or not isinstance(row, Sequence) or len(row) != len(names):
                 raise InvalidError(f"row {index} must be a list of {len(names)} cells (one per column), not {row!r}")
         cells = [list(row) for row in records]
-    return Table(names, tuple(tuple(_text(value, markdown=markdown) for value in row) for row in cells), caption)
+    return Table(
+        names,
+        tuple(tuple(_text(value, markdown=markdown) for value in row) for row in cells),
+        caption,
+        _label(label, "tbl"),
+    )
 
 
 def _text(value: object, *, markdown: bool) -> str:
@@ -566,12 +661,15 @@ class FigureBlock:
 
     source: Figure
     caption: str | None = None
+    label: str | None = None
+    """Its label (`fig:mesh`), which numbers it and lets the text refer to it; None: not numbered."""
 
 
-def figure(source: "Figure | Chart", *, caption: str | None = None) -> FigureBlock:
+def figure(source: "Figure | Chart", *, caption: str | None = None, label: str | None = None) -> FigureBlock:
     """A figure, with an optional caption: a chart (an Altair chart, a Vega-Lite spec as a dict, a matplotlib or
     seaborn figure), a `Diagram`, or anything with `draw(brand, mode, medium, width_pt, height_pt=None)`, which the
-    document calls with the width of the place the figure lands in and, where the place has one, its height.
+    document calls with the width of the place the figure lands in and, where the place has one, its height. A
+    `label="fig:mesh"` numbers the figure (its caption starts "Figure 1.") and lets the text refer to it as `@fig:mesh`.
 
     >>> import altair as alt
     >>> rows = [{"region": "North", "orders": 120}, {"region": "South", "orders": 95}]
@@ -583,7 +681,7 @@ def figure(source: "Figure | Chart", *, caption: str | None = None) -> FigureBlo
 
     Raises:
         TypeError: `source` cannot draw itself.
-        InvalidError: a chart reads its data from a URL.
+        InvalidError: a chart reads its data from a URL; a `label` that is not `fig:` and a name.
     """
     drawn = _figure(source)
     if drawn is None:
@@ -592,7 +690,7 @@ def figure(source: "Figure | Chart", *, caption: str | None = None) -> FigureBlo
             "matplotlib figure, a Diagram or anything with draw(brand, mode, medium, width_pt, height_pt=None), not "
             f"{type(source).__name__}; for rows of values use table(rows), for an image file use image(path, alt=...)"
         )
-    return FigureBlock(drawn, caption)
+    return FigureBlock(drawn, caption, _label(label, "fig"))
 
 
 def _figure(source: object) -> Figure | None:
@@ -613,11 +711,13 @@ class Image:
     path: Path
     alt: str
     caption: str | None = None
+    label: str | None = None
+    """Its label (`fig:quay`), which numbers it and lets the text refer to it; None: not numbered."""
 
 
-def image(path: str | Path, *, alt: str, caption: str | None = None) -> Image:
+def image(path: str | Path, *, alt: str, caption: str | None = None, label: str | None = None) -> Image:
     """An image file (PNG, JPEG or SVG), drawn as wide as the place it lands in. `alt` says what it shows, for
-    readers who cannot see it; it is required.
+    readers who cannot see it; it is required. A `label="fig:quay"` numbers it as `figure` does.
 
     >>> photo = image("photos/quay.jpg", alt="The north quay at low tide", caption="North quay")  # doctest: +SKIP
 
@@ -625,14 +725,15 @@ def image(path: str | Path, *, alt: str, caption: str | None = None) -> Image:
         The image block, to add to a document.
 
     Raises:
-        InvalidError: no such file, a kind of file other than those, or blank `alt`.
+        InvalidError: no such file, a kind of file other than those, blank `alt`, or a `label` that is not `fig:` and
+            a name.
     """
     file = Path(path)
     if file.suffix.lower() not in IMAGE_SUFFIXES:
         raise InvalidError(unknown("image suffix", file.suffix, IMAGE_SUFFIXES))
     if not file.is_file():
         raise InvalidError(f"image: no file at {file}")
-    return Image(file, words("alt", alt), caption)
+    return Image(file, words("alt", alt), caption, _label(label, "fig"))
 
 
 @dataclass(frozen=True)
@@ -666,6 +767,75 @@ def columns(*items: "Block | Figure | Chart | str") -> Columns:
 
 
 @dataclass(frozen=True)
+class Equation:
+    """A display equation, on a line of its own: `source` in Typst math syntax, `label` its label (`eq:vm`) when it is
+    numbered, `number` which one it is (set when a report numbers its equations)."""
+
+    source: str
+    label: str | None = None
+    number: int | None = None
+
+    @property
+    def tag(self) -> str | None:
+        """What stands beside it, `(1)`; None for an equation without a number."""
+        return None if self.number is None else f"({self.number})"
+
+
+def equation(source: str, *, label: str | None = None) -> Equation:
+    """A display equation in Typst's own math syntax (https://typst.app/docs/reference/math/): `sigma_(e q) =
+    sqrt(3/2 s_(i j) s_(i j))`, `dot(epsilon) = A sigma^n`, `sum_(i=1)^n i = (n(n+1))/2`. A letter is a variable; a
+    word is a name Typst defines (`sigma`, `sqrt`, `arrow.r`) or a string (`"speed"`). A `label="eq:vm"` numbers it,
+    `(1)` at the margin, and lets the text refer to it as `@eq:vm`. Only maths is read: `#` (code) and names that are
+    not maths are refused.
+
+    >>> stress = equation("sigma_(e q) = sqrt(3/2 s_(i j) s_(i j))", label="eq:vm")
+
+    Returns:
+        The equation, to add to a document.
+
+    Raises:
+        MathError: `source` is not maths tabard draws, or is too large.
+        InvalidError: a `label` that is not `eq:` and a name.
+    """
+    words("source", source)
+    engine.check_math(source)
+    return Equation(source, _label(label, "eq"))
+
+
+@dataclass(frozen=True)
+class References:
+    """The bibliography of what a report cites, as its citation style sets it, under `heading`."""
+
+    heading: str | None
+
+
+def references(*, heading: str | None = "References") -> References:
+    """The bibliography of what the report cites, in its citation style (`Report(..., bibliography=...,
+    citation_style=...)`): add it where the list belongs, after the text. Only what is cited appears.
+
+    >>> bibliography = references()
+
+    Returns:
+        The bibliography, to add to a report.
+
+    Raises:
+        InvalidError: `heading` is blank.
+    """
+    return References(None if heading is None else words("heading", heading))
+
+
+def _label(label: str | None, kind: str) -> str | None:
+    """`label` checked to be a name of `kind` (`eq`, `fig`, `tbl`): its prefix says what it names."""
+    if label is None:
+        return None
+    if LABEL.fullmatch(label) is None or not label.startswith(f"{kind}:"):
+        raise InvalidError(
+            f"label {label!r}: write {kind}: and a name of letters, digits, _ and -, such as {kind}:mesh"
+        )
+    return label
+
+
+@dataclass(frozen=True)
 class PageBreak:
     """The end of a report's page: what follows starts the next."""
 
@@ -682,7 +852,9 @@ def page_break() -> PageBreak:
     return PageBreak()
 
 
-Block = Text | Note | Metric | Metrics | Card | Columns | Table | FigureBlock | Image | PageBreak
+Block = (
+    Text | Note | Metric | Metrics | Card | Columns | Table | FigureBlock | Image | Equation | References | PageBreak
+)
 """Everything a document holds."""
 
 
@@ -777,12 +949,14 @@ def shown(block: "Block | Prose") -> Iterator[str]:
             own = (*block.columns, *(cell for row in block.rows for cell in row), block.caption)
         case FigureBlock() | Image():
             own = (block.caption,)
+        case References():
+            own = (block.heading,)
     yield from (text for text in own if text is not None)
     for part in parts:
         yield from shown(part)
 
 
-LEADS_INTO = (Table, FigureBlock, Image)
+LEADS_INTO = (Table, FigureBlock, Image, Equation)
 """What the paragraph just before it introduces, and so stays with (`kept`)."""
 
 

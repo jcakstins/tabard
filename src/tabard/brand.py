@@ -93,7 +93,7 @@ LEVELS = ("h1", "h2", "h3", "h4", "h5", "h6")
 """The heading levels, top first: a size may name one (`heading_size`) wherever it names a type element."""
 SIZES = (*TYPE_ELEMENTS, *LEVELS)
 SPACES = ("margin", "gap", "section", "pad", "band", "cell", "radius", "rule", "logo")
-FONT_ROLES = ("heading", "body", "mono")
+FONT_ROLES = ("heading", "body", "mono", "math")
 LOGO_VARIANTS = VARIANTS
 LOGO_PPI = 288.0
 """The resolution `Brand.save_logos` draws an SVG logo at: three pixels to an SVG unit (a unit is a pixel at 96 ppi)."""
@@ -281,7 +281,7 @@ def _first(color: str, toward: str, shares: Sequence[float], keeps: Callable[[st
 
 @dataclass(frozen=True)
 class Font:
-    """The font of one role (heading, body or mono): the family it is set by, and its files (in the kit, or in the
+    """The font of one role (heading, body, mono or math): the family it is set by, and its files (in the kit, or in the
     built-in theme for a role the kit leaves out)."""
 
     family: str  # noqa: V107  (public: the writers set text by it)
@@ -1239,7 +1239,7 @@ class Brand:
         return value
 
     def font(self, role: str) -> Font:  # noqa: V105  (public API)
-        """The font of `role`: heading, body or mono.
+        """The font of `role`: heading, body, mono or math.
 
         Returns:
             Its family and files.
@@ -1799,6 +1799,11 @@ def _fonts(kit: _Kit, given: Mapping[str, object]) -> dict[str, Font]:
                     f"fonts.{role}: {name} is a variable font whose default weight is {facts.default_weight}, not "
                     f"{REGULAR}, and Typst draws regular text in charts and diagrams at that weight; give static "
                     "weights (Regular, Bold, ...) instead"
+                )
+            if role == "math" and not facts.math:
+                raise kit.fail(
+                    f"fonts.math: {name} has no OpenType MATH table, which equations need: give a math font "
+                    "(STIX Two Math, Libertinus Math, Fira Math, Noto Sans Math, ...)"
                 )
             families[name] = facts.family
         if len(set(families.values())) > 1:

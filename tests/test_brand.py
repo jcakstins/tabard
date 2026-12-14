@@ -280,6 +280,11 @@ BROKEN = {
         {},
         "fonts.body mixes families \\(fonts/Sans.ttf is 'Lexend', fonts/Mono.ttf is 'Courier Prime'\\)",
     ),
+    "a math font has an OpenType MATH table": (
+        KIT.replace('body = "fonts/Sans.ttf"', 'body = "fonts/Sans.ttf"\nmath = "fonts/Mono.ttf"'),
+        {},
+        "fonts.math: fonts/Mono.ttf has no OpenType MATH table",
+    ),
     "a path may not leave the kit": (KIT.replace("fonts/Mono.ttf", "../Mono.ttf"), {}, "is outside the kit"),
     "a path is relative": (KIT.replace("fonts/Mono.ttf", "/fonts/Mono.ttf"), {}, "is outside the kit"),
     "a logo variant is on-light or on-dark": (
@@ -1301,3 +1306,10 @@ def test_a_kit_without_logos_has_none_to_save(tmp_path):
     folder = write_kit(tmp_path / "kit", KIT.replace('[logos]\nmark = { on-light = "logos/mark.svg" }\n', ""))
     with pytest.raises(InvalidError, match="has no logos"):
         Brand.load(folder).save_logos(tmp_path / "out")
+
+
+def test_a_kit_without_a_math_table_uses_the_built_in_math_font(tmp_path):
+    brand = Brand.load(write_kit(tmp_path / "kit"))
+    assert brand.font("math") == THEME.font("math")
+    assert brand.font("math").family == "STIX Two Math"
+    assert brand.font("math").files[0] in brand.font_files

@@ -1,0 +1,235 @@
+"""`tabard.refs.resolve`: the numbers, cross-references and citations a report writes out, through the blocks a
+user makes. The oracles are the reference guides of the styles (see crates/core/tests/it/citations.rs) and counting."""
+
+from pathlib import Path
+
+import pytest
+
+import tabard as tb
+from tabard.blocks import Equation, FigureBlock, Paragraph, Run, Table, Text, equation, markdown, references, table
+from tabard.drawing import Drawing
+from tabard.errors import CitationError, InvalidError, MathError
+from tabard.refs import Bibliography, resolve
+
+BIB = """
+@article{smith2010,
+  author = {Smith, John A. J. and Doe, Jane and Lupton, Rob A.},
+  title = {The art of writing a scientific article},
+  journaltitle = {J. Sci. Commun.},
+  volume = {163}, number = {2}, pages = {51--59}, date = {2010},
+}
+@article{adams2005,
+  author = {Adams, Ann},
+  title = {On the shape of creep curves},
+  journaltitle = {J. Mat.}, volume = {7}, pages = {1--9}, date = {2005},
+}
+"""
+
+
+class Square:
+    """A figure that draws a square (the content model only holds it)."""
+
+    def draw(self, brand, mode, medium, width_pt, height_pt=None):
+        return Drawing('<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"/>', (), ())
+
+
+@pytest.fixture(scope="module")
+def bib(tmp_path_factory: pytest.TempPathFactory) -> Path:
+    path = tmp_path_factory.mktemp("bib") / "refs.bib"
+    path.write_text(BIB, encoding="utf-8")
+    return path
+
+
+def read(blocks) -> str:
+    """The text the blocks show, paragraph by paragraph."""
+    return "\n".join(
+        "".join(run.text for run in item.runs)
+        for block in blocks
+        for item in (block.content if isinstance(block, Text) else ())
+        if isinstance(item, Paragraph)
+    )
+
+
+def test_a_labelled_equation_figure_and_table_are_numbered_apart_in_the_order_they_come():
+    blocks = resolve(
+        [
+            equation("a = b", label="eq:one"),
+            equation("c = d"),
+            equation("e = f", label="eq:two"),
+            table([{"x": 1}], caption="Results", label="tbl:results"),
+            FigureBlock(Square(), "Mesh", "fig:mesh"),
+        ],
+        None,
+    )
+    assert [block.number for block in blocks[:3]] == [1, None, 2]
+    assert [block.tag for block in blocks[:3]] == ["(1)", None, "(2)"]
+    assert blocks[3].caption == "Table 1. Results"
+    assert blocks[4].caption == "Figure 1. Mesh"
+
+
+def test_a_cross_reference_reads_as_the_number_of_what_it_names():
+    text = markdown("Using @eq:b in every element, see @fig:mesh and @tbl:results. Mail a@eq.example.")
+    blocks = resolve(
+        [
+            text,
+            equation("a = b", label="eq:a"),
+            equation("c", label="eq:b"),
+            FigureBlock(Square(), None, "fig:mesh"),
+            table([{"x": 1}], label="tbl:results"),
+        ],
+        None,
+    )
+    assert read(blocks[:1]) == "Using Eq. (2) in every element, see Fig. 1 and Table 1. Mail a@eq.example."
+
+
+def test_a_reference_to_no_label_names_it_and_the_close_ones():
+    with pytest.raises(InvalidError, match=r"eq:vn.*eq:vm"):
+        resolve([markdown("See @eq:vn."), equation("a", label="eq:vm")], None)
+
+
+def test_a_label_on_two_blocks_is_refused():
+    with pytest.raises(InvalidError, match="eq:a"):
+        resolve([equation("a", label="eq:a"), equation("b", label="eq:a")], None)
+
+
+@pytest.mark.parametrize(
+    ("make", "label"),
+    [
+        pytest.param(lambda label: equation("a", label=label), "fig:a", id="an equation takes eq:"),
+        pytest.param(lambda label: table([{"x": 1}], label=label), "eq:a", id="a table takes tbl:"),
+        pytest.param(lambda label: equation("a", label=label), "eq:", id="a label has a name"),
+        pytest.param(lambda label: equation("a", label=label), "eq:a b", id="a label has no spaces"),
+    ],
+)
+def test_a_label_says_what_it_names(make, label):
+    with pytest.raises(InvalidError, match="label"):
+        make(label)
+
+
+@pytest.mark.parametrize(
+    ("style", "read_as"),
+    [
+        pytest.param("ieee", "A [1] and B [1], [2].", id="numbered by first citation, a group sorted by number"),
+        pytest.param("apa", "A (Smith et al., 2010) and B (Adams, 2005; Smith et al., 2010).", id="author-date"),
+    ],
+)
+def test_a_citation_in_text_reads_as_its_style_sets_it(bib, style, read_as):
+    blocks = resolve([markdown("A [@smith2010] and B [@adams2005; @smith2010].")], Bibliography.load(bib, style))
+    assert read(blocks) == read_as
+
+
+def test_a_locator_is_printed_as_written(bib):
+    blocks = resolve([markdown("See [@smith2010, p. 4].")], Bibliography.load(bib, "apa"))
+    assert read(blocks) == "See (Smith et al., 2010, p. 4)."
+
+
+def test_references_lists_what_is_cited_in_the_style_order_under_a_heading(bib):
+    blocks = resolve([markdown("A [@smith2010], B [@adams2005]."), references()], Bibliography.load(bib, "ieee"))
+    listed = blocks[1].content
+    assert [type(item).__name__ for item in listed] == ["Heading", "Paragraph", "Paragraph"]
+    assert listed[0].runs == (Run("References"),)
+    texts = ["".join(run.text for run in item.runs) for item in listed[1:]]
+    assert texts[0].startswith("[1] J. A. J. Smith, J. Doe, and R. A. Lupton")
+    assert texts[1].startswith("[2] A. Adams")
+    # the journal is italic, as the guide shows
+    assert any(run.emphasis and run.text.startswith("J. Sci. Commun.") for run in listed[1].runs)
+
+
+def test_an_unknown_key_style_or_missing_bibliography_is_a_citation_error_naming_it(bib):
+    with pytest.raises(CitationError, match=r"smyth2010.*smith2010"):
+        resolve([markdown("[@smyth2010]")], Bibliography.load(bib))
+    with pytest.raises(CitationError, match=r"iee.*ieee"):
+        Bibliography.load(bib, "iee")
+    with pytest.raises(CitationError, match="bibliography"):
+        resolve([markdown("[@smith2010]")], None)
+    with pytest.raises(CitationError, match="bibliography"):
+        resolve([references()], None)
+
+
+def test_references_with_nothing_cited_is_refused(bib):
+    with pytest.raises(InvalidError, match="cited"):
+        resolve([references()], Bibliography.load(bib))
+
+
+def test_a_malformed_bibliography_or_style_file_is_a_citation_error(tmp_path):
+    broken = tmp_path / "broken.bib"
+    broken.write_text("@article{x, title = {", encoding="utf-8")
+    with pytest.raises(CitationError, match="BibLaTeX"):
+        Bibliography.load(broken)
+    with pytest.raises(CitationError, match="no file"):
+        Bibliography.load(tmp_path / "missing.bib")
+    good = tmp_path / "good.bib"
+    good.write_text(BIB, encoding="utf-8")
+    sheet = tmp_path / "x.csl"
+    sheet.write_text("<style>", encoding="utf-8")
+    with pytest.raises(CitationError, match="CSL"):
+        Bibliography.load(good, str(sheet))
+
+
+def test_a_huge_or_hostile_equation_is_a_math_error_naming_the_problem():
+    for source, named in [("a" * 10_000, "bytes"), ('#read("x")', "#"), ('read("document.json")', "read")]:
+        with pytest.raises(MathError, match=named):
+            equation(source)
+
+
+def test_a_citation_inside_a_code_span_and_a_price_stay_text():
+    assert [run.ref for run in markdown("`[@a]` costs $5 and $10").content[0].runs] == [None, None]
+
+
+def test_a_citation_that_is_not_one_is_refused():
+    with pytest.raises(InvalidError, match="citation"):
+        markdown("see [@ nothing]")
+
+
+def test_a_table_cell_with_a_citation_is_resolved(bib):
+    cells = table([{"w": "[@smith2010]"}], markdown=True)
+    blocks = resolve([cells], Bibliography.load(bib, "apa"))
+    assert isinstance(blocks[0], Table)
+    assert "".join(run.text for run in blocks[0].rows[0][0].runs) == "(Smith et al., 2010)"
+    assert isinstance(equation("a"), Equation)
+
+
+@pytest.fixture
+def paper(bib, tmp_path):
+    """A report with an equation, a citation, a cross-reference and the bibliography, saved as a PDF."""
+    report = tb.Report("Creep", bibliography=bib, citation_style="apa")
+    report.add("Creep follows Norton's law [@smith2010], $dot(epsilon) = A sigma^n$.")
+    report.add(tb.equation("sigma_(e q) = sqrt(3/2 s_(i j) s_(i j))", label="eq:vm"), "Using @eq:vm everywhere.")
+    report.add(tb.references())
+    report.save(tmp_path / "paper.pdf")
+    return tmp_path / "paper.pdf"
+
+
+def test_a_pdf_carries_the_numbers_the_citations_and_the_bibliography_as_text(paper, pdf_text):
+    text = pdf_text(paper)
+    assert "(Smith et al., 2010)" in text
+    assert "Using Eq. (1) everywhere." in text
+    assert "(1)" in text  # the number beside the equation
+    assert "References Smith, J. A. J., Doe, J., & Lupton, R. A. (2010)" in text
+
+
+def test_equations_are_set_in_the_kits_math_font(paper, font_runs):
+    drawn = "".join(text for name, text in font_runs(paper) if name.startswith("STIXTwoMath"))
+    assert drawn.count("\U0001d70e") == 2  # U+1D70E, italic sigma: once in the inline and once in the display equation
+
+
+@pytest.mark.parametrize(
+    "source",
+    [
+        pytest.param('#read("x")', id="code"),
+        pytest.param('read("document.json")', id="a name that is not maths"),
+        pytest.param("a" * 5000, id="a huge string"),
+    ],
+)
+def test_an_equation_made_without_the_checking_function_is_refused_before_typst_sees_it(source, tmp_path):
+    report = tb.Report("Hostile")
+    report.add(Equation(source))
+    with pytest.raises(MathError):
+        report.save(tmp_path / "x.pdf")
+
+
+def test_a_report_names_a_missing_bibliography_a_style_given_alone_and_an_unknown_style(bib):
+    with pytest.raises(InvalidError, match="bibliography"):
+        tb.Report("x", citation_style="apa")
+    with pytest.raises(CitationError, match=r"ieeee.*ieee"):
+        tb.Report("x", bibliography=bib, citation_style="ieeee")
