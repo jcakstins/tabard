@@ -309,6 +309,16 @@ def test_an_image_is_checked_when_it_is_made(name, alt, message, tmp_path):
         pytest.param(
             lambda: tb.Report("t").add("It lives 10$^4$ h in the test."), ["10$^4$ h", "base"], id="text around"
         ),
+        pytest.param(
+            lambda: tb.equation("sqrt(x, 3)", label="eq:cube"),
+            ["eq:cube", "sqrt(x, 3)", "unexpected argument", "root(3, x)"],
+            id="a call Typst cannot evaluate, named at the call, with the cube root",
+        ),
+        pytest.param(lambda: tb.equation("frac(a)"), ["frac(a)", "missing argument"], id="a missing argument"),
+        pytest.param(
+            lambda: tb.Report("t").add("The cube root is $sqrt(x, 3)$."), ["sqrt(x, 3)", "root(3, x)"], id="inline"
+        ),
+        pytest.param(lambda: tb.equation("bar(x)"), ["bar(x)", "macron(x)", "overline(x)"], id="a LaTeX accent"),
     ],
 )
 def test_maths_that_is_refused_says_where_it_is_and_for_latex_what_typst_writes(make, named):

@@ -129,8 +129,49 @@ fn check(source: &str) -> Result<(), Error> {
         if let Some(error) = tree.errors_and_warnings().0.first() {
             return Err(Error::Math(format!("{source:?}: {}", error.message)));
         }
-        walk(&tree, &Library::default(), source)
+        walk(&tree, &Library::default(), source)?;
+        evaluates(source)
     })
+}
+
+/// The document [`evaluates`] compiles: the source evaluated as maths and nothing laid out, so it needs no font.
+const EVALUATE: &str = r#"#let d = json("equations.json")
+#let _ = eval(d.source, mode: "math")
+"#;
+
+/// The file [`EVALUATE`] is: its place in a diagnostic says nothing to the author of an equation.
+const EVALUATE_FILE: &str = "evaluate.typ";
+
+/// Whether Typst evaluates the (already checked) `source`: a call with the wrong arguments (`sqrt(x, 3)`, `frac(a)`) is
+/// valid syntax and a name of the math library, and fails only when it is evaluated.
+fn evaluates(source: &str) -> Result<(), Error> {
+    let files = [
+        (EVALUATE_FILE.to_owned(), EVALUATE.as_bytes().to_vec()),
+        (
+            "equations.json".to_owned(),
+            serde_json::json!({ "source": source }).to_string().into_bytes(),
+        ),
+    ];
+    match typeset::typeset(EVALUATE_FILE, files, &[]) {
+        Ok(_) => Ok(()),
+        Err(Error::Typeset(diagnostics)) => {
+            let place = format!("{EVALUATE_FILE}:");
+            let said: Vec<_> = diagnostics
+                .lines()
+                .map(|line| match line.strip_prefix(&place) {
+                    Some(rest) => rest.split_once(": ").map_or(rest, |(_, message)| message),
+                    None => line,
+                })
+                .collect();
+            let hint = if source.contains("sqrt(") && diagnostics.contains("unexpected argument") {
+                " (the nth root is `root(n, x)`: `root(3, x)` is the cube root)"
+            } else {
+                ""
+            };
+            Err(Error::Math(format!("{source:?}: {}{hint}", said.join("; "))))
+        }
+        Err(other) => Err(other),
+    }
 }
 
 /// Draws each `(source, display)` as an SVG of its own, as large as the equation, `display` for an equation set on its
@@ -254,6 +295,17 @@ fn walk(node: &SyntaxNode, library: &Library, source: &str) -> Result<(), Error>
         return Err(Error::Math(format!(
             "{source:?}: {kind:?} ({:?}) is not part of an equation",
             node.full_text()
+        )));
+    }
+    if kind == SyntaxKind::MathCall
+        && node
+            .children()
+            .next()
+            .is_some_and(|callee| callee.kind() == SyntaxKind::MathIdent && callee.leaf_text() == "bar")
+    {
+        // in Typst `bar` is the vertical bar `|`, and no accent: a LaTeX writer's `\bar{x}` would print `|x`
+        return Err(Error::Math(format!(
+            "{source:?}: `bar` is the vertical bar `|`, not an accent: the bar over x is `macron(x)` or `overline(x)`"
         )));
     }
     if kind == SyntaxKind::MathFieldAccess {
