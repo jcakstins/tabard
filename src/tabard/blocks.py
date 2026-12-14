@@ -526,6 +526,8 @@ class Table:
     caption: str | None = None
     label: str | None = None
     """Its label (`tbl:results`), which numbers it and lets the text refer to it; None: not numbered."""
+    wide: bool = False
+    """True: it spans every column of a report set in columns."""
 
     @property
     def numeric(self) -> tuple[bool, ...]:
@@ -589,6 +591,7 @@ def table(
     caption: str | None = None,
     markdown: bool = False,
     label: str | None = None,
+    wide: bool = False,
 ) -> Table:
     """A table from `rows`: a list of dicts (columns from the first row's keys; `columns=` picks and orders them), a
     list of lists with `columns=` naming them, or anything with `to_dict("records")` (a pandas DataFrame). Cells are
@@ -598,7 +601,8 @@ def table(
     `cell(..., strong=True)`. With `markdown=True` each cell is one paragraph of inline Markdown (`**strong**`,
     `*emphasis*`, `` `code` ``, `[link](https://...)`), drawn as runs; a column of numbers still aligns by the text
     without marks. A `label="tbl:visits"` numbers the table (its caption starts "Table 1.") and lets the text refer to
-    it as `@tbl:visits`.
+    it as `@tbl:visits`. `wide=True` makes it span every column of a report set in columns (`Report(columns=2)`); in one
+    column it changes nothing.
 
     >>> branches = table([{"branch": "Millbrook", "visits": 410}, {"branch": "Eastgate", "visits": 365}])
     >>> branches.columns
@@ -639,6 +643,7 @@ def table(
         tuple(tuple(_text(value, markdown=markdown) for value in row) for row in cells),
         caption,
         _label(label, "tbl"),
+        wide,
     )
 
 
@@ -676,13 +681,19 @@ class FigureBlock:
     caption: str | None = None
     label: str | None = None
     """Its label (`fig:mesh`), which numbers it and lets the text refer to it; None: not numbered."""
+    wide: bool = False
+    """True: it spans every column of a report set in columns."""
 
 
-def figure(source: "Figure | Chart", *, caption: str | None = None, label: str | None = None) -> FigureBlock:
+def figure(
+    source: "Figure | Chart", *, caption: str | None = None, label: str | None = None, wide: bool = False
+) -> FigureBlock:
     """A figure, with an optional caption: a chart (an Altair chart, a Vega-Lite spec as a dict, a matplotlib or
     seaborn figure), a `Diagram`, or anything with `draw(brand, mode, medium, width_pt, height_pt=None)`, which the
     document calls with the width of the place the figure lands in and, where the place has one, its height. A
-    `label="fig:mesh"` numbers the figure (its caption starts "Figure 1.") and lets the text refer to it as `@fig:mesh`.
+    `label="fig:mesh"` numbers the figure (its caption starts "Figure 1.") and lets the text refer to it as
+    `@fig:mesh`. `wide=True` makes it span every column of a report set in columns (`Report(columns=2)`), as a
+    journal's wide figure; in one column it changes nothing.
 
     >>> import altair as alt
     >>> rows = [{"region": "North", "orders": 120}, {"region": "South", "orders": 95}]
@@ -703,7 +714,7 @@ def figure(source: "Figure | Chart", *, caption: str | None = None, label: str |
             "matplotlib figure, a Diagram or anything with draw(brand, mode, medium, width_pt, height_pt=None), not "
             f"{type(source).__name__}; for rows of values use table(rows), for an image file use image(path, alt=...)"
         )
-    return FigureBlock(drawn, caption, _label(label, "fig"))
+    return FigureBlock(drawn, caption, _label(label, "fig"), wide)
 
 
 def _figure(source: object) -> Figure | None:
@@ -726,11 +737,16 @@ class Image:
     caption: str | None = None
     label: str | None = None
     """Its label (`fig:quay`), which numbers it and lets the text refer to it; None: not numbered."""
+    wide: bool = False
+    """True: it spans every column of a report set in columns."""
 
 
-def image(path: str | Path, *, alt: str, caption: str | None = None, label: str | None = None) -> Image:
+def image(
+    path: str | Path, *, alt: str, caption: str | None = None, label: str | None = None, wide: bool = False
+) -> Image:
     """An image file (PNG, JPEG or SVG), drawn as wide as the place it lands in. `alt` says what it shows, for
-    readers who cannot see it; it is required. A `label="fig:quay"` numbers it as `figure` does.
+    readers who cannot see it; it is required. A `label="fig:quay"` numbers it as `figure` does; `wide=True`
+    spans every column of a report set in columns.
 
     >>> photo = image("photos/quay.jpg", alt="The north quay at low tide", caption="North quay")  # doctest: +SKIP
 
@@ -746,7 +762,7 @@ def image(path: str | Path, *, alt: str, caption: str | None = None, label: str 
         raise InvalidError(unknown("image suffix", file.suffix, IMAGE_SUFFIXES))
     if not file.is_file():
         raise InvalidError(f"image: no file at {file}")
-    return Image(file, words("alt", alt), caption, _label(label, "fig"))
+    return Image(file, words("alt", alt), caption, _label(label, "fig"), wide)
 
 
 @dataclass(frozen=True)
@@ -759,7 +775,8 @@ class Columns:
 
 
 def columns(*items: "Block | Figure | Chart | str") -> Columns:
-    """Blocks side by side in columns of equal width, one per item. A string is Markdown; a figure or a chart becomes
+    """Blocks side by side in columns of equal width, one per item (the text of a report runs in columns with
+    `Report(columns=2)`, a journal's). A string is Markdown; a figure or a chart becomes
     `figure(item)`.
 
     >>> options = columns(card("Keep", "No work."), card("Replace", "Two sprints."))
@@ -787,6 +804,8 @@ class Equation:
     source: str
     label: str | None = None
     number: int | None = None
+    wide: bool = False
+    """True: it spans every column of a report set in columns."""
 
     @property
     def tag(self) -> str | None:
@@ -794,11 +813,12 @@ class Equation:
         return None if self.number is None else f"({self.number})"
 
 
-def equation(source: str, *, label: str | None = None) -> Equation:
+def equation(source: str, *, label: str | None = None, wide: bool = False) -> Equation:
     """A display equation in Typst's own math syntax (https://typst.app/docs/reference/math/): `sigma_(e q) =
     sqrt(3/2 s_(i j) s_(i j))`, `dot(epsilon) = A sigma^n`, `sum_(i=1)^n i = (n(n+1))/2`. A letter is a variable; a
     word is a name Typst defines (`sigma`, `sqrt`, `arrow.r`) or a string (`"speed"`). A `label="eq:vm"` numbers it,
-    `(1)` at the margin, and lets the text refer to it as `@eq:vm`. Only maths is read: `#` (code) and names that are
+    `(1)` at the margin, and lets the text refer to it as `@eq:vm`. `wide=True` spans every column of a report set in
+    columns (an equation too long for a column). Only maths is read: `#` (code) and names that are
     not maths are refused.
 
     >>> stress = equation("sigma_(e q) = sqrt(3/2 s_(i j) s_(i j))", label="eq:vm")
@@ -812,7 +832,7 @@ def equation(source: str, *, label: str | None = None) -> Equation:
     """
     words("source", source)
     engine.check_math(source)
-    return Equation(source, _label(label, "eq"))
+    return Equation(source, _label(label, "eq"), None, wide)
 
 
 @dataclass(frozen=True)
