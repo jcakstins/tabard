@@ -12,6 +12,7 @@ what the extras `charts`, `diagrams` and `mermaid` install).
     installed(family, folders)            -> (path, ...): the installed font files holding the family
     parse_markdown(text)                  -> (MdNode, ...)
     picture(svg, fonts, ppi)              -> Picture: .svg (its text as outlines), .png (drawn from it)
+    ink(svg)                              -> (left, top, right, bottom): where the SVG's ink is, as shares of its size
     gif(frames, delays_ms, fonts, ppi)    -> an animated GIF of SVG frames, looping
     typeset(entry, files, fonts)          -> Typeset: .pages, .warnings, .pdf(), .png(ppi), .svg(), .query(expr)
     measure([(text, family, size_pt, weight), ...], fonts) -> [(width_pt, height_pt), ...]
@@ -69,6 +70,7 @@ __all__ = [
     "font_info",
     "gif",
     "has_v8",
+    "ink",
     "installed",
     "layout_graph",
     "mathml",
@@ -135,6 +137,17 @@ class Picture:
 
     svg: str
     png: bytes = field(repr=False)
+
+
+def ink(svg: str) -> tuple[float, float, float, float]:
+    """Where the ink of `svg` is, as shares (0 to 1) of its width and height: (left, top, right, bottom) of everything
+    it fills. An `InvalidError` says why an SVG cannot be read.
+
+    Returns:
+        The box.
+    """
+    left, top, right, bottom = _core.ink(svg)
+    return left, top, right, bottom
 
 
 def picture(svg: str, fonts: Sequence[Path], ppi: float) -> Picture:

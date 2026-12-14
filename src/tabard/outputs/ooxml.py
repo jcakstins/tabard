@@ -371,8 +371,12 @@ type Part = tuple[float, float, float, float]
 
 
 INLINE_PAD = (0.05, 0.5)
-"""The room an inline equation's picture keeps round its maths, in ems of the equation's size (across, down): Typst sets
-an inline equation's box from the baseline up, so a subscript, a bracket's foot or an accent would be cut off."""
+"""The room an inline equation is drawn with round its maths, in ems of the equation's size (across, down): Typst sets
+an inline equation's box from the baseline up, so a subscript, a bracket's foot or an accent would be cut off. The
+picture is then cut to its ink (`INK_MARGIN`): a line of text grows by what its pictures hold above and below."""
+INK_MARGIN = 0.5
+"""The room in points an inline equation's picture keeps above and below its ink: more than a pixel of the PNG
+(`PNG_PPI`), so no edge row holds ink."""
 
 
 @dataclass(frozen=True)
@@ -402,12 +406,34 @@ def pictures_of_maths(
     drawn = engine.equations(wanted, brand.font("math").family, size, ink, brand.font_files, pad=INLINE_PAD)
     found: dict[tuple[str, bool], MathPicture] = {}
     for item, svg in zip(wanted, drawn, strict=True):
-        root = ElementTree.fromstring(svg)  # noqa: S314  (our own output)
-        lower = 0.0 if item[1] else INLINE_PAD[1] * size
-        found[item] = MathPicture(
-            svg, cast(float, points(root.get("width"))), cast(float, points(root.get("height"))), lower
-        )
+        found[item] = _picture(svg, size) if not item[1] else _sized(svg)
     return found
+
+
+def _sized(svg: str) -> MathPicture:
+    root = ElementTree.fromstring(svg)  # noqa: S314  (our own output)
+    return MathPicture(svg, cast(float, points(root.get("width"))), cast(float, points(root.get("height"))))
+
+
+def _picture(svg: str, size: float) -> MathPicture:
+    """The inline equation `svg` (drawn with `INLINE_PAD`, at `size` points) cut above and below to its ink and
+    `INK_MARGIN`, with how far the cut picture's bottom is under the baseline.
+
+    Returns:
+        The picture.
+    """
+    whole = _sized(svg)
+    _, top, _, bottom = engine.ink(svg)
+    baseline = whole.height - INLINE_PAD[1] * size  # the equation's box ends at the baseline, then its room
+    cut = max(0.0, top * whole.height - INK_MARGIN), min(whole.height, bottom * whole.height + INK_MARGIN)
+    height = cut[1] - cut[0]
+    fitted = re.sub(
+        r'viewBox="[^"]*" width="[^"]*" height="[^"]*"',
+        f'viewBox="0 {cut[0]:.4f} {whole.width:.4f} {height:.4f}" width="{whole.width:.4f}pt" height="{height:.4f}pt"',
+        svg,
+        count=1,
+    )
+    return MathPicture(fitted, whole.width, height, cut[1] - baseline)
 
 
 @dataclass(frozen=True)

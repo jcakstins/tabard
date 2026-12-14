@@ -17,7 +17,7 @@ mod _core {
     #[pymodule_export]
     use super::{
         Document, bibliography_keys, check_math, citation_styles, cite, equations, font_characters, font_info, gif,
-        installed, mathml, measure, parse_markdown, picture, preview, typeset, uncovered, web_font,
+        ink, installed, mathml, measure, parse_markdown, picture, preview, typeset, uncovered, web_font,
     };
 }
 
@@ -181,6 +181,12 @@ pub(crate) fn font_info(py: Python<'_>, path: PathBuf) -> PyResult<FontFacts> {
 pub(crate) fn picture(py: Python<'_>, svg: &str, fonts: Vec<PathBuf>, ppi: f64) -> PyResult<(String, Vec<u8>)> {
     let drawn = tabard::picture(svg, &fonts, ppi).map_err(|error| error::raised(py, &error))?;
     Ok((drawn.svg, drawn.png))
+}
+
+/// Where the ink of `svg` is, as shares of its width and height: `[left, top, right, bottom]`.
+#[pyfunction]
+pub(crate) fn ink(py: Python<'_>, svg: &str) -> PyResult<[f64; 4]> {
+    tabard::ink(svg).map_err(|error| error::raised(py, &error))
 }
 
 /// The SVG documents `frames` drawn at `ppi` with the fonts in the files `fonts` only, each held `delays_ms` (one a

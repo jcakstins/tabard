@@ -1,7 +1,7 @@
 //! `tabard::picture` through the public API: an SVG for a file without fonts.
 
 use resvg::tiny_skia::Pixmap;
-use tabard::{Error, picture};
+use tabard::{Error, ink, picture};
 
 use crate::common::font;
 
@@ -102,4 +102,20 @@ fn what_cannot_be_drawn_is_refused_saying_why() {
         matches!(&missing, Err(Error::Font(found)) if found.contains("missing.ttf")),
         "{missing:?}"
     );
+}
+
+/// The ink box is the shape's own, as shares of the picture: a 20 by 10 px rectangle at (40, 20) in a 100 by 50 px one.
+#[test]
+fn the_ink_of_a_picture_is_where_it_draws() {
+    let svg = r##"<svg xmlns="http://www.w3.org/2000/svg" width="100" height="50" viewBox="0 0 100 50">
+<rect x="40" y="20" width="20" height="10" fill="#000000"/></svg>"##;
+    let found = ink(svg).unwrap_or_else(|error| unreachable!("{error}"));
+    for (got, want) in found.iter().zip([0.4, 0.4, 0.6, 0.6]) {
+        assert!((got - want).abs() < 1e-6, "{found:?}");
+    }
+    assert_eq!(
+        ink(r#"<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"/>"#),
+        Ok([0.0; 4])
+    );
+    assert!(matches!(ink("not an svg"), Err(Error::Svg(_))));
 }

@@ -1186,3 +1186,24 @@ def test_a_report_in_one_column_is_one_section(tmp_path):
     report.add("Words.", tb.table([{"k": "v"}], wide=True))
     report.save(tmp_path / "r.docx")
     assert [(count, kind) for count, kind, _ in sections_of(tmp_path / "r.docx")] == [(1, "")]
+
+
+def test_an_inline_equation_picture_holds_its_ink_and_no_more(tmp_path):
+    """A picture taller than its ink makes Word set the line of text that holds it taller than Typst does: the first
+    and last rows with ink are within two pixels of the picture's edges (`INK_MARGIN`), whatever the equation."""
+    report = tb.Report("Creep")
+    report.add("Rate $x$ and $dot(epsilon)_m$ and $sum_(i=1)^m a_i$ and $t_(o k) <= 24$ inline.")
+    report.save(tmp_path / "creep.docx")
+    with zipfile.ZipFile(tmp_path / "creep.docx") as package:
+        pictures = [
+            PILImage.open(io.BytesIO(package.read(name))).convert("RGBA")
+            for name in package.namelist()
+            if name.startswith("word/media/") and name.endswith(".png")
+        ]
+    equations = [picture for picture in pictures if picture.height < 60]
+    assert len(equations) == 4
+    for picture in equations:
+        box = picture.getchannel("A").getbbox()
+        assert box is not None
+        assert box[1] <= 2
+        assert picture.height - box[3] <= 2
