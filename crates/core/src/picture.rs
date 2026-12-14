@@ -52,8 +52,8 @@ pub fn picture(svg: &str, fonts: &[PathBuf], ppi: f64) -> Result<Picture, Error>
 ///
 /// [`Error::Svg`] when `svg` is not an SVG document or has no size.
 pub fn ink(svg: &str) -> Result<[f64; 4], Error> {
-    let tree = Tree::from_str(svg, &Options::default())
-        .map_err(|error| Error::Svg(format!("not a drawable SVG: {error}")))?;
+    let tree =
+        Tree::from_str(svg, &Options::default()).map_err(|error| Error::Svg(format!("not a drawable SVG: {error}")))?;
     let (width, height) = (f64::from(tree.size().width()), f64::from(tree.size().height()));
     let found = tree.root().abs_bounding_box();
     let share = |at: f32, whole: f64| (f64::from(at) / whole).clamp(0.0, 1.0);
