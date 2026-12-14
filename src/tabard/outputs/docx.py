@@ -1429,7 +1429,7 @@ class _Report:
                 continuous=number > 0,
             )
             if number < len(sections) - 1:
-                blocks += _ended(content, properties, tall)
+                blocks += f'{content}<w:p><w:pPr><w:spacing w:before="0" w:after="0" {tall}/>{properties}</w:pPr></w:p>'
             else:
                 blocks += content
                 page = properties
@@ -1579,22 +1579,6 @@ class _Report:
 def _area(sheet: Sheet, spot: Spot, join: str = "") -> str:
     """The style of a page area's text: its layout's and its own names as words, joined by `join` (an id: none)."""
     return join.join(word.capitalize() for word in re.split("[-_]", f"{sheet.name}-{spot.name}"))
-
-
-def _ended(content: str, properties: str, tall: str) -> str:
-    """`content` (the blocks of a section) ending the section whose `properties` (`<w:sectPr>`) it has: in its last
-    paragraph when that is a plain one, as Word writes a section break; else (it ends in a table or a picture) after
-    it, in a paragraph a point tall (`tall`: its exact line). A paragraph of its own shows as a box in Quick Look.
-
-    Returns:
-        The blocks with the section's end.
-    """
-    at = content.rfind("<w:p>")
-    last = content[at:]
-    if content.endswith("</w:p>") and last.startswith("<w:p><w:pPr>") and last.count("<w:p>") == 1:
-        end = at + last.index("</w:pPr>")
-        return f"{content[:end]}{properties}{content[end:]}"
-    return f'{content}<w:p><w:pPr><w:spacing w:before="0" w:after="0" {tall}/>{properties}</w:pPr></w:p>'
 
 
 def _twips(points: float) -> int:
