@@ -6,7 +6,21 @@ from pathlib import Path
 import pytest
 
 import tabard as tb
-from tabard.blocks import Equation, FigureBlock, Paragraph, Run, Table, Text, equation, markdown, references, table
+from tabard.blocks import (
+    Equation,
+    FigureBlock,
+    Heading,
+    Paragraph,
+    Prose,
+    Run,
+    Table,
+    Text,
+    cell_runs,
+    equation,
+    markdown,
+    references,
+    table,
+)
 from tabard.drawing import Drawing
 from tabard.errors import CitationError, InvalidError, MathError
 from tabard.refs import Bibliography, resolve
@@ -40,6 +54,12 @@ def bib(tmp_path_factory: pytest.TempPathFactory) -> Path:
     return path
 
 
+def runs(item: Prose) -> tuple[Run, ...]:
+    """The runs of a paragraph or a heading."""
+    assert isinstance(item, Paragraph | Heading)
+    return item.runs
+
+
 def read(blocks) -> str:
     """The text the blocks show, paragraph by paragraph."""
     return "\n".join(
@@ -61,10 +81,13 @@ def test_a_labelled_equation_figure_and_table_are_numbered_apart_in_the_order_th
         ],
         None,
     )
-    assert [block.number for block in blocks[:3]] == [1, None, 2]
-    assert [block.tag for block in blocks[:3]] == ["(1)", None, "(2)"]
-    assert blocks[3].caption == "Table 1. Results"
-    assert blocks[4].caption == "Figure 1. Mesh"
+    equations = [block for block in blocks if isinstance(block, Equation)]
+    assert [block.number for block in equations] == [1, None, 2]
+    assert [block.tag for block in equations] == ["(1)", None, "(2)"]
+    assert [block.caption for block in blocks if isinstance(block, Table | FigureBlock)] == [
+        "Table 1. Results",
+        "Figure 1. Mesh",
+    ]
 
 
 def test_a_cross_reference_reads_as_the_number_of_what_it_names():
@@ -125,14 +148,15 @@ def test_a_locator_is_printed_as_written(bib):
 
 def test_references_lists_what_is_cited_in_the_style_order_under_a_heading(bib):
     blocks = resolve([markdown("A [@smith2010], B [@adams2005]."), references()], Bibliography.load(bib, "ieee"))
+    assert isinstance(blocks[1], Text)
     listed = blocks[1].content
     assert [type(item).__name__ for item in listed] == ["Heading", "Paragraph", "Paragraph"]
-    assert listed[0].runs == (Run("References"),)
-    texts = ["".join(run.text for run in item.runs) for item in listed[1:]]
+    assert runs(listed[0]) == (Run("References"),)
+    texts = ["".join(run.text for run in runs(item)) for item in listed[1:]]
     assert texts[0].startswith("[1] J. A. J. Smith, J. Doe, and R. A. Lupton")
     assert texts[1].startswith("[2] A. Adams")
     # the journal is italic, as the guide shows
-    assert any(run.emphasis and run.text.startswith("J. Sci. Commun.") for run in listed[1].runs)
+    assert any(run.emphasis and run.text.startswith("J. Sci. Commun.") for run in runs(listed[1]))
 
 
 def test_an_unknown_key_style_or_missing_bibliography_is_a_citation_error_naming_it(bib):
@@ -173,7 +197,7 @@ def test_a_huge_or_hostile_equation_is_a_math_error_naming_the_problem():
 
 
 def test_a_citation_inside_a_code_span_and_a_price_stay_text():
-    assert [run.ref for run in markdown("`[@a]` costs $5 and $10").content[0].runs] == [None, None]
+    assert [run.ref for run in runs(markdown("`[@a]` costs $5 and $10").content[0])] == [None, None]
 
 
 def test_a_citation_that_is_not_one_is_refused():
@@ -185,7 +209,7 @@ def test_a_table_cell_with_a_citation_is_resolved(bib):
     cells = table([{"w": "[@smith2010]"}], markdown=True)
     blocks = resolve([cells], Bibliography.load(bib, "apa"))
     assert isinstance(blocks[0], Table)
-    assert "".join(run.text for run in blocks[0].rows[0][0].runs) == "(Smith et al., 2010)"
+    assert "".join(run.text for run in cell_runs(blocks[0].rows[0][0])) == "(Smith et al., 2010)"
     assert isinstance(equation("a"), Equation)
 
 

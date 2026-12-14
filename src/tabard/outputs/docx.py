@@ -30,6 +30,7 @@ from ..blocks import (
     Paragraph,
     Prose,
     Quote,
+    References,
     Rule,
     Run,
     Table,
@@ -680,6 +681,9 @@ class _Report:
 
         Returns:
             Its paragraphs and tables.
+
+        Raises:
+            AssertionError: a `References` block, which `refs.resolve` replaces before any writer.
         """
         block = placed.block
         above = max(0.0, before - over)
@@ -718,6 +722,8 @@ class _Report:
                 return self.equation(block, width, before=before, over=over)
             case PageBreak():
                 return PAGE_BREAK
+            case References():
+                raise AssertionError("refs.resolve leaves no References block for a writer")
 
     def equation(self, block: Equation, width: float, *, before: float, over: float) -> str:
         """A display equation as a picture, centred on its line, its number (`block.tag`) at the right margin: tab stops

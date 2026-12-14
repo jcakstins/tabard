@@ -9,6 +9,7 @@ Dependency direction: the describe layer, beside `source`. It imports `blocks`, 
 
 from collections.abc import Callable, Iterator, Sequence
 from dataclasses import dataclass, replace
+from functools import partial
 from pathlib import Path
 from typing import Literal
 
@@ -105,7 +106,7 @@ def resolve(blocks: Sequence[Block], bibliography: Bibliography | None) -> tuple
     numbers = _numbered(blocks)
     cites: list[Citation] = []
     for block in blocks:
-        _each_run(block, lambda runs, found=cites: _collect(runs, found))
+        _each_run(block, partial(_collect, found=cites))
     if cites or any(isinstance(block, References) for block in _flat(blocks)):
         cited = _cite(cites, bibliography, blocks)
     else:
@@ -123,9 +124,9 @@ def refuse(blocks: Sequence[Block], where: str) -> None:
     """
     found: list[Run] = []
     for block in blocks:
-        _each_run(block, lambda runs: found.extend(run for run in runs if run.ref is not None) or runs)
+        _each_run(block, partial(_collect_references, found=found))
     named = [run.text for run in found[:1]]
-    named += [block.label for block in _labelled(blocks)][:1]
+    named += [block.label for block in _labelled(blocks) if block.label][:1]
     named += ["references()" for block in _flat(blocks) if isinstance(block, References)][:1]
     if named:
         raise InvalidError(
@@ -190,7 +191,12 @@ def _collect(runs: tuple[Run, ...], found: list[Citation]) -> tuple[Run, ...]:
     return runs
 
 
-def _each_run(block: Block | Prose, change: Callable[[tuple[Run, ...]], tuple[Run, ...]]) -> Block | Prose:
+def _collect_references(runs: tuple[Run, ...], found: list[Run]) -> tuple[Run, ...]:
+    found.extend(run for run in runs if run.ref is not None)
+    return runs
+
+
+def _each_run[B: (Block | Prose)](block: B, change: Callable[[tuple[Run, ...]], tuple[Run, ...]]) -> B:
     """`block` with `change` applied to every tuple of runs in it (a paragraph's, a heading's, a Markdown cell's), in
     the order of the page.
 
