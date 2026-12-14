@@ -370,6 +370,8 @@
   show strong: set text(weight: t.strong_weight)
   show link: it => underline(text(fill: rgb(t.link), it))
   show: headed.with(t.size)
+  // a range of numbers (550–650) is not broken after its dash, which Typst's line breaking allows
+  show regex("[0-9]+–[0-9]+"): box
   show raw: set text(font: brand.fonts.mono, size: pt(code.size), fill: rgb(code.color))
   // Typst sets maths in its own default font unless told: the kit's math font
   show math.equation: set text(font: brand.fonts.math)

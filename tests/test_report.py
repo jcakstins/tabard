@@ -1382,3 +1382,26 @@ def test_a_display_equation_wider_than_its_column_is_a_problem_naming_it(tmp_pat
     problems = [p for p in report.save(tmp_path / "wide.pdf") if "equation" in p.what]
     assert [p.what for p in problems] == ["equation wider than its column"]
     assert problems[0].where.endswith("equation 2"), problems[0]  # the second one, not the narrow first
+
+
+def test_no_line_of_a_title_or_text_ends_on_the_dash_of_a_number_range(tmp_path):
+    # a title and a paragraph are set with each length of a word before "550–650 °C", so some length would end its
+    # line on the en dash: the range stays whole
+    ended: list[tuple[int, str]] = []
+    whole = 0
+    for filler in range(1, 60):
+        words = "Creep Creep Creep " + "m" * filler
+        report = tb.Report(f"{words} at 550–650 °C", subtitle="x")
+        report.add(f"{words} at 550–650 °C")
+        report.save(tmp_path / f"{filler}.pdf")
+        lines: list[str] = []
+
+        def visit(text: str, _cm: object, _tm: object, _font: object, _size: float, lines: list[str] = lines) -> None:
+            lines.append(text.strip())
+
+        for page in PdfReader(tmp_path / f"{filler}.pdf").pages:
+            page.extract_text(visitor_text=visit)
+        ended += [(filler, line) for line in lines if line.endswith("–")]
+        whole += sum("550–650" in line for line in lines)
+    assert whole >= 59, "the range is found on a line, in the title and in the paragraph, mostly"
+    assert ended == []
