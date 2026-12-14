@@ -176,7 +176,7 @@ def test_a_png_page_has_the_resolution_asked_for(ppi, pixels, tmp_path):
 
 # --- user text is never Typst code ------------------------------------------------------------------------------------
 
-HOSTILE = '#read("x") $x$ Vec<u8> <a> ] [b] #set text(red) @cite'
+HOSTILE = '#read("x") $5 $1 Vec<u8> <a> ] [b] #set text(red) @cite'
 PLACES = {
     "a title": lambda text: (tb.Report(text), []),
     "a subtitle and an author": lambda text: (tb.Report("T", subtitle=text, author=text), []),

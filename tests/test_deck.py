@@ -537,7 +537,7 @@ def test_a_short_body_sits_where_the_brand_says_in_the_room_under_the_title(item
 
 # --- user text is never Typst code ------------------------------------------------------------------------------------
 
-HOSTILE = '#read("x") $x$ Vec<u8> <a> ] [b] #set text(red) @cite'
+HOSTILE = '#read("x") $5 $1 Vec<u8> <a> ] [b] #set text(red) @cite'
 PLACES_OF_TEXT = {
     "a slide title": lambda deck, text, tmp: deck.slide(text),
     "a slide's Markdown": lambda deck, text, tmp: deck.slide("T", text),
