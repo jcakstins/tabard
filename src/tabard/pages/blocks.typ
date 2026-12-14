@@ -272,14 +272,22 @@
   caption(i.caption, id: i.box)
 }))
 
-// A display equation, centred, its number (`e.tag`, "(1)") at the right edge; kept whole.
-#let equation-block(e) = block(width: 100%, breakable: false, above: gap, below: gap, located(e.box, "block", grid(
-  columns: (1fr, auto, 1fr),
-  align: (left + horizon, center + horizon, right + horizon),
-  [],
-  maths(e.source, display: true),
-  if e.tag != none { e.tag } else { [] },
-)))
+// A display equation, centred, its number (`e.tag`, "(1)") at the right edge; kept whole. One wider than its column (with
+// room for the number on both sides, so the maths stays centred) is marked, for a problem.
+#let equation-block(e) = block(width: 100%, breakable: false, above: gap, below: gap, marked(e.mark, located(e.box, "block", {
+  place(layout(size => {
+    let tag = if e.tag != none { measure(e.tag).width } else { 0pt }
+    let need = measure(maths(e.source, display: true)).width + 2 * tag
+    if need > size.width [#metadata((mark: e.mark, need: need.pt(), have: size.width.pt())) <tabard-wide-maths>]
+  }))
+  grid(
+    columns: (1fr, auto, 1fr),
+    align: (left + horizon, center + horizon, right + horizon),
+    [],
+    maths(e.source, display: true),
+    if e.tag != none { e.tag } else { [] },
+  )
+})))
 
 // --- page chrome: the running text, the logo in its `[page] logo` corner ------------------------------------------------
 

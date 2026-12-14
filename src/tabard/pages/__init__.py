@@ -414,6 +414,15 @@ def lay_out(
         if spot.text is not None
         for text in shown(spot.text)
     ]
+    problems += [
+        Problem(
+            "equation wider than its column",
+            f"page {pages[found['mark']]}, {build.equations[found['mark']]}",
+            f"needs {found['need']:.0f} pt with its number, has {found['have']:.0f} pt: break it at a `\\`",
+        )
+        for found in cast(list[dict[str, Any]], document.query("query(<tabard-wide-maths>).map(m => m.value)"))
+        if found["need"] > found["have"] + FIT_SLACK
+    ]
     problems += _uncovered(texts, brand)
     problems += _gaps(document, build, foot, whole)
     problems += _unsafe(laid, trim, safe * POINTS_PER_MM, flows=sheets[0][0].flows)
@@ -1003,6 +1012,8 @@ class _Build:
     """Each table's mark, name, block, width and data, its column widths still to set (`_fit_tables`)."""
     figures: dict[int, tuple[str, FigureBlock, dict[str, object]]] = field(default_factory=dict)
     """Each figure's name, block and data, by its mark: what drawing it again needs (`_shrink_figures`)."""
+    equations: dict[int, str] = field(default_factory=dict)
+    """Each equation's name in a problem, by its mark: for one the layout finds wider than its column."""
     marks: int = 0
     counts: dict[str, int] = field(default_factory=dict)
     labels: bool = True
@@ -1767,7 +1778,9 @@ def _(block: Image, build: _Build, width: float, room: float | None = None) -> d
 @_block.register
 def _(block: Equation, build: _Build, width: float, room: float | None = None) -> dict[str, object]:
     engine.check_math(block.source)
-    return {"kind": "equation", "box": build.locate(block), "source": block.source, "tag": block.tag}
+    mark, name = build.mark("equation", None)
+    build.equations[mark] = name
+    return {"kind": "equation", "mark": mark, "box": build.locate(block), "source": block.source, "tag": block.tag}
 
 
 def _prose_data(item: Prose, build: _Build) -> dict[str, object]:

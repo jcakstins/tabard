@@ -496,7 +496,12 @@ class Markup:
     @block.register
     def _(self, block: Equation) -> str:
         number = "" if block.tag is None else f'<span class="equation-number">{block.tag}</span>'
-        return f'<div class="equation">{_math(block.source, self._maths, display=True)}{number}</div>'
+        # focusable: a wide equation scrolls inside its box, which a keyboard reaches only if the box takes focus
+        name = "Equation" if block.tag is None else f"Equation {block.tag}"
+        return (
+            f'<div class="equation" role="group" tabindex="0" aria-label="{name}">'
+            f"{_math(block.source, self._maths, display=True)}{number}</div>"
+        )
 
     @block.register
     def _(self, block: PageBreak) -> str:

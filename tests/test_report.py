@@ -1369,3 +1369,16 @@ def test_a_price_with_a_dollar_sign_stays_text_whatever_follows_it(tmp_path, pdf
     report.add("A $5.50 ticket and US$ 5 and $10, or $x$ maths.")
     assert report.save(tmp_path / "prices.pdf") == []
     assert "A $5.50 ticket and US$ 5 and $10, or" in pdf_text(tmp_path / "prices.pdf")
+
+
+def wide_equation() -> str:
+    """A polynomial of 59 terms, one display line far wider than any column (the journal's case, entry 11)."""
+    return "y = " + " + ".join(f"a_{n} x^{n}" for n in range(1, 60))
+
+
+def test_a_display_equation_wider_than_its_column_is_a_problem_naming_it(tmp_path):
+    report = tb.Report("Wide")
+    report.add("Before.", tb.equation("a = b", label="eq:fits"), tb.equation(wide_equation(), label="eq:wide"))
+    problems = [p for p in report.save(tmp_path / "wide.pdf") if "equation" in p.what]
+    assert [p.what for p in problems] == ["equation wider than its column"]
+    assert problems[0].where.endswith("equation 2"), problems[0]  # the second one, not the narrow first

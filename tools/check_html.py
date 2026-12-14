@@ -661,6 +661,18 @@ def edge(tip: str) -> tb.Diagram:
     return g
 
 
+def wide() -> tb.Report:
+    """A report with a display equation of 59 terms, one line far wider than a phone: it scrolls in its own box, which a
+    keyboard reaches (axe's `scrollable-region-focusable`).
+
+    Returns:
+        The report.
+    """
+    report = tb.Report("Wide")
+    report.add("A line.", tb.equation("y = " + " + ".join(f"a_{n} x^{n}" for n in range(1, 60)), label="eq:wide"))
+    return report
+
+
 def loops() -> tb.Report:
     """A report of diagrams with one and several labelled loops on a node, running right and down: each label clear of
     its node and of the others.
@@ -908,16 +920,16 @@ cores. One after another, they took 23 minutes on a laptop, longer than CI's job
 
 def checked(folder: Path) -> list[str]:
     """`tabard check` (`browser.check`) finds nothing wrong in this tool's documents, nor in a report and a deck crowded
-    with diagrams (`crowded`), nor in labelled loops (`loops`); it finds each of `PLANTS`, and what only the dark mode
-    shows there alone (`dark_only`); a page reaches no server through it (`offline`); the same file gives the same
-    problems; the command exits with 1 on problems, else 0. The files are written first, here, then checked `WORKERS`
-    at a time.
+    with diagrams (`crowded`), nor in labelled loops (`loops`), nor in an equation wider than a phone (`wide`); it
+    finds each of `PLANTS`, and what only the dark mode shows there alone (`dark_only`); a page reaches no server
+    through it (`offline`); the same file gives the same problems; the command exits with 1 on problems, else 0. The
+    files are written first, here, then checked `WORKERS` at a time.
 
     Returns:
         The problems, each naming what it checked.
     """
     files = documents(folder)
-    for name, document in {**crowded(), "loops": loops()}.items():
+    for name, document in {**crowded(), "loops": loops(), "wide": wide()}.items():
         files[name] = folder / f"{name}.html"
         document.save(files[name])
     problems: list[str] = []
