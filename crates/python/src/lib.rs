@@ -16,7 +16,7 @@ use tabard::Attr;
 mod _core {
     #[pymodule_export]
     use super::{
-        Document, bibliography_keys, check_math, cite, citation_styles, equations, font_characters, font_info, gif,
+        Document, bibliography_keys, check_math, citation_styles, cite, equations, font_characters, font_info, gif,
         installed, mathml, measure, parse_markdown, picture, preview, typeset, uncovered, web_font,
     };
 }
@@ -134,7 +134,19 @@ pub(crate) fn installed(family: &str, folders: Vec<PathBuf>) -> Vec<PathBuf> {
 }
 
 /// A font file's facts as Python gets them: (family, weights, default weight, italic, axes, legacy family, bold).
-type FontFacts = (String, Vec<u16>, u16, bool, Vec<String>, String, bool, i16, i16, u16, bool);
+type FontFacts = (
+    String,
+    Vec<u16>,
+    u16,
+    bool,
+    Vec<String>,
+    String,
+    bool,
+    i16,
+    i16,
+    u16,
+    bool,
+);
 
 /// The family, weights, default weight, italic flag, variation axes, legacy family and bold flag of the font file at
 /// `path`.
@@ -279,7 +291,14 @@ fn piece_facts(pieces: Vec<tabard::Piece>) -> Vec<PieceFacts> {
                 tabard::Script::Super => "super",
                 tabard::Script::Sub => "sub",
             };
-            (piece.text, piece.strong, piece.emphasis, piece.small_caps, script, piece.link)
+            (
+                piece.text,
+                piece.strong,
+                piece.emphasis,
+                piece.small_caps,
+                script,
+                piece.link,
+            )
         })
         .collect()
 }
@@ -300,9 +319,18 @@ pub(crate) fn cite(
 ) -> PyResult<CitedFacts> {
     let groups: Vec<Vec<tabard::Cite>> = citations
         .into_iter()
-        .map(|group| group.into_iter().map(|(key, locator)| tabard::Cite { key, locator }).collect())
+        .map(|group| {
+            group
+                .into_iter()
+                .map(|(key, locator)| tabard::Cite { key, locator })
+                .collect()
+        })
         .collect();
-    let style = if xml { tabard::Csl::Xml(style) } else { tabard::Csl::Named(style) };
+    let style = if xml {
+        tabard::Csl::Xml(style)
+    } else {
+        tabard::Csl::Named(style)
+    };
     let cited = tabard::cite(bibliography, style, &groups).map_err(|error| error::raised(py, &error))?;
     Ok((
         cited.citations.into_iter().map(piece_facts).collect(),

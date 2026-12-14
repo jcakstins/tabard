@@ -202,7 +202,11 @@ fn render(library: &Library, style: &IndependentStyle, citations: &[Vec<Cite>]) 
         locale: locale(),
         locale_files: &locale_files,
     });
-    let citations = rendered.citations.iter().map(|rendered| pieces(&rendered.citation, true)).collect();
+    let citations = rendered
+        .citations
+        .iter()
+        .map(|rendered| pieces(&rendered.citation, true))
+        .collect();
     let references = rendered
         .bibliography
         .map(|bibliography| {

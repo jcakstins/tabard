@@ -358,7 +358,11 @@ proptest! {
 fn dollars_around_maths_make_a_math_node_and_prices_stay_text() {
     let rows = [
         ("maths", "a $x^2$ b", vec![text("a "), leaf("math", "x^2"), text(" b")]),
-        ("two", "$a$ and $b$", vec![leaf("math", "a"), text(" and "), leaf("math", "b")]),
+        (
+            "two",
+            "$a$ and $b$",
+            vec![leaf("math", "a"), text(" and "), leaf("math", "b")],
+        ),
         ("prices", "costs $5 and $10", vec![text("costs $5 and $10")]),
         ("a price and a space", "pay $ 5 or $ 6", vec![text("pay $ 5 or $ 6")]),
         ("code keeps it", "`$x$`", vec![leaf("code", "$x$")]),

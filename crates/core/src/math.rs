@@ -83,7 +83,9 @@ pub fn equations(
     fonts: &[PathBuf],
 ) -> Result<Vec<String>, Error> {
     if !(size > 0.0 && size.is_finite()) {
-        return Err(Error::Typeset(format!("the size of an equation must be above 0 points, not {size}")));
+        return Err(Error::Typeset(format!(
+            "the size of an equation must be above 0 points, not {size}"
+        )));
     }
     if items.is_empty() {
         return Ok(Vec::new());
@@ -132,8 +134,8 @@ fn nesting(source: &str) -> usize {
 fn is_maths(kind: SyntaxKind) -> bool {
     use SyntaxKind::{
         Args, Auto, Bool, Colon, Comma, Dot, Escape, Float, Ident, Int, Linebreak, Math, MathAlignPoint, MathArgs,
-        MathAttach, MathCall, MathDelimited, MathFieldAccess, MathFrac, MathIdent, MathPrimes, MathRoot,
-        MathShorthand, MathText, Named, None, Numeric, Semicolon, Shorthand, Space, Spread, Str,
+        MathAttach, MathCall, MathDelimited, MathFieldAccess, MathFrac, MathIdent, MathPrimes, MathRoot, MathShorthand,
+        MathText, Named, None, Numeric, Semicolon, Shorthand, Space, Spread, Str,
     };
     matches!(
         kind,
@@ -187,7 +189,10 @@ fn walk(node: &SyntaxNode, library: &Library, source: &str) -> Result<(), Error>
     }
     if kind == SyntaxKind::MathFieldAccess {
         // `arrow.r`: only the base names something; `r` is a field of it
-        return node.children().next().map_or(Ok(()), |base| walk(base, library, source));
+        return node
+            .children()
+            .next()
+            .map_or(Ok(()), |base| walk(base, library, source));
     }
     if kind == SyntaxKind::MathIdent {
         let name = node.leaf_text();
@@ -244,7 +249,11 @@ pub fn mathml(items: &[(String, bool)], fonts: &[PathBuf]) -> Result<Mathml, Err
         let mut each = Vec::new();
         for item in items {
             let (html, ignored) = html_of(std::slice::from_ref(item), fonts)?;
-            each.push(if ignored.is_empty() { elements(&html).into_iter().next() } else { None });
+            each.push(if ignored.is_empty() {
+                elements(&html).into_iter().next()
+            } else {
+                None
+            });
         }
         each
     };
@@ -267,7 +276,13 @@ fn html_of(items: &[(String, bool)], fonts: &[PathBuf]) -> Result<(String, Vec<S
         ("equations.json".to_owned(), data.to_string().into_bytes()),
     ];
     let (html, warnings) = guarded("drawing equations", || typeset::html("equations.typ", files, fonts))?;
-    Ok((html, warnings.into_iter().filter(|warning| warning.contains(IGNORED)).collect()))
+    Ok((
+        html,
+        warnings
+            .into_iter()
+            .filter(|warning| warning.contains(IGNORED))
+            .collect(),
+    ))
 }
 
 /// Each combining accent Typst writes over a letter, with the spacing accent of the same mark (Unicode: grave, acute,
@@ -291,7 +306,9 @@ fn elements(html: &str) -> Vec<String> {
     let mut found = Vec::new();
     let mut rest = html.split_once("<body>").map_or("", |(_, body)| body);
     while let Some(start) = rest.find("<math") {
-        let Some(length) = rest[start..].find("</math>") else { break };
+        let Some(length) = rest[start..].find("</math>") else {
+            break;
+        };
         let end = start + length + "</math>".len();
         let mut element = rest[start..end].to_owned();
         for (combining, spacing) in SPACING_ACCENTS {

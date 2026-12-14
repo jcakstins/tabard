@@ -1,7 +1,7 @@
 //! `tabard::cite` through the public API. The oracles are the reference guides of each style (IEEE Reference Guide, APA 7,
 //! The Chicago Manual of Style 18 (three authors or more: first author and "et al."), Elsevier's guide for authors), applied by hand to the entries below.
 
-use tabard::{Cite, Cited, Csl, Error, MAX_CITATION_BYTES, Piece, bibliography_keys, cite, citation_styles};
+use tabard::{Cite, Cited, Csl, Error, MAX_CITATION_BYTES, Piece, bibliography_keys, citation_styles, cite};
 
 /// Elsevier's own example article (their guide for authors), with its authors' names made plain, and a second entry that
 /// sorts before it by author and is cited after it.
@@ -82,18 +82,27 @@ fn each_bundled_style_sets_a_citation_and_its_reference_as_its_guide_does() {
     for (style, citation, reference, label) in GUIDES {
         let cited = cited(style, &[cites(&["smith2010"])]);
         assert_eq!(plain(&cited.citations[0]), citation, "{style}: citation");
-        let [entry] = &cited.references[..] else { unreachable!("{style}: {:?}", cited.references) };
+        let [entry] = &cited.references[..] else {
+            unreachable!("{style}: {:?}", cited.references)
+        };
         let whole = format!("{}{}", plain(&entry.label), plain(&entry.body));
-        assert_eq!(whole.replace("[1] ", "[1]").trim_start_matches("[1]").trim(), reference, "{style}: reference");
+        assert_eq!(
+            whole.replace("[1] ", "[1]").trim_start_matches("[1]").trim(),
+            reference,
+            "{style}: reference"
+        );
         assert_eq!(plain(&entry.label).trim(), label, "{style}: label");
         assert_eq!(entry.key, "smith2010");
     }
 }
 
-
 /// The text of the pieces that are italic.
 fn italic(pieces: &[Piece]) -> Vec<&str> {
-    pieces.iter().filter(|piece| piece.emphasis).map(|piece| piece.text.as_str()).collect()
+    pieces
+        .iter()
+        .filter(|piece| piece.emphasis)
+        .map(|piece| piece.text.as_str())
+        .collect()
 }
 
 #[test]
@@ -114,10 +123,22 @@ fn the_bibliography_lists_what_was_cited_in_the_order_of_the_style() {
     // cited: Smith, then Adams, then Smith again
     let groups = [cites(&["smith2010"]), cites(&["adams2005"]), cites(&["smith2010"])];
     let keys = |style: &str| -> Vec<String> {
-        cited(style, &groups).references.into_iter().map(|reference| reference.key).collect()
+        cited(style, &groups)
+            .references
+            .into_iter()
+            .map(|reference| reference.key)
+            .collect()
     };
-    assert_eq!(keys("ieee"), ["smith2010", "adams2005"], "a numbered style: in order of citation");
-    assert_eq!(keys("apa"), ["adams2005", "smith2010"], "an author-date style: by author");
+    assert_eq!(
+        keys("ieee"),
+        ["smith2010", "adams2005"],
+        "a numbered style: in order of citation"
+    );
+    assert_eq!(
+        keys("apa"),
+        ["adams2005", "smith2010"],
+        "an author-date style: by author"
+    );
     let numbered = cited("ieee", &groups);
     let said: Vec<_> = numbered.citations.iter().map(|citation| plain(citation)).collect();
     assert_eq!(said, ["[1]", "[2]", "[1]"]);
@@ -140,7 +161,11 @@ fn a_locator_and_a_group_are_set_as_the_style_sets_them() {
     assert_eq!(said("ieee", located.clone()), "[1, p. 4]");
     assert_eq!(said("apa", located), "(Smith et al., 2010, p. 4)");
     assert_eq!(said("ieee", group.clone()), "[1], [2]", "IEEE: each in brackets");
-    assert_eq!(said("apa", group), "(Adams, 2005; Smith et al., 2010)", "APA 7: by author, with a semicolon");
+    assert_eq!(
+        said("apa", group),
+        "(Adams, 2005; Smith et al., 2010)",
+        "APA 7: by author, with a semicolon"
+    );
 }
 
 const CSL: &str = r#"<?xml version="1.0" encoding="utf-8"?>
@@ -170,7 +195,9 @@ fn a_csl_file_is_a_style_and_a_dependent_one_is_its_bundled_parent() {
     let dependent = cite(BIB, Csl::Xml(DEPENDENT), &groups).unwrap_or_else(|error| unreachable!("{error}"));
     assert_eq!(dependent, cited("elsevier-harvard", &groups));
     let orphan = DEPENDENT.replace("elsevier-harvard", "no-such-style");
-    assert!(matches!(cite(BIB, Csl::Xml(&orphan), &groups), Err(Error::Citation(message)) if message.contains("no-such-style")));
+    assert!(
+        matches!(cite(BIB, Csl::Xml(&orphan), &groups), Err(Error::Citation(message)) if message.contains("no-such-style"))
+    );
 }
 
 #[test]
@@ -184,7 +211,10 @@ fn the_bundled_styles_are_listed_by_name() {
 
 #[test]
 fn the_keys_of_a_bibliography_are_in_file_order() {
-    assert_eq!(bibliography_keys(BIB), Ok(vec!["smith2010".to_owned(), "adams2005".to_owned()]));
+    assert_eq!(
+        bibliography_keys(BIB),
+        Ok(vec!["smith2010".to_owned(), "adams2005".to_owned()])
+    );
 }
 
 #[test]
@@ -192,12 +222,28 @@ fn what_cannot_be_cited_is_refused_naming_it() {
     let groups = [cites(&["smith2010"])];
     let huge = " ".repeat(MAX_CITATION_BYTES + 1);
     let refusals = [
-        ("an unknown key", cite(BIB, Csl::Named("ieee"), &[cites(&["smyth2010"])]), "smyth2010"),
+        (
+            "an unknown key",
+            cite(BIB, Csl::Named("ieee"), &[cites(&["smyth2010"])]),
+            "smyth2010",
+        ),
         ("an unknown style", cite(BIB, Csl::Named("iee"), &groups), "iee"),
-        ("a malformed bibliography", cite("@article{x, title = {", Csl::Named("ieee"), &groups), "BibLaTeX"),
-        ("a bibliography too large", cite(&huge, Csl::Named("ieee"), &groups), "bytes"),
+        (
+            "a malformed bibliography",
+            cite("@article{x, title = {", Csl::Named("ieee"), &groups),
+            "BibLaTeX",
+        ),
+        (
+            "a bibliography too large",
+            cite(&huge, Csl::Named("ieee"), &groups),
+            "bytes",
+        ),
         ("a style too large", cite(BIB, Csl::Xml(&huge), &groups), "bytes"),
-        ("a style that is not CSL", cite(BIB, Csl::Xml("<style>"), &groups), "CSL"),
+        (
+            "a style that is not CSL",
+            cite(BIB, Csl::Xml("<style>"), &groups),
+            "CSL",
+        ),
     ];
     for (what, result, named) in refusals {
         match result {
@@ -210,7 +256,12 @@ fn what_cannot_be_cited_is_refused_naming_it() {
 
 #[test]
 fn markup_a_bibliography_holds_stays_text() {
-    let bib = "@article{m, author = {Ann Lee}, title = {The $#read(\"x\")$ of things}, journaltitle = {J.}, date = {2001}}";
+    let bib =
+        "@article{m, author = {Ann Lee}, title = {The $#read(\"x\")$ of things}, journaltitle = {J.}, date = {2001}}";
     let cited = cite(bib, Csl::Named("apa"), &[cites(&["m"])]).unwrap_or_else(|error| unreachable!("{error}"));
-    assert!(plain(&cited.references[0].body).contains("read"), "{:?}", cited.references[0].body);
+    assert!(
+        plain(&cited.references[0].body).contains("read"),
+        "{:?}",
+        cited.references[0].body
+    );
 }

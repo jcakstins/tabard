@@ -57,7 +57,11 @@ fn a_hostile_size_or_nesting_is_refused_before_the_parser() {
     let deep = format!("{}x{}", "(".repeat(5000), ")".repeat(5000));
     let strings_do_not_nest = format!("\"{}\"", "(".repeat(100));
     for source in [long, deep] {
-        assert!(matches!(check_math(&source), Err(Error::Math(_))), "{} bytes", source.len());
+        assert!(
+            matches!(check_math(&source), Err(Error::Math(_))),
+            "{} bytes",
+            source.len()
+        );
     }
     assert_eq!(check_math(&strings_do_not_nest), Ok(()));
 }
@@ -72,7 +76,10 @@ fn width(svg: &str) -> f64 {
 }
 
 fn drawn(items: &[(&str, bool)], ink: &str) -> Result<Vec<String>, Error> {
-    let items: Vec<_> = items.iter().map(|(source, display)| ((*source).to_owned(), *display)).collect();
+    let items: Vec<_> = items
+        .iter()
+        .map(|(source, display)| ((*source).to_owned(), *display))
+        .collect();
     equations(&items, "STIX Two Math", 11.0, ink, &[font(STIX)])
 }
 
@@ -102,7 +109,11 @@ fn an_equation_that_is_not_maths_is_never_drawn() {
 
 #[test]
 fn a_source_at_the_cap_that_nests_by_operators_is_drawn_or_refused_never_a_crash() {
-    for source in ["x^".repeat(MAX_MATH_BYTES / 2 - 1), "1/".repeat(MAX_MATH_BYTES / 2 - 1), "sqrt(".repeat(31)] {
+    for source in [
+        "x^".repeat(MAX_MATH_BYTES / 2 - 1),
+        "1/".repeat(MAX_MATH_BYTES / 2 - 1),
+        "sqrt(".repeat(31),
+    ] {
         match drawn(&[(&source, true)], "#000000") {
             Ok(svgs) => assert_eq!(svgs.len(), 1),
             Err(error) => assert!(matches!(error, Error::Math(_) | Error::Typeset(_)), "{error:?}"),
@@ -111,7 +122,10 @@ fn a_source_at_the_cap_that_nests_by_operators_is_drawn_or_refused_never_a_crash
 }
 
 fn marked(items: &[(&str, bool)]) -> tabard::Mathml {
-    let items: Vec<_> = items.iter().map(|(source, display)| ((*source).to_owned(), *display)).collect();
+    let items: Vec<_> = items
+        .iter()
+        .map(|(source, display)| ((*source).to_owned(), *display))
+        .collect();
     mathml(&items, &[font(STIX)]).unwrap_or_else(|error| unreachable!("{error}"))
 }
 
@@ -120,7 +134,9 @@ fn marked(items: &[(&str, bool)]) -> tabard::Mathml {
 fn each_equation_is_a_mathml_element_in_order() {
     let marked = marked(&[("x^2", true), ("a/b", false), ("sqrt(n)", false)]);
     assert_eq!(marked.equations.len(), 3);
-    let [Some(power), Some(fraction), Some(root)] = &marked.equations[..] else { unreachable!() };
+    let [Some(power), Some(fraction), Some(root)] = &marked.equations[..] else {
+        unreachable!()
+    };
     assert!(power.starts_with("<math display=\"block\">") && power.contains("<msup>") && power.contains("<mn>2</mn>"));
     assert!(fraction.starts_with("<math>") && fraction.contains("<mfrac>"));
     assert!(root.contains("<msqrt>"));
@@ -130,7 +146,12 @@ fn each_equation_is_a_mathml_element_in_order() {
 // Typst's own export ignores these (it warns), so a browser would show the formula without its line: they have no MathML
 #[test]
 fn an_equation_typst_cannot_export_as_mathml_has_none_and_the_others_keep_theirs() {
-    let marked = marked(&[("overline(x y)", false), ("x^2", false), ("cancel(a)", true), ("underline(z)", false)]);
+    let marked = marked(&[
+        ("overline(x y)", false),
+        ("x^2", false),
+        ("cancel(a)", true),
+        ("underline(z)", false),
+    ]);
     let shown: Vec<bool> = marked.equations.iter().map(Option::is_some).collect();
     assert_eq!(shown, [false, true, false, false]);
 }
@@ -140,7 +161,9 @@ fn an_equation_typst_cannot_export_as_mathml_has_none_and_the_others_keep_theirs
 #[test]
 fn an_accent_over_a_letter_is_a_spacing_mark_not_a_combining_one() {
     let marked = marked(&[("dot(x) + hat(y) + tilde(z)", false)]);
-    let [Some(math)] = &marked.equations[..] else { unreachable!() };
+    let [Some(math)] = &marked.equations[..] else {
+        unreachable!()
+    };
     for combining in ['\u{307}', '\u{302}', '\u{303}'] {
         assert!(!math.contains(combining), "{math}");
     }

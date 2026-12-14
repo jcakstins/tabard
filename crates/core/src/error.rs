@@ -69,8 +69,13 @@ mod tests {
     #[expect(clippy::panic, reason = "the panic is what is converted")]
     fn a_panic_becomes_an_internal_error_naming_the_stage_and_other_results_pass() {
         let panicked: Result<(), Error> = guarded("the parser", || panic!("boom"));
-        assert!(matches!(&panicked, Err(Error::Internal(message)) if message.contains("the parser") && message.contains("boom")));
+        assert!(
+            matches!(&panicked, Err(Error::Internal(message)) if message.contains("the parser") && message.contains("boom"))
+        );
         assert_eq!(guarded("a stage", || Ok(1)), Ok(1));
-        assert_eq!(guarded::<()>("a stage", || Err(Error::Math("x".to_owned()))), Err(Error::Math("x".to_owned())));
+        assert_eq!(
+            guarded::<()>("a stage", || Err(Error::Math("x".to_owned()))),
+            Err(Error::Math("x".to_owned()))
+        );
     }
 }
