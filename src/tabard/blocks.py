@@ -31,6 +31,7 @@ __all__ = [
     "Columns",
     "Equation",
     "FigureBlock",
+    "Footnote",
     "Front",
     "Heading",
     "Image",
@@ -73,6 +74,7 @@ __all__ = [
     "shown",
     "table",
     "top_level",
+    "with_notes",
     "words",
 ]
 
@@ -82,8 +84,8 @@ LABEL = re.compile(r"(eq|fig|tbl):[A-Za-z0-9_-]+(?:[.:][A-Za-z0-9_-]+)*")
 KEY = r"[A-Za-z0-9_][A-Za-z0-9_-]*(?:[.:][A-Za-z0-9_-]+)*"
 CITATION = re.compile(rf"\[@{KEY}(?:\s*,[^\[\];@]*)?(?:\s*;\s*@{KEY}(?:\s*,[^\[\];@]*)?)*\s*\]")
 """A citation: `[@key]`, `[@key, p. 4]` or several, `[@a; @b, p. 4]`; the part after a comma is printed as written."""
-CROSS_REFERENCE = re.compile(r"(?<![\w@])@(?:eq|fig|tbl):[A-Za-z0-9_-]+(?:[.:][A-Za-z0-9_-]+)*")
-"""A reference to a labelled equation, figure or table: `@eq:vm`."""
+CROSS_REFERENCE = re.compile(r"(?<![\w@])@(?:eq|fig|tbl|sec):[A-Za-z0-9_-]+(?:[.:][A-Za-z0-9_-]+)*")
+"""A reference to a labelled equation, figure, table or section (a heading's `{#sec:method}`): `@eq:vm`."""
 CITATION_START = re.compile(r"\[@")
 IMAGE_SUFFIXES = (".png", ".jpg", ".jpeg", ".svg")
 _CURRENCY = "[$\u00a2-\u00a5\u20a0-\u20cf]"  # Unicode's Currency Symbols block, and the Latin-1 ones
@@ -146,11 +148,21 @@ class Xref:
 
 
 @dataclass(frozen=True)
+class Footnote:
+    """A note at the foot of the page: its paragraphs, and its number once a report has counted the notes (None
+    until then)."""
+
+    body: tuple["Paragraph", ...]
+    number: int | None = None
+
+
+@dataclass(frozen=True)
 class Run:
     """A stretch of inline text in one style: plain, strong, emphasised, code, a link (`link` its URL), or any mix.
     A line break is a run whose text is a newline. `math` makes `text` an equation in Typst math syntax, set inline;
     `small_caps` and `script` (`"super"` or `"sub"`, else `""`) come from citation styles. `ref` marks the text of a
-    citation or a cross-reference, which a report replaces by what it reads as."""
+    citation or a cross-reference, which a report replaces by what it reads as. A run with a `footnote` is its mark
+    in the text, with no text of its own."""
 
     text: str
     strong: bool = False  # noqa: V107  (public: writers read the model's fields; so below)
@@ -161,6 +173,7 @@ class Run:
     small_caps: bool = False  # noqa: V107
     script: Literal["", "super", "sub"] = ""  # noqa: V107
     ref: Citation | Xref | None = None  # noqa: V107
+    footnote: Footnote | None = None  # noqa: V107
 
 
 @dataclass(frozen=True)
@@ -279,7 +292,7 @@ def _plain(runs: Iterable[Run]) -> str:
     return "".join(run.text for run in runs)
 
 
-INLINE = frozenset({"text", "code", "math", "line_break", "strong", "emphasis", "link"})
+INLINE = frozenset({"text", "code", "math", "line_break", "strong", "emphasis", "link", "footnote"})
 
 
 def _content(nodes: Sequence[engine.MdNode]) -> tuple[Prose, ...]:
@@ -330,7 +343,7 @@ def _runs(nodes: Iterable[engine.MdNode]) -> tuple[Run, ...]:
     """Inline nodes as runs, neighbours in the same style joined into one; a line break stays a run of its own."""
     runs: list[Run] = []
     for run in _styled(nodes, Run("")):
-        mergeable = run.ref is None and not run.math
+        mergeable = run.ref is None and run.footnote is None and not run.math
         if (
             runs
             and mergeable
@@ -354,6 +367,10 @@ def _styled(nodes: Iterable[engine.MdNode], style: Run) -> Iterator[Run]:
                 yield replace(style, text=node.text, code=True)
             case "line_break":
                 yield replace(style, text="\n")
+            case "footnote":
+                yield replace(
+                    style, text="", footnote=Footnote(tuple(Paragraph(_runs(note.children)) for note in node.children))
+                )
             case "strong":
                 yield from _styled(node.children, replace(style, strong=True))
             case "emphasis":
@@ -980,6 +997,7 @@ def shown(block: "Block | Prose") -> Iterator[str]:
     match block:
         case Paragraph() | Heading():
             own = ("".join(run.text for run in block.runs),)
+            parts = [paragraph for run in block.runs if run.footnote for paragraph in run.footnote.body]
         case CodeBlock():
             own = (block.code,)
         case Text() | Quote():
@@ -1003,6 +1021,19 @@ def shown(block: "Block | Prose") -> Iterator[str]:
         yield from shown(part)
 
 
+def with_notes(runs: Iterable[Run]) -> Iterator[Run]:
+    """`runs`, each footnote mark followed by the runs of its note.
+
+    Yields:
+        Each run, in reading order.
+    """
+    for run in runs:
+        yield run
+        if run.footnote is not None:
+            for paragraph in run.footnote.body:
+                yield from with_notes(paragraph.runs)
+
+
 def math_in(block: "Block | Prose") -> Iterator[tuple[str, bool]]:
     """Every equation `block` holds, nested ones included, as (source, display): its display equations, and the inline
     maths of its prose and its Markdown cells.
@@ -1014,12 +1045,18 @@ def math_in(block: "Block | Prose") -> Iterator[tuple[str, bool]]:
         case Equation():
             yield block.source, True
         case Table():
-            yield from ((run.text, False) for row in block.rows for cell in row for run in cell_runs(cell) if run.math)
+            yield from (
+                (run.text, False)
+                for row in block.rows
+                for cell in row
+                for run in with_notes(cell_runs(cell))
+                if run.math
+            )
         case Columns():
             for item in block.items:
                 yield from math_in(item)
         case _:
-            yield from ((run.text, False) for item in prose(block) for run in item.runs if run.math)
+            yield from ((run.text, False) for item in prose(block) for run in with_notes(item.runs) if run.math)
 
 
 LEADS_INTO = (Table, FigureBlock, Image, Equation)

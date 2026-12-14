@@ -1,4 +1,4 @@
-# Paper: equations, citations, numbered references
+# Paper: equations, citations, footnotes, numbered sections
 
 A research paper is a `tb.Report` with a bibliography. Equations are Typst math syntax (no LaTeX: `sigma_(e q)`,
 `sqrt(3/2 s)`, `integral_0^1 f(x) dif x`; multi-letter names are words, so write `e q` for a subscript of two letters;
@@ -42,3 +42,8 @@ print(r.save("paper.pdf", "paper.png", "paper.html", "paper.docx") or "no proble
   `tb.table` or `tb.equation` spans both (a journal's "figure*"), placed at the top or foot of a page. A table too wide
   for a column, or an equation too long for one, is a problem: make it `wide`. In Word the columns are sections, in HTML CSS
   columns on a wide screen and one on a phone; a deck has none.
+- Footnotes: `Text.[^1]` in a string and `[^1]: the note` in the same string (a mark with no definition stays text; a note is
+  paragraphs only, with maths, citations and `@` references in it). PDF sets it at the page foot, Word has real footnotes, HTML
+  a list at the end with links back; a deck or document raises `InvalidError`.
+- Numbered sections: `tb.Report(..., section_numbers=True)` numbers the headings 1, 1.1 (not the summary or the references);
+  `## Method {#sec:method}` names one and `@sec:method` reads "Section 2". An unknown label raises. No appendix letters.

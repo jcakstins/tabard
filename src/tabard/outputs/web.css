@@ -155,6 +155,9 @@ pre {
   border: calc(var(--space-rule) * var(--rem)) solid var(--box-border);
   border-radius: calc(var(--space-radius) * var(--rem));
 }
+.footnotes { margin-top: calc(var(--space-section) * var(--rem)); padding-top: calc(var(--space-gap) * var(--rem)); border-top: calc(var(--space-rule) * var(--rem)) solid var(--text-rule); font-size: calc(var(--text-caption-size) * var(--rem)); }
+.footnotes ol { padding-inline-start: 1.5em; margin-block: 0; }
+.footnote-ref a { text-decoration: none; }
 .note { --box-border: var(--note-kind); background: var(--note-kind-fill); color: var(--note-text); font-size: calc(var(--note-size) * var(--rem)); }
 .note[data-kind="info"] { --note-kind: var(--note-info); --note-kind-fill: var(--note-info-fill); }
 .note[data-kind="success"] { --note-kind: var(--note-success); --note-kind-fill: var(--note-success-fill); }

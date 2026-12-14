@@ -68,7 +68,10 @@
   body
 }
 
-#let runs(items) = items.map(run).join()
+// a footnote's mark is a run with the paragraphs of its note; Typst numbers the notes and sets them at the foot
+#let runs(items) = items.map(r => if r.footnote != none {
+  footnote(r.footnote.map(words => runs(words)).join(parbreak()))
+} else { run(r) }).join()
 
 #let prose(item) = {
   if item.kind == "paragraph" {

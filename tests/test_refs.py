@@ -1,14 +1,17 @@
 """`tabard.refs.resolve`: the numbers, cross-references and citations a report writes out, through the blocks a
 user makes. The oracles are the reference guides of the styles (see crates/core/tests/it/citations.rs) and counting."""
 
+import itertools
 import re
 import zipfile
+from collections.abc import Sequence
 from pathlib import Path
 
 import pytest
 
 import tabard as tb
 from tabard.blocks import (
+    Block,
     Equation,
     FigureBlock,
     Heading,
@@ -24,7 +27,7 @@ from tabard.blocks import (
     table,
 )
 from tabard.drawing import Drawing
-from tabard.errors import CitationError, InvalidError, MathError
+from tabard.errors import CitationError, InvalidError, MarkdownError, MathError
 from tabard.refs import Bibliography, resolve
 
 BIB = """
@@ -60,6 +63,11 @@ def runs(item: Prose) -> tuple[Run, ...]:
     """The runs of a paragraph or a heading."""
     assert isinstance(item, Paragraph | Heading)
     return item.runs
+
+
+def items(blocks: Sequence[Block]) -> list[Prose]:
+    """The paragraphs, headings and the rest that the text blocks hold, in order."""
+    return [item for block in blocks if isinstance(block, Text) for item in block.content]
 
 
 def read(blocks) -> str:
@@ -268,6 +276,8 @@ def test_a_report_names_a_missing_bibliography_a_style_given_alone_and_an_unknow
         pytest.param(lambda deck: deck.slide("Point", "See @fig:mesh."), id="a deck's cross-reference"),
         pytest.param(lambda deck: deck.slide("Point", tb.equation("a", label="eq:a")), id="a deck's label"),
         pytest.param(lambda deck: deck.slide("Point", tb.references()), id="a deck's references()"),
+        pytest.param(lambda deck: deck.slide("Point", "Law.[^1]\n\n[^1]: A note."), id="a deck's footnote"),
+        pytest.param(lambda deck: deck.slide("Point", "See @sec:method."), id="a deck's section reference"),
     ],
 )
 def test_a_deck_refuses_what_only_a_report_writes_out(add):
@@ -324,3 +334,152 @@ def test_a_work_cited_only_in_a_caption_is_cited(bib):
 def test_a_caption_with_a_label_nobody_has_is_refused_naming_it(bib):
     with pytest.raises(InvalidError, match="eq:nope"):
         resolve([table([["a"]], columns=["x"], caption="see @eq:nope")], Bibliography.load(bib))
+
+
+# --- footnotes ------------------------------------------------------------------------------------------------------
+
+NOTE = "The note says that creep is slow."
+
+
+@pytest.fixture(params=[1, 2], ids=["one column", "two columns"])
+def noted(request, bib, tmp_path):
+    """A report with a footnote that cites a work, a long body after it, a figure and a table, saved as PDF, HTML and
+    Word, in one column and in two."""
+    report = tb.Report("Creep", columns=request.param, bibliography=bib, title_block="plain")
+    report.add(
+        f"First paragraph[^1] ends here [@adams2005].\n\n[^1]: {NOTE} See [@smith2010].",
+        tb.figure(Square(), caption="A square"),
+        tb.table([["a", "b"]], columns=["x", "y"], caption="Fits"),
+        *(["Filler words that run on and on. " * 12] * 14),
+        "Last paragraph.",
+        tb.references(),
+    )
+    for kind in ("pdf", "html", "docx"):
+        report.save(tmp_path / f"noted.{kind}")
+    return tmp_path
+
+
+def test_a_footnote_is_set_at_the_foot_of_the_page_in_a_pdf(noted, pdf_text):
+    pages = pdf_text(noted / "noted.pdf", pages=True)
+    first = pages[0]
+    assert NOTE in first
+    assert first.rindex(NOTE) > first.index("First paragraph")  # after the text it belongs to: the page's foot
+    assert "[^1]" not in " ".join(pages)
+
+
+def test_a_footnote_in_html_links_to_its_note_and_back(noted):
+    html = (noted / "noted.html").read_text(encoding="utf-8")
+    mark = re.search(r'<sup[^>]*><a [^>]*href="#([^"]+)"[^>]*>1</a></sup>', html)
+    assert mark, "a superscript link numbered 1"
+    note = re.search(rf'<li[^>]*id="{re.escape(mark[1])}"[^>]*>(.*?)</li>', html, re.DOTALL)
+    assert note, "the note the link points at"
+    assert NOTE in re.sub(r"<[^>]+>", "", note[1])
+    back = re.search(r'<a [^>]*href="#([^"]+)"', note[1])
+    assert back
+    assert f'id="{back[1]}"' in html, "the note links back to its mark"
+    assert "[^1]" not in html
+
+
+def test_a_footnote_in_word_is_a_real_footnote(noted):
+    with zipfile.ZipFile(noted / "noted.docx") as package:
+        body = package.read("word/document.xml").decode("utf-8")
+        notes = package.read("word/footnotes.xml").decode("utf-8")
+    ids = re.findall(r'<w:footnoteReference w:id="(\d+)"', body)
+    assert len(ids) == 1
+    note = re.search(rf'<w:footnote [^>]*w:id="{ids[0]}"[^>]*>(.*?)</w:footnote>', notes, re.DOTALL)
+    assert note
+    assert NOTE in re.sub(r"<[^>]+>", "", note[1])
+    assert "[^1]" not in body
+
+
+def test_a_citation_in_a_footnote_is_numbered_where_the_mark_stands(noted):
+    text = re.sub(r"<[^>]+>", "", (noted / "noted.html").read_text(encoding="utf-8"))
+    # the note's citation comes at its mark, before the paragraph's own: IEEE numbers by first mention
+    assert re.search(r"See \[1\]\.", text)
+    assert re.search(r"ends here \[2\]\.", text)
+
+
+def test_footnotes_are_numbered_in_the_order_the_text_reaches_them():
+    first, second = (markdown(f"Paragraph {n}.[^1]\n\n[^1]: Note {n}.") for n in ("one", "two"))
+    for order in ((first, second), (second, first)):
+        numbers = [run.footnote.number for item in items(resolve(order, None)) for run in runs(item) if run.footnote]
+        assert numbers == [1, 2]
+
+
+@pytest.mark.parametrize(
+    ("source", "word"),
+    [
+        pytest.param("No mark.\n\n[^lost]: Nobody points here.", "lost", id="a note nobody points to"),
+        pytest.param("a[^twice] b[^twice]\n\n[^twice]: One note.", "twice", id="a note used twice"),
+        pytest.param("a[^outer]\n\n[^outer]: in[^inner]\n\n[^inner]: deeper", "inner", id="a note in a note"),
+        pytest.param("a[^bullets]\n\n[^bullets]: - one\n    - two", "bullets", id="a note that is a list"),
+    ],
+)
+def test_a_footnote_that_cannot_be_set_is_refused_naming_it(source, word):
+    with pytest.raises(MarkdownError, match=word):
+        markdown(source)
+
+
+def test_a_mark_without_a_note_stays_text():
+    assert read([markdown("A pattern [^abc] stays.")]) == "A pattern [^abc] stays."
+
+
+# --- numbered sections ----------------------------------------------------------------------------------------------
+
+
+def sections(order: str) -> list[Text]:
+    """One section per letter of `order`, each labelled `sec:<letter>` and ending in a reference to the next letter."""
+    return [
+        markdown(f"## Section {name} {{#sec:{name}}}\n\nSee @sec:{order[(i + 1) % len(order)]}.")
+        for i, name in enumerate(order)
+    ]
+
+
+@pytest.mark.parametrize("order", ["".join(p) for p in itertools.permutations("abc")])
+def test_sections_are_numbered_by_position_and_references_follow_a_reordering(order):
+    blocks = resolve(sections(order), None, section_numbers=True)
+    headings = [runs(item) for item in items(blocks) if isinstance(item, Heading)]
+    assert ["".join(run.text for run in heading) for heading in headings] == [
+        f"{position} Section {name}" for position, name in enumerate(order, start=1)
+    ]
+    assert read(blocks).splitlines() == [f"See Section {(i + 1) % 3 + 1}." for i in range(3)]
+
+
+def test_subsections_are_numbered_within_their_section_and_the_bibliography_is_not_numbered(bib):
+    text = markdown(
+        "## One\n\n### Part {#sec:part}\n\n### Second part\n\n## Two\n\n### Part again\n\nSee @sec:part [@smith2010]."
+    )
+    blocks = resolve([text, references()], Bibliography.load(bib), section_numbers=True)
+    titles = ["".join(run.text for run in runs(item)) for item in items(blocks) if isinstance(item, Heading)]
+    assert titles == ["1 One", "1.1 Part", "1.2 Second part", "2 Two", "2.1 Part again", "References"]
+    assert "See Section 1.1" in read(blocks)
+
+
+def test_without_section_numbers_headings_stay_as_written_and_a_section_reference_is_refused():
+    plain = resolve([markdown("## One {#sec:one}")], None)
+    assert runs(plain[0].content[0])[0].text == "One"  # type: ignore[union-attr]
+    with pytest.raises(InvalidError, match="section_numbers"):
+        resolve([markdown("## One {#sec:one}\n\nSee @sec:one.")], None)
+
+
+def test_a_reference_to_no_section_names_it_and_the_close_ones():
+    with pytest.raises(InvalidError, match=r"sec:methd.*sec:method"):
+        resolve([markdown("## Method {#sec:method}\n\nSee @sec:methd.")], None, section_numbers=True)
+
+
+def test_a_report_numbers_its_sections_in_every_writer(tmp_path, pdf_text):
+    report = tb.Report("Paper", section_numbers=True)
+    report.summary("## Abstract", "A summary.")
+    report.add("## Intro {#sec:intro}", "Text.", "## Method", "Built on @sec:intro.", "### Fits")
+    for kind in ("pdf", "html", "docx"):
+        report.save(tmp_path / f"paper.{kind}")
+    with zipfile.ZipFile(tmp_path / "paper.docx") as package:
+        word = re.sub(r"<[^>]+>", "", package.read("word/document.xml").decode("utf-8"))
+    html = re.sub(r"<[^>]+>", "", (tmp_path / "paper.html").read_text(encoding="utf-8"))
+    for text in (pdf_text(tmp_path / "paper.pdf"), html, word):
+        assert "1 Intro" in text
+        assert "2 Method" in text
+        assert "2.1 Fits" in text
+        assert "Abstract" in text
+        assert not re.search(r"\d Abstract", text)  # the summary is no section
+        assert "Built on Section 1." in text

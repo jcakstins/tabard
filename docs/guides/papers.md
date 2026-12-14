@@ -55,9 +55,45 @@ the style's order. An unknown key or style is a `CitationError` naming the allow
 ## Cross-references
 
 `label=` on `tb.equation`, `tb.table`, `tb.figure` and `tb.image` numbers the block; its prefix says the kind: `eq:`, `fig:`,
-`tbl:`. Numbers count per kind in document order. `@eq:vm` reads "Eq. (1)", `@fig:mesh` "Fig. 1", `@tbl:results` "Table 1";
+`tbl:`. Numbers count per kind in document order; `@sec:` is for sections (below). `@eq:vm` reads "Eq. (1)", `@fig:mesh` "Fig. 1", `@tbl:results` "Table 1";
 a caption reads "Figure 1. ..." and "Table 1. ...". An unknown label is an `InvalidError`. Other `@words` (an email
 address, a handle) stay text.
+
+## Footnotes
+
+`text[^1]` marks a footnote and `[^1]: the note` defines it, in the same string; the label is any word and is not shown.
+A note is one or more paragraphs with the usual styling, maths, citations and `@` references; the numbers follow the
+marks in document order, in a note too.
+
+```python
+import tabard as tb
+
+paper = tb.Report("Creep under stress", section_numbers=True)
+paper.add(
+    "## Method {#sec:method}",
+    "Specimens came from one heat.[^heat]\n\n[^heat]: A tube of 9Cr steel, normalised and tempered.",
+    "## Results",
+    "The method is in @sec:method.",
+)
+print(paper.save("paper-notes.pdf", "paper-notes.docx", "paper-notes.html") or "no problems")
+```
+
+- PDF, PNG and SVG set the note at the foot of its page (its column, in two columns), in the caption size; Word has real
+  footnotes (`w:footnoteReference`); HTML links the mark to a list of notes at the end of the document, each with a link
+  back.
+- The definition must be in the same string as its mark: each string given to `add` is read alone. A mark with no
+  definition stays text, as in any Markdown.
+- A note nobody points to, a note pointed to twice, a note inside a note, an empty note, a note with a list, a quote, code or
+  a heading in it, and a definition inside a list or a quote raise `MarkdownError` naming the label.
+- A `tb.Deck` or `tb.Document` has no footnotes: it raises `InvalidError`.
+
+## Numbered sections
+
+`tb.Report(section_numbers=True)` numbers the headings "1", "1.1", "1.1.1" from the shallowest heading level in the content;
+the summary (the abstract) and the reference list are not numbered. Authors do not type the numbers, so moving a section
+renumbers it. A heading's id, `## Method {#sec:method}`, is its label, and `@sec:method` reads "Section 2" (or "Section 2.1").
+An unknown label is an `InvalidError` naming the close ones; so is `@sec:` in a report that does not number its sections.
+Appendices ("A", "A.1") are not numbered by tabard: write "Appendix A" in the heading.
 
 ## Columns
 

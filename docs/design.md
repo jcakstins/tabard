@@ -1068,7 +1068,7 @@ What deleting a part touches (besides its own files, tests, contract lines and i
 | Charts (`charts`, `vendor/vega`, `js/`) | the `as_figure` call in `blocks`; `chart` in `__all__`; `engine.render_chart`, `chart_scripts` |
 | Mermaid (`mermaid`, `vendor/mermaid`, `js/mermaid-*.js`) | `Diagram.from_mermaid` and its `_Mermaid` plan; `engine.render_mermaid`; the `[mermaid]` extra |
 | Diagrams (`diagram`, mini-racer, elkjs) | one name in `__all__`; `engine.layout_graph` |
-| Equations and citations (`refs`, `math.rs`, `citations.rs`, hayagriva) | `equation`, `references` in `__all__`; `Run.math`, `Citation`, `Xref` in `blocks`; `Report(bibliography=, citation_style=)`; the math font role in `brand`; the `Equation` arms of each writer |
+| Equations and citations (`refs`, `math.rs`, `citations.rs`, hayagriva) | `equation`, `references` in `__all__`; `Run.math`, `Run.footnote`, `Footnote`, `Citation`, `Xref` in `blocks`; footnotes and `section_numbers` in `refs`; `Report(bibliography=, citation_style=)`; the math font role in `brand`; the `Equation` arms of each writer |
 
 ### Errors and problems
 

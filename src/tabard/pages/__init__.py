@@ -55,6 +55,7 @@ from ..blocks import (
     prose,
     shown,
     top_level,
+    with_notes,
 )
 from ..brand import (
     LEVELS,
@@ -1621,7 +1622,7 @@ def _headings(blocks: Sequence[Block]) -> _Headings:
     for name in ids:
         if ids.count(name) > 1:
             raise InvalidError(f"two headings have the id {name!r}; give each its own {{#id}}")
-    for run in (run for item in found for run in item.runs):
+    for run in (run for item in found for run in with_notes(item.runs)):
         if run.link is not None and run.link.startswith("#") and run.link[1:] not in ids:
             raise InvalidError(
                 unknown("link", run.link, [f"#{name}" for name in ids])
@@ -1863,6 +1864,9 @@ def _run(run: Run, build: _Build) -> dict[str, object]:
         "script": run.script,
         "link": None if internal else run.link,
         "label": HEADING_LABEL + run.link[1:] if internal and run.link is not None and build.labels else None,
+        "footnote": None
+        if run.footnote is None
+        else [[_run(inner, build) for inner in paragraph.runs] for paragraph in run.footnote.body],
     }
 
 

@@ -84,6 +84,7 @@ KINDS = {
             "fontTable",
             "header",
             "footer",
+            "footnotes",
         )
     },
 }

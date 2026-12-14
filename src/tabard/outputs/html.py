@@ -29,6 +29,7 @@ from ..blocks import (
     Columns,
     Equation,
     FigureBlock,
+    Footnote,
     Heading,
     Image,
     ListBlock,
@@ -430,6 +431,24 @@ class Markup:
         self._image = image
         self._downloads = downloads
         self._spanning = spanning
+        self._notes: list[Footnote] = []
+
+    def notes(self) -> str:
+        """The notes of the footnotes written so far, in their order, as one list: each with a link back to its mark.
+
+        Returns:
+            The markup, empty when there are none.
+        """
+        if not self._notes:
+            return ""
+        entries = ""
+        for note in sorted({note.number: note for note in self._notes}.values(), key=lambda note: note.number or 0):
+            paragraphs = [_runs(paragraph.runs, self._maths, []) for paragraph in note.body]
+            paragraphs[-1] += (
+                f' <a href="#fnref-{note.number}" role="doc-backlink" aria-label="Back to the text">\u21a9</a>'
+            )
+            entries += f'<li id="fn-{note.number}">' + "".join(f"<p>{words}</p>" for words in paragraphs) + "</li>"
+        return f'<section class="footnotes" role="doc-endnotes"><ol>{entries}</ol></section>'
 
     def blocks(self, blocks: Sequence[Block]) -> str:
         """`blocks` as HTML, in order; a page break only before another block, as Typst's weak one: two make one,
@@ -491,7 +510,7 @@ class Markup:
     @block.register
     def _(self, block: Table) -> str:
         link = download(block) if self._downloads else ""
-        return f'<div class="table">{_table(block, self._maths)}{link}</div>'
+        return f'<div class="table">{_table(block, self._maths, self._notes)}{link}</div>'
 
     @block.register
     def _(self, block: FigureBlock) -> str:
@@ -519,10 +538,11 @@ class Markup:
     def _prose(self, item: Prose) -> str:
         match item:
             case Paragraph(runs):
-                return f"<p>{_runs(runs, self._maths)}</p>"
+                return f"<p>{_runs(runs, self._maths, self._notes)}</p>"
             case Heading(level, runs, id):
                 tag = f"h{min(6, level + self._shift)}"
-                return f"<{tag}{'' if id is None else f' id="{_escape(id)}"'}>{_runs(runs, self._maths)}</{tag}>"
+                inner = _runs(runs, self._maths, self._notes)
+                return f"<{tag}{'' if id is None else f' id="{_escape(id)}"'}>{inner}</{tag}>"
             case ListBlock(ordered, items):
                 tag = "ol" if ordered else "ul"
                 entries = "".join("<li>" + "".join(self._prose(part) for part in entry) + "</li>" for entry in items)
@@ -535,7 +555,7 @@ class Markup:
                 return "<hr>"
 
 
-def _table(block: Table, maths: Maths) -> str:
+def _table(block: Table, maths: Maths, notes: list[Footnote]) -> str:
     """`block` as a `<table>`, its caption inside it."""
     numeric = block.numeric
     caption = "" if block.caption is None else f"<caption>{_escape(block.caption)}</caption>"
@@ -543,16 +563,16 @@ def _table(block: Table, maths: Maths) -> str:
         f'<th scope="col"{_number(numeric[index])}>{_escape(name)}</th>' for index, name in enumerate(block.columns)
     )
     body = "".join(
-        "<tr>" + "".join(_td(cell, numeric[index], maths) for index, cell in enumerate(row)) + "</tr>"
+        "<tr>" + "".join(_td(cell, numeric[index], maths, notes) for index, cell in enumerate(row)) + "</tr>"
         for row in block.rows
     )
     return f"<table>{caption}<thead><tr>{head}</tr></thead><tbody>{body}</tbody></table>"
 
 
-def _td(cell: str, numeric: bool, maths: Maths) -> str:  # noqa: FBT001  (private: a column's flag, passed as it is read)
+def _td(cell: str, numeric: bool, maths: Maths, notes: list[Footnote]) -> str:  # noqa: FBT001  (private: a column's flag, passed as it is read)
     """A data cell: its runs, in its tone's colour (the page's property for it) and strong, when `cell` has them."""
     tone, strong = cell_look(cell)
-    text = _runs(cell_runs(cell), maths)
+    text = _runs(cell_runs(cell), maths, notes)
     style = "" if tone is None else f' style="color: var(--table-{tone})"'
     return f"<td{_number(numeric)}{style}>{f'<strong>{text}</strong>' if strong else text}</td>"
 
@@ -567,7 +587,7 @@ def data_table(data: DataTable, *, downloads: bool = False) -> str:
     """
     name = "Data" if data.title is None else f"Data: {data.title}"
     block = Table(data.columns, data.rows, data.title)
-    table = _table(block, Maths()) + (download(block) if downloads else "")
+    table = _table(block, Maths(), []) + (download(block) if downloads else "")
     return f'<div class="chart-data" tabindex="0" role="region" aria-label="{_escape(name)}">{table}</div>'
 
 
@@ -588,8 +608,8 @@ def _number(numeric: bool) -> str:  # noqa: FBT001  (private: a column's flag, p
     return ' class="number"' if numeric else ""
 
 
-def _runs(runs: Iterable[Run], maths: Maths) -> str:
-    return "".join(_run(run, maths) for run in runs)
+def _runs(runs: Iterable[Run], maths: Maths, notes: list[Footnote]) -> str:
+    return "".join(_run(run, maths, notes) for run in runs)
 
 
 def _math(source: str, maths: Maths, *, display: bool) -> str:
@@ -597,7 +617,13 @@ def _math(source: str, maths: Maths, *, display: bool) -> str:
     return maths.markup.get((source, display)) or f'<span class="math-source">{_escape(source)}</span>'
 
 
-def _run(run: Run, maths: Maths) -> str:
+def _run(run: Run, maths: Maths, notes: list[Footnote]) -> str:
+    """`run` as markup; a footnote's mark is a link to its note, which it adds to `notes`."""
+    if run.footnote is not None:
+        notes.append(run.footnote)
+        number = run.footnote.number
+        link = f'<a id="fnref-{number}" href="#fn-{number}" role="doc-noteref">{number}</a>'
+        return f'<sup class="footnote-ref">{link}</sup>'
     if run.text == "\n":
         return "<br>"
     text = _math(run.text, maths, display=False) if run.math else _escape(run.text)

@@ -80,6 +80,7 @@ def write(
     )
     content = f'<section class="summary">{markup.blocks(summary)}</section>' if summary else ""
     content += markup.blocks(blocks)
+    content += markup.notes()
     narrow = (measure + 2 * margin) / brand.size("body", "page")
     rules = [
         f":root {{ --measure: {measure:g}; }}",
@@ -90,7 +91,7 @@ def write(
         rules.append(
             f":root {{ --columns: {columns}; --gutter: {gutter:g}; }} @media (min-width: {narrow:.2f}rem) {{ main {{ "
             "column-count: var(--columns); column-gap: calc(var(--gutter) * var(--rem)); } "
-            "main > :is(.summary, [data-wide]) { column-span: all; } "
+            "main > :is(.summary, [data-wide], .footnotes) { column-span: all; } "
             "main :is(figure, .table, .equation, .note, .card, .metric) { break-inside: avoid; } "
             "main :is(h2, h3, h4, h5, h6) { break-after: avoid; } }"
         )

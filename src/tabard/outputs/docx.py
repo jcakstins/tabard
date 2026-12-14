@@ -19,6 +19,7 @@ from ..blocks import (
     Columns,
     Equation,
     FigureBlock,
+    Footnote,
     Front,
     Heading,
     Image,
@@ -100,6 +101,14 @@ PAGE_BREAK = (
     'w:lineRule="exact"/></w:pPr></w:p>'
 )
 """A paragraph that starts a page, `SEPARATOR` tall: what follows it starts there."""
+FOOTNOTE_PROPERTIES = '<w:footnotePr><w:footnote w:id="-1"/><w:footnote w:id="0"/></w:footnotePr>'
+"""The settings that name a document's two separator footnotes (17.11.12), the ids Word writes."""
+SEPARATORS = "".join(
+    f'<w:footnote w:type="{kind}" w:id="{number}"><w:p><w:pPr><w:spacing w:after="0" w:line="240" w:lineRule="auto"/>'
+    f"</w:pPr><w:r><w:{kind}/></w:r></w:p></w:footnote>"
+    for kind, number in (("separator", -1), ("continuationSeparator", 0))
+)
+"""The separator and the continuation separator: the rule above a page's notes (17.11.23)."""
 BREAK = "<w:r><w:br/></w:r>"
 """A line break: the next run starts a line."""
 WITH_NEXT = "<w:keepNext/>"
@@ -226,6 +235,10 @@ class _Report:
     bookmarks: int = 0
     tall: dict[str, float] = field(default_factory=dict)
     """How tall the running line at each edge (top, bottom) is, the taller of the two layouts' (`line`)."""
+    notes: list[Footnote] = field(default_factory=list)
+    """The footnotes whose marks are written so far: their notes make the footnotes part (`footnotes`)."""
+    part: str = "word/document.xml"
+    """The part the runs being written go in: a picture or a link there is related from it (a note's: `footnotes`)."""
 
     def __post_init__(self) -> None:
         """The brand's text styles and spaces, and the page, in the saved mode; the bookmark of each heading id."""
@@ -340,6 +353,7 @@ class _Report:
                 max(self.cell, self.gap),
                 WHOLE,
             ),
+            _Named("FootnoteText", "footnote text", replace(body, size=t.caption_size)),
             _Named("TableText", "Table Text", _Style("body", table.size, table.text, REGULAR, leading)),
             _Named(
                 "TableHeading",
@@ -462,12 +476,16 @@ class _Report:
         Returns:
             The `w:r`, in its `w:hyperlink` for a link.
         """
+        if run.footnote is not None:
+            self.notes.append(run.footnote)
+            mark = f'<w:footnoteReference w:id="{run.footnote.number}"/>'
+            return f'<w:r><w:rPr><w:rStyle w:val="FootnoteReference"/></w:rPr>{mark}</w:r>'
         if run.text == "\n":
             return BREAK
         if run.math:
             made = self.maths[run.text, False]
             return self.inline(
-                self.blip(made.svg.encode(), ".svg"), (made.width, made.height), run.text, lower=made.lower
+                self.blip(made.svg.encode(), ".svg", self.part), (made.width, made.height), run.text, lower=made.lower
             )
         look = replace(style, italic=style.italic or run.emphasis)
         if run.strong:
@@ -489,7 +507,7 @@ class _Report:
             return words
         if run.link.startswith("#"):
             return f'<w:hyperlink w:anchor="{self.anchors[run.link[1:]]}">{words}</w:hyperlink>'
-        return f'<w:hyperlink r:id="{self.package.link("word/document.xml", run.link)}">{words}</w:hyperlink>'
+        return f'<w:hyperlink r:id="{self.package.link(self.part, run.link)}">{words}</w:hyperlink>'
 
     def paragraph(
         self,
@@ -1443,11 +1461,18 @@ class _Report:
             f"{CONTENT}.document.main+xml",
             f"<w:document {NAMESPACES}>{background}<w:body>{title}{blocks}{page}</w:body></w:document>",
         )
-        for kind, name, content in (
+        parts = [
             ("styles", "word/styles.xml", self.styles()),
             ("numbering", "word/numbering.xml", self.numbering()),
-            ("settings", "word/settings.xml", f"<w:settings {NAMESPACES}>{shown}</w:settings>"),
-        ):
+            (
+                "settings",
+                "word/settings.xml",
+                f"<w:settings {NAMESPACES}>{shown}{FOOTNOTE_PROPERTIES if self.notes else ''}</w:settings>",
+            ),
+        ]
+        if self.notes:
+            parts.append(("footnotes", "word/footnotes.xml", self.footnotes()))
+        for kind, name, content in parts:
             package.relate(part, name, kind)
             package.add(name, f"{CONTENT}.{kind}+xml", content)
         package.relate(part, "word/theme/theme1.xml", "theme")
@@ -1471,6 +1496,34 @@ class _Report:
             "<Application>tabard</Application></Properties>",
         )
         package.write(path)
+
+    def footnotes(self) -> str:
+        """The footnotes part: Word's two separators, then each note (a numbered mark, a space, its paragraphs) in
+        the order of the marks.
+
+        Returns:
+            The footnotes part.
+        """
+        style = self.named["FootnoteText"].look
+        mark = (
+            '<w:r><w:rPr><w:rStyle w:val="FootnoteReference"/></w:rPr><w:footnoteRef/></w:r>'
+            '<w:r><w:t xml:space="preserve"> </w:t></w:r>'
+        )
+        entries = ""
+        self.part = "word/footnotes.xml"
+        for note in sorted({note.number: note for note in self.notes}.values(), key=lambda note: note.number or 0):
+            paragraphs = "".join(
+                self.paragraph(
+                    ("" if index else mark) + "".join(self.run(run, style, "FootnoteText") for run in one.runs),
+                    style,
+                    before=0,
+                    name="FootnoteText",
+                )
+                for index, one in enumerate(note.body)
+            )
+            entries += f'<w:footnote w:id="{note.number}">{paragraphs}</w:footnote>'
+        self.part = "word/document.xml"
+        return f"<w:footnotes {NAMESPACES}>{SEPARATORS}{entries}</w:footnotes>"
 
     def styles(self) -> str:
         """The styles, each naming its fonts (an app may not read the theme's) and holding the space above its
@@ -1508,6 +1561,8 @@ class _Report:
             f"{self.properties(self.characters['Hyperlink'])}</w:style>"
             '<w:style w:type="character" w:styleId="CodeChar"><w:name w:val="Code Char"/><w:link w:val="Code"/>'
             f"{self.properties(self.characters['CodeChar'])}</w:style>"
+            '<w:style w:type="character" w:styleId="FootnoteReference"><w:name w:val="footnote reference"/>'
+            '<w:rPr><w:vertAlign w:val="superscript"/></w:rPr></w:style>'
         )
         found.append(self.table_style())
         defaults = (

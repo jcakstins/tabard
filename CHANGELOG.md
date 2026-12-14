@@ -7,6 +7,8 @@ The release workflow writes each release's section from the Conventional Commits
 
 ### Added
 
+- report: footnotes: `text[^1]` and `[^1]: the note` in the same string; at the page foot in PDF, PNG and SVG (in the column), real Word footnotes, and in HTML a list at the end with links back; a note holds paragraphs, maths, citations and references, and a deck or document refuses one
+- report: `tb.Report(section_numbers=True)` numbers the headings "1", "1.1" (not the summary or the references) and `@sec:name`, for a heading `{#sec:name}`, reads "Section 2"; an unknown label or `@sec:` without numbering is an `InvalidError`
 - report: `tb.Report(columns=2)` sets the content in columns, as a journal paper: the title block and the summary span the page, a figure, image, table or equation fits its column or, with `wide=True`, spans them all (placed at a page's top or foot); PDF, PNG and SVG have real columns, HTML CSS columns on a wide screen and one on a phone, Word sections of columns; `[page] columns` and `[page] gutter` are the kit's defaults, and a `wide` block taller than a page is a problem
 - maths: `tb.equation(source, label=)` and `$..$` in a string draw equations from Typst's math syntax in PDF, PNG, SVG, HTML (MathML), Word and PowerPoint (pictures); only maths is read, with a size and nesting cap, and `#` or a name the math library lacks raises `MathError`
 - citations: `tb.Report(bibliography="refs.bib", citation_style="ieee")` cites `[@key]`, `[@a; @b, p. 4]` from BibTeX or BibLaTeX in `ieee`, `apa`, `chicago-author-date`, `elsevier-harvard`, `elsevier-with-titles` or a `.csl` file (hayagriva), and `tb.references()` lists the cited entries
@@ -35,6 +37,7 @@ The release workflow writes each release's section from the Conventional Commits
 
 ### Fixed
 
+- docx: an inline equation picture is cut to its ink, so a tall or deep one no longer stretches its line (the Word report band failed `office-render`)
 - document: `save()` and `lint()` report an image in a page's area whose text is below the minimum as a problem naming its page and area, not a `KeyError`
 - markdown: `$10^5$`, `$3 times 10^4$` and `$2x$` are maths; a price (`costs $5 and $10`, `US$5 or US$6`) stays text
 - deck: a citation or cross-reference in a slide's title, the deck's title, its footer or a document's title is an `InvalidError`, as in a slide's text

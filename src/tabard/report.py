@@ -106,6 +106,7 @@ class Report:
         columns: int | None = None,
         bibliography: str | Path | None = None,
         citation_style: str | Path | None = None,
+        section_numbers: bool = False,
     ) -> None:
         """Start a report; its title block shows `title` and whichever of the others are given, as written.
 
@@ -137,12 +138,16 @@ class Report:
             citation_style: How they are set: a name of a bundled CSL style (`ieee`, `apa`, `chicago-author-date`,
                 `elsevier-harvard`, `elsevier-with-titles`, ...; `engine.citation_styles()` lists them all) or the
                 path of a `.csl` file. Without one: `ieee`.
+            section_numbers: Number the headings, as a paper's sections: "1", "1.1", counted from the top heading
+                level, and let `@sec:method` (a heading written `## Method {#sec:method}`) read "Section 2". The
+                numbers are written for you: do not type them in the headings. Without it, headings are as written.
 
         Raises:
             InvalidError: `title` or another part is blank, `columns` is not a whole number of 1 or more or
                 leaves the flow no room for a column, the brand has no such page layout, `title_block` is not
                 one of those or is given with `layout`, `format` is not a format, or `citation_style` is given
-                without a `bibliography`.
+                without a `bibliography`, or a text refers to a section (`@sec:method`) the report does not number
+                or has no such heading.
             CitationError: the bibliography is no file or no BibLaTeX, or the style is not one (naming the close
                 ones) or no CSL file.
             TypeError: a part is not text (write a date as it should read).
@@ -201,6 +206,7 @@ class Report:
         elif isinstance(columns, bool) or not isinstance(columns, int) or columns < 1:
             raise InvalidError(f"columns {columns!r} must be a whole number, 1 or more")
         self._columns = columns
+        self._section_numbers = section_numbers
         for one in {one.name: one for one in self._layouts}.values():
             flow = next(area for area in one.areas.values() if area.takes == FLOW).on(self._paper, margin)[2]
             if flow <= (columns - 1) * self._brand.page.gutter:
@@ -276,14 +282,15 @@ class Report:
         """Add content, in order: a string is Markdown (headings, lists, emphasis, links, code; `{#id}` at the end of
         a heading names it for `[links](#id)`; a pipe table is a `table`, a ```mermaid fence a diagram), a block
         (`note`, `metrics`, `table`, `columns`, `figure`, `image`, ...) is placed as it is, and a figure becomes
-        `figure(item)`.
+        `figure(item)`. A footnote is `text[^1]` with `[^1]: the note` in the same string (each string is read alone).
 
         Args:
             *items: The content to add.
 
         Raises:
             TypeError: an item is none of those.
-            MarkdownError: a string holds a Markdown image; use `image(path, alt=...)`.
+            MarkdownError: a string holds a Markdown image (use `image(path, alt=...)`), or a footnote that is unused,
+                pointed to twice, nested or not paragraphs.
         """
         self._blocks.extend(block for item in items for block in as_blocks(item))
 
@@ -414,7 +421,12 @@ class Report:
         Returns:
             The summary's blocks and the content's.
         """
-        done = resolve((*self._summary, *self._blocks), self._bibliography)
+        done = resolve(
+            (*self._summary, *self._blocks),
+            self._bibliography,
+            section_numbers=self._section_numbers,
+            summary=len(self._summary),
+        )
         return list(done[: len(self._summary)]), list(done[len(self._summary) :])
 
     def __repr__(self) -> str:

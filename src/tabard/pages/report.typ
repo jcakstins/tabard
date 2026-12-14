@@ -108,6 +108,7 @@
 
 #set columns(gutter: pt(doc.gutter))
 #show: setup
+#show footnote.entry: set text(size: pt(style.text.caption_size))
 
 // The title block: the rule over the title (`[cover] rule`), the title, then the subtitle, then the author and the
 // date as quiet meta lines.
