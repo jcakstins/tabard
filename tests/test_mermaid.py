@@ -552,7 +552,9 @@ def test_a_node_takes_an_icon_of_the_kit(tmp_path, light_only_kit):
             'flowchart LR\n  a@{ icon: "lucide:databse" }', "did you mean 'database'", id="a Lucide misspelling"
         ),
         pytest.param(
-            "architecture-beta\n  service a(kit:hub)[A]", "kit icon 'hub' is not one: there is none", id="kit"
+            "architecture-beta\n  service a(kit:hub)[A]",
+            "kit icon 'hub' matches nothing: there is no kit icon to choose from",
+            id="kit",
         ),
     ],
 )
@@ -591,7 +593,7 @@ NODES = (OWN.add("a"), OWN.add("b"))
         ),
         pytest.param(
             lambda: tb.Diagram.from_mermaid(OTHERS["pie"], inside={"Web": tb.Diagram()}),
-            "inside: node 'Web' is not one: there is none",
+            "inside: node 'Web' matches nothing: there is no node to choose from",
             id="a kind without nodes",
         ),
         pytest.param(

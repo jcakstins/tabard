@@ -100,7 +100,7 @@ def unknown(argument: str, value: object, allowed: Iterable[str]) -> str:
     """
     choices = sorted(allowed)
     if not choices:
-        return f"{argument} {value!r} is not one: there is none"
+        return f"{argument} {value!r} matches nothing: there is no {argument} to choose from"
     listed = ", ".join(map(repr, choices)) if len(choices) <= LISTED else f"the {len(choices)} allowed"
     message = f"{argument} {value!r} is not one of {listed}"
     closest = difflib.get_close_matches(str(value), choices, n=1, cutoff=CLOSE_MATCH)

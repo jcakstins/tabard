@@ -58,7 +58,7 @@ def test_the_message_names_the_argument_the_value_every_allowed_value_and_the_cl
 
 
 def test_with_no_allowed_value_the_message_says_there_is_none():
-    assert unknown("kit icon", "hub", []) == "kit icon 'hub' is not one: there is none"
+    assert unknown("label", "fig:typo", []) == "label 'fig:typo' matches nothing: there is no label to choose from"
 
 
 @pytest.mark.parametrize(

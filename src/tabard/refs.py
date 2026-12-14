@@ -52,6 +52,9 @@ DEFAULT_STYLE = "ieee"
 IN_TEXT = {"eq": "Eq.", "fig": "Fig.", "tbl": "Table", "sec": "Section"}
 """How a cross-reference names what it refers to: `@fig:mesh` reads "Fig. 1", `@eq:vm` "Eq. (1)", `@sec:method`
 "Section 2"."""
+NAMES = {"eq": {"eq", "equation"}, "fig": {"fig", "figure"}, "tbl": {"table", "tab"}, "sec": {"section", "sec"}}
+"""The words a text puts before a reference that already starts with one of them: `IN_TEXT`'s, and their long and
+short forms."""
 CAPTION = {"fig": "Figure", "tbl": "Table"}
 """What a numbered caption starts with: "Figure 1. Mesh"."""
 HEADING_LEVEL = 2
@@ -211,20 +214,31 @@ def _numbered(blocks: Sequence[Block]) -> dict[str, int]:
 
 def _numbered_sections(blocks: Sequence[Block]) -> tuple[tuple[Block, ...], dict[str, str]]:
     """`blocks` with each heading of their text numbered ("1", "1.1", counted from the top level), and the number of
-    each heading that has a `sec:` id.
+    each heading that has a `sec:` id. A heading that starts "Appendix", and every heading after it, is left as written.
 
     Returns:
         The blocks, and the number of each `sec:` id.
 
     Raises:
-        InvalidError: a `sec:` id on two headings, or a heading with no heading above it to count within.
+        InvalidError: a `sec:` id on two headings or on an appendix heading, or a heading with no heading above it to
+            count within.
     """
     top = top_level(blocks)
     count = [0] * 6
     ids: dict[str, str] = {}
+    in_appendix = False
 
     def number(item: Prose) -> Prose:
+        nonlocal in_appendix
         if not isinstance(item, Heading):
+            return item
+        # an appendix is lettered by its author ("Appendix A", "A.1"), and what follows it is part of it
+        in_appendix = in_appendix or re.match(r"Appendix\b", _plain(item.runs)) is not None
+        if in_appendix:
+            if item.id is not None and item.id.startswith("sec:"):
+                raise InvalidError(
+                    f"{item.id!r} is on an appendix heading, which is not numbered: write its letter in the heading"
+                )
             return item
         depth = item.level - top
         if depth and not count[depth - 1]:
@@ -349,6 +363,7 @@ class _Rewrite:
                 case Citation():
                     written.extend(self.cite(run, next(self.citations)))
                 case Xref():
+                    self.doubled(written, run.ref.label)
                     written.append(replace(run, text=self.xref(run.ref.label), ref=None))
                 case _ if run.footnote is not None:
                     self.notes += 1
@@ -357,6 +372,21 @@ class _Rewrite:
                 case _:
                     written.append(run)
         return tuple(written)
+
+    @staticmethod
+    def doubled(before: Sequence[Run], label: str) -> None:
+        """Refuse a reference the text already names the kind of (`Table @tbl:fit`), which would read "Table Table 1".
+
+        Raises:
+            InvalidError: the word before the reference is what the reference starts with.
+        """
+        kind = label.partition(":")[0]
+        word = re.search(r"(\w+)\W*$", before[-1].text) if before else None
+        if word and word[1].casefold() in NAMES[kind]:
+            raise InvalidError(
+                f"{word[1]} @{label}: a reference already starts with {IN_TEXT[kind]!r} (it reads "
+                f"{IN_TEXT[kind]!r} and its number), so {word[1]!r} before it says it twice: write @{label} alone"
+            )
 
     def xref(self, label: str) -> str:
         kind = label.partition(":")[0]

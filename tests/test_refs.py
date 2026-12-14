@@ -120,6 +120,11 @@ def test_a_reference_to_no_label_names_it_and_the_close_ones():
         resolve([markdown("See @eq:vn."), equation("a", label="eq:vm")], None)
 
 
+def test_a_reference_in_a_document_with_no_labels_says_there_are_none_to_choose_from():
+    with pytest.raises(InvalidError, match=r"fig:typo.*no label to choose from"):
+        resolve([markdown("See @fig:typo.")], None)
+
+
 def test_a_label_on_two_blocks_is_refused():
     with pytest.raises(InvalidError, match="eq:a"):
         resolve([equation("a", label="eq:a"), equation("b", label="eq:a")], None)
@@ -453,6 +458,39 @@ def test_subsections_are_numbered_within_their_section_and_the_bibliography_is_n
     titles = ["".join(run.text for run in runs(item)) for item in items(blocks) if isinstance(item, Heading)]
     assert titles == ["1 One", "1.1 Part", "1.2 Second part", "2 Two", "2.1 Part again", "References"]
     assert "See Section 1.1" in read(blocks)
+
+
+def test_an_appendix_heading_and_the_headings_after_it_are_left_unnumbered_as_the_guide_says():
+    text = markdown(
+        "## Method\n\n## Results\n\n## Appendix A: Test records\n\n### A.1 Rows\n\n## Appendix B: Derivation"
+    )
+    blocks = resolve([text], None, section_numbers=True)
+    titles = ["".join(run.text for run in runs(item)) for item in items(blocks) if isinstance(item, Heading)]
+    assert titles == ["1 Method", "2 Results", "Appendix A: Test records", "A.1 Rows", "Appendix B: Derivation"]
+
+
+def test_a_section_id_on_an_appendix_heading_is_refused_as_it_has_no_number_to_read():
+    with pytest.raises(InvalidError, match=r"sec:app.*appendix"):
+        resolve([markdown("## Appendix A {#sec:app}")], None, section_numbers=True)
+
+
+@pytest.mark.parametrize(
+    ("text", "named"),
+    [
+        pytest.param("See Section @sec:method.", "Section @sec:method", id="a section"),
+        pytest.param("See section @sec:method.", "section @sec:method", id="in lower case"),
+        pytest.param("See Eq. @eq:a.", "Eq @eq:a", id="an equation"),
+    ],
+)
+def test_a_word_that_the_reference_already_reads_before_it_is_refused_naming_the_text(text, named):
+    blocks: list[Block] = [markdown("## Method {#sec:method}"), equation("a", label="eq:a"), markdown(text)]
+    with pytest.raises(InvalidError, match=rf"{named}.*alone"):
+        resolve(blocks, None, section_numbers=True)
+
+
+def test_a_word_before_a_reference_that_is_not_its_kind_stays():
+    text = markdown("## Method {#sec:method}\n\nIn the Section list, see @sec:method, the section.")
+    assert "see Section 1," in read(resolve([text], None, section_numbers=True))
 
 
 def test_without_section_numbers_headings_stay_as_written_and_a_section_reference_is_refused():
