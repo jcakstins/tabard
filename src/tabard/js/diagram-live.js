@@ -692,11 +692,13 @@
     // a blob the page makes itself: nothing is fetched, so the page's policy holds.
     const save = (blob, name) => {
       const link = document.createElement("a");
-      link.href = URL.createObjectURL(blob); // shortcut: never revoked; a page makes few downloads, all small
+      const url = URL.createObjectURL(blob);
+      link.href = url;
       link.download = name;
       document.body.append(link);
       link.click();
       link.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 0); // the download has begun: the page need not keep the blob
     };
     const named = (index) => levels.get(index).dataset.title.replace(/[^\p{L}\p{N}]+/gu, "-").replace(/^-|-$/g, "");
     // A file as a data: address, so a download carries it: a saved SVG reaches no host's file, and a picture drawn

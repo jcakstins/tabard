@@ -37,6 +37,7 @@ The release workflow writes each release's section from the Conventional Commits
 
 ### Fixed
 
+- diagrams: a download (SVG, PNG, CSV) releases its object URL once it has started, so a page that saves many files does not keep them in memory
 - maths: `sqrt(x, 3)` and other calls Typst rejects raise `MathError` at the call (with the nth-root hint), not at save; `bar(x)` is refused with the accent to write (`macron(x)`, `overline(x)`) instead of drawing a vertical bar
 - report: a heading starting "Appendix" (and every one after it) is left unnumbered under `section_numbers=True`; `@sec:` on one is an `InvalidError`; "Section @sec:x" is refused (it printed "Section Section 2")
 - report: in two columns the first page no longer leaves its right column empty under a table that fits a column: the table splits across the columns

@@ -2291,6 +2291,28 @@ def a_mermaid_level_downloads_whole(page: Page) -> list[str]:
     return problems
 
 
+def a_download_releases_its_blob(page: Page) -> list[str]:
+    """Each download's object URL is revoked once the download has started, and the file still arrives."""
+    page.evaluate(
+        """() => {
+            window.made = [];
+            window.revoked = [];
+            const make = URL.createObjectURL.bind(URL);
+            const revoke = URL.revokeObjectURL.bind(URL);
+            URL.createObjectURL = (blob) => (window.made.push(1), make(blob));
+            URL.revokeObjectURL = (url) => (window.revoked.push(1), revoke(url));
+        }"""
+    )
+    opener(page).click()
+    saved = choose(page, "SVG picture")
+    page.evaluate("() => new Promise((done) => setTimeout(done, 0))")  # queued after the page's own timer
+    made, revoked = page.evaluate("() => [window.made.length, window.revoked.length]")
+    problems = [] if made and made == revoked else [f"{made} object URLs made, {revoked} revoked"]
+    if not saved.startswith(b"<svg") and b"<svg" not in saved[:200]:
+        problems.append("the download did not arrive")
+    return problems
+
+
 def the_table_downloads_as_csv(page: Page) -> list[str]:
     """The download button saves the diagram's table as CSV, the same rows a screen reader is given; a report's table
     has a link under it that saves it, a formula's cell made text and a negative number kept."""
@@ -2878,6 +2900,7 @@ CHECKS: dict[str, tuple[str, Callable[[Page], list[str]]]] = {
     "in a report the level shown downloads as SVG and PNG": ("report", the_level_shown_downloads_as_svg_and_png),
     "on a slide the level shown downloads as SVG and PNG": ("deck", the_level_shown_downloads_as_svg_and_png),
     "the diagram's table and a report's table download as CSV": ("report", the_table_downloads_as_csv),
+    "a download releases its object URL once it has started": ("report", a_download_releases_its_blob),
     "embedded readable: on a phone a level starts with readable labels": ("host", a_phone_keeps_labels_readable),
     "in a report the breadcrumb and the note read at a caption's size": ("report", bands_read_at_the_caption_size),
     "on a slide the breadcrumb and the note read at a caption's size": ("deck", bands_read_at_the_caption_size),
