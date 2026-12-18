@@ -38,6 +38,7 @@ The release workflow writes each release's section from the Conventional Commits
 
 ### Fixed
 
+- charts: a map given as an object counts towards the 100,000-row cap by its features, not as one row: a GeoJSON FeatureCollection by its features (a Feature or a bare geometry is one), a TopoJSON topology (`format.type` `topojson`, in an object or in text) by the geometries of the object `format.feature` names (its mesh is one); a topology that lacks the object, or whose format names neither, is an `InvalidError`; the HTML data table lists the values of text data (JSON, CSV, TSV, DSV) and of a map's features (their properties) as it does a list of rows
 - charts: rows given as text count towards the 100,000-row cap by the data's format: JSON (the default, also under `format.property`) by its array's length, a CSV, TSV or DSV text by its lines (a lone carriage return ends one too), a named dataset by the format of the data that names it; a one-line JSON text of 150,000 rows is refused, and text that is not JSON where JSON is read is an `InvalidError`
 - diagrams: a download (SVG, PNG, CSV) releases its object URL once it has started, so a page that saves many files does not keep them in memory
 - maths: `sqrt(x, 3)` and other calls Typst rejects raise `MathError` at the call (with the nth-root hint), not at save; `bar(x)` is refused with the accent to write (`macron(x)`, `overline(x)`) instead of drawing a vertical bar

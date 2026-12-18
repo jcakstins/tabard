@@ -5,12 +5,14 @@ Oracles are independent of the chart code: the data's own names (every category 
 brand's colours as `Brand.color` gives them, the place's size, and pypdf reading the PDF.
 """
 
+import functools
 import hashlib
 import inspect
 import json
 import math
 import re
 import xml.etree.ElementTree as ElementTree
+from collections.abc import Sequence
 from html.parser import HTMLParser
 from pathlib import Path
 from typing import Any
@@ -458,6 +460,183 @@ TEXT_WITHIN = {
 @pytest.mark.parametrize("spec", TEXT_WITHIN.values(), ids=TEXT_WITHIN.keys())
 def test_a_chart_given_its_rows_as_text_is_taken_up_to_the_rows_a_chart_may_carry(spec):
     tb.figure(spec)
+
+
+@functools.cache
+def geometry(number: int) -> dict[str, Any]:
+    """A TopoJSON point with `number` as its property `n`."""
+    return {"type": "Point", "coordinates": [10, 20], "properties": {"n": number}}
+
+
+@functools.cache
+def feature(number: int) -> dict[str, Any]:
+    """A GeoJSON point feature with `number` as its property `n` (one object for each number, so a collection of a
+    hundred thousand holds pointers: they are built when the tests are collected, by every worker)."""
+    return {"type": "Feature", "properties": {"n": number}, "geometry": {"type": "Point", "coordinates": [10, 20]}}
+
+
+def collection(numbers: Sequence[int]) -> dict[str, Any]:
+    """A GeoJSON FeatureCollection of the features `numbers` number."""
+    return {"type": "FeatureCollection", "features": [feature(number) for number in numbers]}
+
+
+def topology(numbers: Sequence[int]) -> dict[str, Any]:
+    """A TopoJSON topology of two objects: `cells`, a collection of the point geometries `numbers` number (each with
+    its number as the property `n`), and `lone`, one point."""
+    cells = {"type": "GeometryCollection", "geometries": [geometry(number) for number in numbers]}
+    return {
+        "type": "Topology",
+        "arcs": [],
+        "objects": {"cells": cells, "lone": {"type": "Point", "coordinates": [10, 20]}},
+    }
+
+
+def geo(data: dict[str, Any]) -> dict[str, Any]:
+    """A map of `data`."""
+    return {"data": data, **MAP}
+
+
+def cells(read_as: dict[str, Any] | None = None) -> dict[str, Any]:
+    """The format that reads the topology `topology` makes: its `cells` as features."""
+    return {"type": "topojson", "feature": "cells"} | (read_as or {})
+
+
+GEO_OVER = {
+    "a FeatureCollection": (geo({"values": collection([0] * MANY)}), "spec.data.values"),
+    "a FeatureCollection given its format": (
+        geo({"values": collection([0] * MANY), "format": {"type": "json"}}),
+        "spec.data.values",
+    ),
+    "a FeatureCollection as text": (geo({"values": json.dumps(collection([0] * MANY))}), "spec.data.values"),
+    "a FeatureCollection under a property": (
+        geo({"values": {"map": collection([0] * MANY)}, "format": {"property": "map"}}),
+        "spec.data.values",
+    ),
+    "a FeatureCollection in a layer": (
+        {"layer": [geo({"values": collection([0] * MANY)})]},
+        "spec.layer[0].data.values",
+    ),
+    "a FeatureCollection of a named dataset": (
+        {"datasets": {"map": collection([0] * MANY)}, "data": {"name": "map"}, **MAP},
+        "spec.datasets.map",
+    ),
+    "a FeatureCollection beside the rows that tip it over": (
+        {"layer": [geo({"values": collection([0] * (MANY - 1))}), {"data": {"values": [{"x": 1}]}, **POINT}]},
+        "spec.layer[0].data.values",
+    ),
+    "a topology's features": (geo({"values": topology([0] * MANY), "format": cells()}), "spec.data.values"),
+    "a topology's features as text": (
+        geo({"values": json.dumps(topology([0] * MANY)), "format": cells()}),
+        "spec.data.values",
+    ),
+    "a topology's features under a property": (
+        geo({"values": {"map": topology([0] * MANY)}, "format": cells({"property": "map"})}),
+        "spec.data.values",
+    ),
+    "a topology's features, its mesh named too": (
+        geo({"values": topology([0] * MANY), "format": cells({"mesh": "lone"})}),
+        "spec.data.values",
+    ),
+    "a topology of a named dataset, in the format its reference gives": (
+        {"datasets": {"map": topology([0] * MANY)}, "data": {"name": "map", "format": cells()}, **MAP},
+        "spec.datasets.map",
+    ),
+}
+
+
+@pytest.mark.parametrize(("spec", "where"), GEO_OVER.values(), ids=GEO_OVER.keys())
+def test_a_chart_given_a_map_of_more_features_than_it_may_carry_is_refused_naming_where(spec, where):
+    with pytest.raises(tb.InvalidError, match=f"{re.escape(where)}; a chart takes at most"):
+        tb.figure(spec)
+
+
+GEO_WITHIN = {
+    "a FeatureCollection of the most features": geo({"values": collection([0] * (MANY - 1))}),
+    "a FeatureCollection of the most features, as text": geo({"values": json.dumps(collection([0] * (MANY - 1)))}),
+    "a FeatureCollection of no feature": geo({"values": collection([])}),
+    "a Feature": geo({"values": collection([0])["features"][0]}),
+    "a bare geometry": geo({"values": {"type": "Point", "coordinates": [10, 20]}}),
+    "a topology of the most features": geo({"values": topology([0] * (MANY - 1)), "format": cells()}),
+    "a topology's mesh, however many its features": geo(
+        {"values": topology([0] * MANY), "format": {"type": "topojson", "mesh": "cells"}}
+    ),
+    "a topology's one geometry, beside a collection of many": geo(
+        {"values": topology([0] * MANY), "format": {"type": "topojson", "feature": "lone"}}
+    ),
+}
+
+
+@pytest.mark.parametrize("spec", GEO_WITHIN.values(), ids=GEO_WITHIN.keys())
+def test_a_chart_given_a_map_of_the_features_a_chart_may_carry_is_taken(spec):
+    tb.figure(spec)
+
+
+@pytest.mark.parametrize(
+    ("format_", "message"),
+    [
+        pytest.param({"type": "topojson"}, "feature or mesh", id="neither a feature nor a mesh named"),
+        pytest.param({"type": "topojson", "feature": "towns"}, "no TopoJSON object 'towns'", id="no such object"),
+        pytest.param(
+            {"type": "topojson", "mesh": "towns"}, "no TopoJSON object 'towns'", id="no such object for a mesh"
+        ),
+    ],
+)
+def test_a_chart_read_as_topojson_without_the_object_it_names_is_refused_naming_where(format_, message):
+    with pytest.raises(tb.InvalidError, match=rf"spec\.data\.values.*{message}"):
+        tb.figure(geo({"values": topology([0, 1]), "format": format_}))
+
+
+N_TABLE = (("n",), (("0",), ("1",)))
+XY_TABLE = (("x", "y"), (("1", "a"), ("3", "b")))
+TABLES = {
+    "rows": ({"data": {"values": [{"x": 1, "y": "a"}, {"x": 3, "y": "b"}]}, **POINT}, XY_TABLE),
+    "JSON text": (inline('[{"x": 1, "y": "a"}, {"x": 3, "y": "b"}]'), XY_TABLE),
+    "JSON text under a property": (
+        inline('{"rows": [{"x": 1}, {"x": 3}]}', {"property": "rows"}),
+        (("x",), (("1",), ("3",))),
+    ),
+    "CSV text": (inline("x,y\n1,a\n3,b", {"type": "csv"}), XY_TABLE),
+    "CSV text ended by returns, a quoted comma": (
+        inline('x,y\r1,"a,b"\r3,c', {"type": "csv"}),
+        (("x", "y"), (("1", "a,b"), ("3", "c"))),
+    ),
+    "TSV text": (inline("x\ty\n1\ta\n3\tb", {"type": "tsv"}), XY_TABLE),
+    "delimited text of a delimiter of its own": (
+        inline("x|y\n1|a", {"type": "dsv", "delimiter": "|"}),
+        (("x", "y"), (("1", "a"),)),
+    ),
+    "CSV text of a named dataset": (named("x,y\n1,a\n3,b", {"type": "csv"}), XY_TABLE),
+    "a FeatureCollection, by its features' properties": (geo({"values": collection([0, 1])}), N_TABLE),
+    "a FeatureCollection as text": (geo({"values": json.dumps(collection([0, 1]))}), N_TABLE),
+    "a FeatureCollection under a property": (
+        geo({"values": {"map": collection([0, 1])}, "format": {"property": "map"}}),
+        N_TABLE,
+    ),
+    "a topology's features, by their properties": (geo({"values": topology([0, 1]), "format": cells()}), N_TABLE),
+    "a topology of a named dataset": (
+        {"datasets": {"map": topology([0, 1])}, "data": {"name": "map", "format": cells()}, **MAP},
+        N_TABLE,
+    ),
+}
+
+
+@pytest.mark.parametrize(("spec", "table"), TABLES.values(), ids=TABLES.keys())
+def test_a_chart_gives_the_values_it_carries_as_a_table_whatever_form_they_are_given_in(spec, table):
+    data = drawn(spec).data
+    assert (data.columns, data.rows) == table
+
+
+@pytest.mark.parametrize(
+    "spec",
+    [
+        pytest.param(geo({"values": {**collection([0])["features"][0], "properties": None}}), id="a Feature with none"),
+        pytest.param(
+            geo({"values": topology([0]), "format": {"type": "topojson", "mesh": "cells"}}), id="a topology's mesh"
+        ),
+    ],
+)
+def test_a_chart_whose_data_has_no_values_to_show_gives_no_table(spec):
+    assert drawn(spec).data is None
 
 
 @pytest.mark.parametrize(

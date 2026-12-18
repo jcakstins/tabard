@@ -19,6 +19,7 @@ Dependency direction: the describe layer, below `blocks` (which turns a chart in
 imports `drawing`, `brand`, `engine`, `webfonts` (a generic family), `errors` and `problems`.
 """
 
+import csv
 import functools
 import io
 import json
@@ -96,7 +97,8 @@ def as_figure(source: object) -> Figure | None:
 
     Raises:
         InvalidError: the chart reads data from a URL, carries and makes more than `ROWS` rows (text data by its
-            format's rows), has text that is not the JSON its format reads, or calls `sequence()` in an expression.
+            format's rows, a map by its features), has text that is not the JSON its format reads, reads a TopoJSON
+            object its data lacks, or calls `sequence()` in an expression.
         TypeError: the spec holds a value JSON cannot carry.
     """
     if type(source).__module__.partition(".")[0] in PLOTTERS:
@@ -119,11 +121,11 @@ def _json(value: object) -> object:
 
 
 ROWS = 100_000
-"""The most rows a chart may carry and make, all its parts together: its data's rows (`values`, `datasets`) and what its
-generators make (a `sequence`, an `impute`'s `keyvals`, a `density`'s steps, a `graticule`'s points). Vega holds rows in
-tables V8 cannot grow at will, and V8 ends the whole process, Python with it, when one outgrows it (measured: each of
-those generators asked for 1e9 ended it in 5 to 25 s). 1e5 rows draw as points in 3 to 5 s and 0.65 GB: more than a
-chart can show, well within what V8 holds."""
+"""The most rows a chart may carry and make, all its parts together: its data's rows (`values`, `datasets`; a map's
+features, or the geometries of the TopoJSON object it reads) and what its generators make (a `sequence`, an `impute`'s
+`keyvals`, a `density`'s steps, a `graticule`'s points). Vega holds rows in tables V8 cannot grow at will, and V8 ends
+the whole process, Python with it, when one outgrows it (measured: each of those generators asked for 1e9 ended it in 5
+to 25 s). 1e5 rows draw as points in 3 to 5 s and 0.65 GB: more than a chart can show, well within what V8 holds."""
 EXPRESSIONS = ("calculate", "filter", "expr", "test", "signal", "update")
 """The keys whose text, at any depth (a predicate's `and`, `or`, `not`), is a Vega expression. One that calls
 `sequence()` is refused: the rows it makes cannot be counted before it runs (a `data` sequence can)."""
@@ -133,6 +135,8 @@ DELIMITED = ("csv", "tsv", "dsv")
 inline text is JSON, Vega-Lite's default."""
 LINE_BREAK = re.compile(r"\r\n|[\r\n]")
 """What ends a line of delimited text (d3-dsv's: a lone carriage return too)."""
+DELIMITERS = {"csv": ",", "tsv": "\t"}
+"""The delimiter of each `DELIMITED` type but `dsv`, which names its own."""
 GRATICULE = {
     "extentMajor": ((-180, -90), (180, 90)),
     "extentMinor": ((-180, -80), (180, 80)),
@@ -177,23 +181,52 @@ def _formats(value: object, found: dict[str, list[object]]) -> None:
             _formats(item, found)
 
 
+def _format(reader: object, where: str) -> Mapping[str, Any]:
+    """The `format` `reader` of the data at `where`, as an object (none given is an empty one).
+
+    Returns:
+        The format.
+
+    Raises:
+        InvalidError: `reader` is not an object.
+    """
+    if reader is not None and not isinstance(reader, Mapping):
+        raise InvalidError(f"a chart's {where} is read by the format {reader!r}; a format takes an object")
+    return reader or {}
+
+
 def _carried(item: object, reader: object, where: str) -> int:
-    """The rows inline data `item` carries, read as Vega reads it by `reader` (its data's `format`, or None): text of a
-    delimited type is a row to a line; other text is JSON; JSON is its array's length, at the `property` of `reader` (a
-    dotted path) when it has one, and one row when it is an object (GeoJSON).
+    """The rows inline data `item` carries, read as Vega reads it by `reader` (its data's `format`, or None): delimited
+    text is counted by its lines, without reading it; anything else by `_read`.
 
     Returns:
         The rows.
 
     Raises:
-        InvalidError: `format` is not an object, or text read as JSON is not JSON.
+        InvalidError: see `_read`.
     """
-    if reader is not None and not isinstance(reader, Mapping):
-        raise InvalidError(f"a chart's {where} is read by the format {reader!r}; a format takes an object")
-    reader = reader or {}
+    reader = _format(reader, where)
+    if isinstance(item, str) and reader.get("type") in DELIMITED:
+        return len(LINE_BREAK.findall(item)) + 1
+    return len(_read(item, reader, where))
+
+
+def _read(item: object, reader: Mapping[str, Any], where: str) -> list[Any]:
+    """The rows Vega makes of inline data `item` read by the format `reader`: delimited text is a row to a line, other
+    text is JSON; JSON is its array, at the `property` of `reader` (a dotted path) when it has one; TopoJSON is the
+    features of the object `reader` names, or its mesh (one); a GeoJSON FeatureCollection is its features (Vega's
+    `geojson` reads each one's geometry), any other object (a Feature, a bare geometry) one row.
+
+    Returns:
+        The rows, each an object (a feature when GeoJSON or TopoJSON makes it) unless JSON gives it as another value.
+
+    Raises:
+        InvalidError: text read as JSON is not JSON, or `reader` names no object of a TopoJSON topology.
+    """
     if isinstance(item, str):
         if reader.get("type") in DELIMITED:
-            return len(LINE_BREAK.findall(item)) + 1
+            delimiter = DELIMITERS.get(reader["type"]) or reader["delimiter"]
+            return list(csv.DictReader(io.StringIO(item, newline=""), delimiter=delimiter))
         try:
             item = json.loads(item)
         except ValueError as error:
@@ -204,7 +237,38 @@ def _carried(item: object, reader: object, where: str) -> int:
     for name in str(reader.get("property", "")).split("."):
         if name:
             item = item.get(name) if isinstance(item, Mapping) else None  # Vega: no such property, no rows
-    return len(item) if isinstance(item, list) else 0 if item is None else 1
+    if reader.get("type") == "topojson":
+        return _topology(item, reader, where)
+    if isinstance(item, list):
+        return item
+    if isinstance(item, Mapping) and item.get("type") == "FeatureCollection" and isinstance(item.get("features"), list):
+        return item["features"]
+    return [] if item is None else [item]
+
+
+def _topology(item: object, reader: Mapping[str, Any], where: str) -> list[Any]:
+    """The rows Vega makes of the TopoJSON topology `item` read by `reader`: the `feature` it names (one row to each
+    geometry of a collection, else one), else the `mesh` it names (one row).
+
+    Returns:
+        The features, each an object of its `type` and `properties`; the mesh as an empty object.
+
+    Raises:
+        InvalidError: `reader` names neither, or the topology has no such object.
+    """
+    name = reader.get("feature") or reader.get("mesh")
+    if not name:
+        raise InvalidError(f"a chart's {where} is read as TopoJSON by a format with no feature or mesh to read")
+    objects = item.get("objects") if isinstance(item, Mapping) else None
+    shape = objects.get(name) if isinstance(objects, Mapping) else None
+    if not isinstance(shape, Mapping):
+        raise InvalidError(f"a chart's {where} is read as TopoJSON, which holds no TopoJSON object {name!r}")
+    if not reader.get("feature"):
+        return [{}]
+    geometries = shape.get("geometries") if shape.get("type") == "GeometryCollection" else [shape]
+    if not isinstance(geometries, list) or not all(isinstance(geometry, Mapping) for geometry in geometries):
+        raise InvalidError(f"a chart's {where} is read as TopoJSON, whose object {name!r} has no geometries")
+    return [{"type": "Feature", "properties": geometry.get("properties")} for geometry in geometries]
 
 
 def _rows(
@@ -365,18 +429,22 @@ class VegaLite:
 
 
 def _data(spec: Mapping[str, Any]) -> DataTable | None:
-    """The rows `spec` carries as its data (`data.values`, or the `datasets` entry `data.name` names), as text: columns
-    in the order their keys first appear, a missing value empty. shortcut: the chart's top-level data only (not a
-    layer's own, not a generator or a transform's result); upgrade when a chart shows values from elsewhere.
+    """The rows `spec` carries as its data (`data.values`, or the `datasets` entry `data.name` names), as text, read as
+    Vega reads them (`_read`): a feature as its `properties`; columns in the order their keys first appear, a missing
+    value empty. The chart's top-level data only: not a layer's own, a generator's or a transform's result.
 
     Returns:
-        The table, titled as the chart is, or None when the chart carries no rows.
+        The table, titled as the chart is, or None when the chart carries no values to show.
     """
     data = spec.get("data", {})
-    rows = data.get("values", spec.get("datasets", {}).get(data.get("name")))
-    if not isinstance(rows, list) or not rows or not all(isinstance(row, Mapping) for row in rows):
+    item = data.get("values", spec.get("datasets", {}).get(data.get("name")))
+    rows = [] if item is None else _read(item, data.get("format") or {}, "spec.data")
+    if not all(isinstance(row, Mapping) for row in rows):
         return None
+    rows = [row.get("properties") or {} if row.get("type") == "Feature" else row for row in rows]
     columns = tuple(dict.fromkeys(key for row in rows for key in row))
+    if not columns:
+        return None
     return DataTable(
         _title(spec),
         columns,
