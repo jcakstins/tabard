@@ -27,7 +27,9 @@ paper.add(
 print(paper.save("paper.pdf", "paper.png", "paper.html", "paper.docx") or "no problems")
 ```
 
-`examples/paper.py` is a two-page paper with a figure, a table, five references and two styles.
+`examples/paper.py` is a short paper with a figure, a table and three references. Two more starters to copy:
+`tabard example two-column-paper` (a journal paper in two columns, a wide table across both) and
+`tabard example equations` (inline, display, matrix, cases and aligned maths, with `@eq:` references).
 
 ## Equations
 

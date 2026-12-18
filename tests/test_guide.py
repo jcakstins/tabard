@@ -19,7 +19,22 @@ ROOT = Path(__file__).resolve().parents[1]
 RECIPES = ROOT / "src" / "tabard" / "recipes"
 PLUGIN = ROOT / "plugin" / "skills" / "using-tabard" / "recipes"
 TOPICS = sorted(path.stem for path in RECIPES.glob("*.md") if path.stem != "start")
-KINDS = ["report", "deck", "letter", "invoice", "card", "postcard", "badge", "certificate", "poster", "flyer", "social"]
+KINDS = [
+    "report",
+    "paper",
+    "two-column-paper",
+    "equations",
+    "deck",
+    "letter",
+    "invoice",
+    "card",
+    "postcard",
+    "badge",
+    "certificate",
+    "poster",
+    "flyer",
+    "social",
+]
 THEMES = ["tabard", "larchmere", "altmatt", "moraine", "sunmoth"]
 
 
@@ -170,6 +185,17 @@ def test_an_example_runs_as_printed_with_no_problems(kind, theme, tmp_path, caps
     assert capsys.readouterr().out.strip() == "no problems"
     assert (tmp_path / f"{kind}.pdf").stat().st_size > 0
     assert (tmp_path / f"{kind}-1.png").is_file()
+
+
+def test_the_two_column_paper_is_the_paper_in_two_columns_with_its_table_across_both(capsys):
+    assert main(["example", "paper"]) == 0
+    one = capsys.readouterr().out
+    assert main(["example", "two-column-paper"]) == 0
+    two = capsys.readouterr().out
+    assert "columns=2" not in one
+    assert "columns=2" in two
+    assert "wide=True" in two
+    assert "two-column-paper.pdf" in two
 
 
 @pytest.mark.parametrize("topic", TOPICS)

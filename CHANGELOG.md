@@ -7,6 +7,7 @@ The release workflow writes each release's section from the Conventional Commits
 
 ### Added
 
+- cli: `tabard example two-column-paper` and `tabard example equations`, two short starters (a journal paper in two columns with a wide table; inline, display, matrix, cases and aligned maths), tested with `paper` as scripts that run as printed
 - report: footnotes: `text[^1]` and `[^1]: the note` in the same string; at the page foot in PDF, PNG and SVG (in the column), real Word footnotes, and in HTML a list at the end with links back; a note holds paragraphs, maths, citations and references, and a deck or document refuses one
 - report: `tb.Report(section_numbers=True)` numbers the headings "1", "1.1" (not the summary or the references) and `@sec:name`, for a heading `{#sec:name}`, reads "Section 2"; an unknown label or `@sec:` without numbering is an `InvalidError`
 - report: `tb.Report(columns=2)` sets the content in columns, as a journal paper: the title block and the summary span the page, a figure, image, table or equation fits its column or, with `wide=True`, spans them all (placed at a page's top or foot); PDF, PNG and SVG have real columns, HTML CSS columns on a wide screen and one on a phone, Word sections of columns; `[page] columns` and `[page] gutter` are the kit's defaults, and a `wide` block taller than a page is a problem

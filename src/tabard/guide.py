@@ -42,7 +42,36 @@ REPORTS = {
 """Each kind `tabard example` writes as a `Report` in the page layout of its own name: what it is, the report's title,
 and the arguments of the `add` that gives it text, as Python source."""
 
-KINDS = ("report", "paper", "deck", *REPORTS, *DOCUMENTS)
+EQUATIONS = r"""import tabard as tb
+
+r = tb.Report("Equations in a report", section_numbers=True, title_block="plain")
+r.add(
+    "## Matrices and cases",
+    tb.equation(
+        "A = mat(1, 2, 3; 4, 5, 6; 7, 8, 9), quad det(A) = sum_(i=1)^3 (-1)^(i+1) a_(1 i) M_(1 i)",
+        label="eq:mat",
+    ),
+    tb.equation('f(x) = cases(x^2 & "if" x >= 0, -x & "if" x < 0, 0 & "otherwise")', label="eq:cases"),
+    "## Accents and limits",
+    tb.equation("hat(x), tilde(y), dot(z), arrow(v), macron(x), overline(x y), underline(w)", label="eq:acc"),
+    tb.equation("sum_(k=1)^infinity 1/k^2 = pi^2/6, quad integral_(-oo)^oo e^(-x^2) dif x = sqrt(pi)", label="eq:lim"),
+    "## Aligned",
+    tb.equation("(x + y)^2 &= x^2 + 2 x y + y^2 \\ (x - y)^2 &= x^2 - 2 x y + y^2", label="eq:squares"),
+    "Inline maths sits in the text: $integral_0^1 f(x) dif x$, $sum_(k=1)^n k = (n(n+1))/2$ and $hat(beta)$. "
+    "References read @eq:mat, @eq:cases, @eq:acc, @eq:lim and @eq:squares.",
+)
+print(r.save("equations.pdf", "equations.png") or "no problems")
+"""
+"""The script of the `equations` kind: the maths a report can show. Kept here, as `paper` is kept in its recipe."""
+
+TWO_COLUMNS = (
+    ('    title_block="plain",\n', '    title_block="plain",\n    columns=2,\n'),
+    ('        label="tbl:fit",\n', '        label="tbl:fit",\n        wide=True,\n'),
+    ('"paper.', '"two-column-paper.'),
+)
+"""How the `paper` script becomes the `two-column-paper` one: the report's columns, its table across both, its files."""
+
+KINDS = ("report", "paper", "two-column-paper", "equations", "deck", *REPORTS, *DOCUMENTS)
 """The kinds of document `tabard example` writes a script for."""
 
 NO_EXAMPLE = {
@@ -135,6 +164,12 @@ def example(kind: str, kit: str | None = None) -> str:
         body = _document(kind, title, [_layout(brand.pages, name, brand) for name in names], kit)
     elif kind in REPORTS:
         body = _report(kind, _layout(brand.pages, kind, brand), kit)
+    elif kind == "equations":
+        body = _in_kit(EQUATIONS, kit)
+    elif kind == "two-column-paper":
+        body = _code(recipe("paper"), kit)
+        for old, new in TWO_COLUMNS:
+            body = body.replace(old, new)
     else:
         if kind == "deck":
             for name in DECK_LAYOUTS:
@@ -178,8 +213,16 @@ def _code(markdown: str, kit: str | None) -> str:
     Returns:
         The code.
     """
-    code = markdown.split("```python\n", 1)[1].split("```", 1)[0]
-    return re.sub(r"tb\.(Report|Deck|Document)\(\"[^\"]*\"", lambda made: f"{made[0]}{_brand(kit)}", code, count=1)
+    return _in_kit(markdown.split("```python\n", 1)[1].split("```", 1)[0], kit)
+
+
+def _in_kit(code: str, kit: str | None) -> str:
+    """`code` with its first document made in `kit` (none: the kit tabard finds).
+
+    Returns:
+        The code.
+    """
+    return re.sub(r"tb\.(Report|Deck|Document)\(\s*\"[^\"]*\"", lambda made: f"{made[0]}{_brand(kit)}", code, count=1)
 
 
 def _imports(layouts: list[Layout]) -> str:

@@ -12,24 +12,52 @@ from pathlib import Path
 import tabard as tb
 
 Path("refs.bib").write_text(
-    "@book{norton1929, author = {Norton, F. H.}, title = {The Creep of Steel at High Temperatures},"
-    " publisher = {McGraw-Hill}, address = {New York}, date = {1929}}\n"
-    "@article{kachanov1958, author = {Kachanov, L. M.}, title = {On the time to rupture under creep conditions},"
-    " journaltitle = {Izvestiya Akademii Nauk SSSR}, number = {8}, pages = {26--31}, date = {1958}}\n",
+    "@book{veldt2001, author = {Veldt, Anna}, title = {Cooling of Small Bodies}, publisher = {Example Press},"
+    " date = {2001}}\n"
+    "@article{aaltonen2015, author = {Aaltonen, Jonas}, title = {A two-parameter cooling law},"
+    " journaltitle = {Journal of Examples}, date = {2015}}\n",
     encoding="utf-8",
 )
-r = tb.Report("Creep under multi-axial stress", author="A. Researcher", bibliography="refs.bib", citation_style="ieee")
-r.add(
-    "## Introduction",
-    "Creep follows Norton's law [@norton1929], $dot(epsilon) = A sigma^n$, with the von Mises stress, @eq:vm.",
-    tb.equation("sigma_(e q) = sqrt(3/2 s_(i j) s_(i j))", label="eq:vm"),
-    "Damage grows with the strain rate [@kachanov1958, p. 28]; @tbl:fit lists the constants.",
-    tb.table([{"T (°C)": 550, "n": 4.0}, {"T (°C)": 600, "n": 4.6}], caption="Fitted exponent", label="tbl:fit"),
-    tb.references(),  # the cited entries, in the style's order
+paper = tb.Report(
+    "A two-parameter cooling law",
+    author="A. Researcher¹ and B. Author²\n¹ Department of Examples, Placeholder University\n² Institute of Samples",
+    date="December 2026",
+    bibliography="refs.bib",
+    citation_style="ieee",
+    # citation_style="apa",  # or "elsevier-harvard"
+    section_numbers=True,
+    title_block="plain",
 )
-print(r.save("paper.pdf", "paper.png", "paper.html", "paper.docx") or "no problems")
+paper.summary("## Abstract", "A sample cools in still air. We fit its temperature with two parameters [@aaltonen2015].")
+paper.add(
+    "## Introduction {#sec:intro}",
+    "Newton's law of cooling [@veldt2001] has one rate. @sec:method describes the readings, @sec:model adds a "
+    "second rate, and @sec:results fits both to the readings.[^air]\n\n[^air]: Still air at 20 °C.",
+    "## Method {#sec:method}",
+    "The temperature of each sample was read every minute for an hour. The readings are made up, and each "
+    "sample was left alone in the room from the first reading to the last, so that nothing but the air cooled it.",
+    "## Model {#sec:model}",
+    "The temperature $T$ of the sample falls towards the air's, $T_0$, at the rate $k$, @eq:cool [@veldt2001, p. 8].",
+    tb.equation("dot(T) = -k (T - T_0)", label="eq:cool"),
+    "A second parameter $beta$ makes the rate depend on the temperature: after a time $t$ it is @eq:law.",
+    tb.equation("T(t) = T_0 + (T_i - T_0) e^(-k t^beta)", label="eq:law"),
+    "## Results {#sec:results}",
+    "@tbl:fit lists the fitted constants; @eq:law with them follows each reading within 0.5 °C.",
+    tb.table(
+        [["A", "0.042", "1.10"], ["B", "0.057", "0.95"]],
+        columns=["Sample", "k", "β"],
+        caption="Fits",
+        label="tbl:fit",
+    ),
+    "## Conclusion",
+    "One law with two constants describes both samples. The rate is a little higher for the smaller one.",
+    tb.references(),
+)
+print(paper.save("paper.pdf", "paper.png", "paper.html", "paper.docx") or "no problems")
 ```
 
+- Starters: `tabard example two-column-paper` (a journal paper in two columns, a wide table) and `tabard example
+  equations` (inline, display, matrix, cases and aligned maths, with `@eq:` references).
 - `citation_style=` is `ieee` (the default), `apa`, `chicago-author-date`, `elsevier-harvard`, `elsevier-with-titles`, or the
   path of a `.csl` file. An unknown key, label or style raises at once and names the allowed values.
 - A label starts with its kind: `eq:` (`tb.equation`), `fig:` (`tb.figure`, `tb.image`), `tbl:` (`tb.table`). No label, no
