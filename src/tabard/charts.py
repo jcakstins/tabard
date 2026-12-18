@@ -184,7 +184,7 @@ def _rows(value: object, where: str, *, expression: bool = False, data: bool = F
                 "(a DataFrame or a list of dicts) to the chart instead"
             )
         if data or (key == "values" and where.endswith(".data")) or where == "spec.datasets":
-            if not data:  # shortcut: text counts a row a line (CSV, TSV); upgrade when JSON text needs counting
+            if not data:
                 yield (
                     here,
                     len(item) if isinstance(item, list) else item.count("\n") + 1 if isinstance(item, str) else 1,

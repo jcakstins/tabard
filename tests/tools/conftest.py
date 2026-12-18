@@ -136,7 +136,6 @@ def build_folder(request) -> Iterator[Path]:
     digest = hashlib.sha256(b"".join((ROOT / name).read_bytes() for name in BUILD_INPUTS)).hexdigest()[:12]
     GATE_BUILDS.mkdir(parents=True, exist_ok=True)
     with BUILD_LOCK.open("wb") as lock:
-        # shortcut: no lock on Windows, where run_capped caps nothing either; lock it there too if it ever caps
         if sys.platform != "win32":
             fcntl.flock(lock, fcntl.LOCK_EX)  # released when the file closes, or when a killed worker's process ends
         yield GATE_BUILDS / f"{Path(request.module.__file__).stem}-{digest}"

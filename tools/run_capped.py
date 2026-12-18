@@ -165,7 +165,6 @@ def _capped(command: list[str], cap_mb: int, deadline: float | None, log: Binary
         _kill_group(group, signal.SIGKILL)
         signal.signal(signal.SIGINT, forward)
         signal.signal(signal.SIGTERM, forward_term)
-        # shortcut: a process that left the group (setsid) and still holds the pipe is not waited for past this
         copier.join(timeout=5)
         os.close(output)
 

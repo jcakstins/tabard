@@ -179,7 +179,6 @@
 // The layout's rows, each content-tall one (`auto`) holding a filled area given the height of the tallest area lying in
 // it alone, so the fill can reach its bottom: Typst resolves a height of 100% in an `auto` row against the page. Other
 // `auto` rows stay so, and still run onto the next page when too tall (an overflow, then a problem).
-// shortcut: a row only areas spanning several rows lie in stays `auto`, its fills as tall as their content.
 #let rows(s, width) = {
   let l = s.layout
   let gap = pt(l.gap)

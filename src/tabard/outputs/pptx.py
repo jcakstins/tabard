@@ -877,8 +877,6 @@ class _Tree:
             data = fitted(data, box.width, box.height, shown, own=raster)
         found = blip(self.deck.package, self.part, "ppt/media", data, suffix, self.deck.brand, opacity=opacity)
         cut = "" if suffix == ".svg" else found.cover(box.width, box.height, shown)
-        # shortcut: a circle or rounded crop of a picture cut at the slide's edge takes the cut box's shape; only art
-        # bleeds today, and art is a rectangle
         box = Box(box.page, left, top, right - left, bottom - top)
         self.shapes.append(
             f"<p:pic><p:nvPicPr><p:cNvPr {self.id(name)} descr={attribute(alt)}/><p:cNvPicPr>"
@@ -990,8 +988,6 @@ class _Tree:
             style = deck.voice(cast(Voice, region.voice), region.align[0])
             content = cast(Text, said.block).content
             body = deck.text_body(deck.prose(content, style, self.part))
-            # shortcut: an area's text only (display sizes); body text and captions are not widened, as a word wider
-            # than a column is rare at their size: widen them too if the render check finds one broken
             box = deck.unbroken(cast(Box, said.box), content, style)
             if ph is None:
                 self.shape(region.name, box, body=body)

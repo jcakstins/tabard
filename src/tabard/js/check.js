@@ -67,8 +67,6 @@ window.tabardCheck = (() => {
   // The dark mode of a fragment that follows its host's theme (`embed(theme=)`): its selector put on the page's root,
   // as the host's own switch does, so the host's dark rules apply too (the page itself follows the reader's system,
   // which browser.py sets).
-  // shortcut: only attributes and classes are put on the root; a fragment whose theme names more is checked as its
-  // host shows it; upgrade when a host's theme needs more.
   const THEMED = /^:is\((.+)\) \.tabard-embed \[data-mode="dark"\]$/;
   const show = (mode) => {
     if (mode !== "dark") return;

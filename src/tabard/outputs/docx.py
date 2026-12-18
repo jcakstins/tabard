@@ -1108,7 +1108,7 @@ class _Report:
         """
         self.drawings += 1
         number, box = self.drawings, piece.box
-        if piece.asset is not None:  # shortcut: a kit's picture is not padded to `SMALLEST`, as no art drawn is so thin
+        if piece.asset is not None:
             cropped = fitted(as_svg(piece.asset), box.width, box.height)
             found = self.blip(cropped, ".svg", part, opacity=piece.opacity)
         else:
