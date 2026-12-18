@@ -277,6 +277,29 @@ MAP = {"mark": "geoshape", "projection": {"type": "equalEarth"}}
 ONE = {"values": [{"x": 1, "y": 2}]}
 MANY = 100_001
 """One row more than a chart may carry and make together."""
+
+
+def json_text(count: int) -> str:
+    """`count` rows as one line of JSON."""
+    return "[" + ",".join(['{"x":1}'] * count) + "]"
+
+
+def lines(count: int, *, end: str = "\n") -> str:
+    """`count` lines of delimited text (a header and its rows), joined by `end`."""
+    return end.join(["x", *["1"] * (count - 1)])
+
+
+def named(text: str, read_as: dict[str, Any] | None = None) -> dict[str, Any]:
+    """A chart whose data is the dataset `ships`, given as `text`, read in the format `read_as` its reference gives."""
+    data = {"name": "ships"} | ({} if read_as is None else {"format": read_as})
+    return {"datasets": {"ships": text}, "data": data, **POINT}
+
+
+def inline(text: str, read_as: dict[str, Any] | None = None) -> dict[str, Any]:
+    """A chart whose data is `text`, read in the format `read_as`."""
+    return {"data": {"values": text} | ({} if read_as is None else {"format": read_as})} | POINT
+
+
 ROWS_OVER = {
     "a sequence": ({"data": {"sequence": {"start": 0, "stop": 1e9, "as": "x"}}, **POINT}, "spec.data.sequence"),
     "a sequence of small steps": (
@@ -341,6 +364,67 @@ def test_a_chart_carrying_or_making_too_many_rows_is_refused_naming_where_when_i
         tb.figure(spec)
 
 
+TEXT_OVER = {
+    "JSON text on one line": (inline(json_text(MANY)), "spec.data.values"),
+    "JSON text given its format": (inline(json_text(MANY), {"type": "json"}), "spec.data.values"),
+    "JSON text under a property": (
+        inline('{"rows":' + json_text(MANY) + "}", {"property": "rows"}),
+        "spec.data.values",
+    ),
+    "JSON text under a nested property": (
+        inline('{"a":{"b":' + json_text(MANY) + "}}", {"type": "json", "property": "a.b"}),
+        "spec.data.values",
+    ),
+    "JSON text in a layer": (
+        {"layer": [{"data": {"values": json_text(MANY)}, **POINT}]},
+        "spec.layer[0].data.values",
+    ),
+    "CSV text": (inline(lines(MANY), {"type": "csv"}), "spec.data.values"),
+    "CSV text in lines ended by returns": (inline(lines(MANY, end="\r"), {"type": "csv"}), "spec.data.values"),
+    "CSV text in lines ended by returns and feeds": (
+        inline(lines(MANY, end="\r\n"), {"type": "csv"}),
+        "spec.data.values",
+    ),
+    "TSV text": (inline(lines(MANY), {"type": "tsv"}), "spec.data.values"),
+    "delimited text of a delimiter of its own": (
+        inline(lines(MANY), {"type": "dsv", "delimiter": "|"}),
+        "spec.data.values",
+    ),
+    "JSON text of a named dataset": (named(json_text(MANY)), "spec.datasets.ships"),
+    "JSON text of a named dataset, under the property its reference gives": (
+        named('{"rows":' + json_text(MANY) + "}", {"property": "rows"}),
+        "spec.datasets.ships",
+    ),
+    "CSV text of a named dataset, in the format its reference gives": (
+        named(lines(MANY), {"type": "csv"}),
+        "spec.datasets.ships",
+    ),
+    "CSV text of a dataset named in a layer": (
+        {
+            "datasets": {"ships": lines(MANY)},
+            "layer": [{"data": {"name": "ships", "format": {"type": "csv"}}, **POINT}],
+        },
+        "spec.datasets.ships",
+    ),
+    "a named dataset read in JSON by one reference and in CSV by another": (
+        {
+            "datasets": {"ships": json_text(MANY)},
+            "layer": [
+                {"data": {"name": "ships", "format": {"type": "csv"}}, **POINT},
+                {"data": {"name": "ships"}, **POINT},
+            ],
+        },
+        "spec.datasets.ships",
+    ),
+}
+
+
+@pytest.mark.parametrize(("spec", "where"), TEXT_OVER.values(), ids=TEXT_OVER.keys())
+def test_a_chart_given_more_rows_than_it_may_carry_as_text_is_refused_naming_where(spec, where):
+    with pytest.raises(tb.InvalidError, match=f"{re.escape(where)}; a chart takes at most"):
+        tb.figure(spec)
+
+
 ROWS_WITHIN = {
     "the most rows a chart may carry": {"data": {"values": [{"x": 1}] * (MANY - 1)}, "mark": "bar"},
     "rows whose columns have a generator's or an expression's names": {
@@ -356,6 +440,52 @@ ROWS_WITHIN = {
     },
     "a graticule": {"data": {"graticule": {"step": [15, 15], "precision": 1}}, **MAP},
 }
+
+
+TEXT_WITHIN = {
+    "JSON text of the most rows": inline(json_text(MANY - 1)),
+    "JSON text under a property": inline('{"rows":' + json_text(MANY - 1) + "}", {"property": "rows"}),
+    "JSON text under a property, beside more rows than may be carried": inline(
+        '{"rows":[{"x":1}],"other":' + json_text(MANY) + "}", {"property": "rows"}
+    ),
+    "CSV text of the most rows": inline(lines(MANY - 1), {"type": "csv"}),
+    "TSV text of the most rows": inline(lines(MANY - 1, end="\r\n"), {"type": "tsv"}),
+    "JSON text of a named dataset": named(json_text(MANY - 1)),
+    "CSV text of a named dataset, in the format its reference gives": named(lines(MANY - 1), {"type": "csv"}),
+}
+
+
+@pytest.mark.parametrize("spec", TEXT_WITHIN.values(), ids=TEXT_WITHIN.keys())
+def test_a_chart_given_its_rows_as_text_is_taken_up_to_the_rows_a_chart_may_carry(spec):
+    tb.figure(spec)
+
+
+@pytest.mark.parametrize(
+    "spec",
+    [
+        pytest.param(inline('[{"x": 1}, {"x": 3}]'), id="JSON text"),
+        pytest.param(inline("x\n1\n3", {"type": "csv"}), id="CSV text"),
+    ],
+)
+def test_a_chart_given_its_rows_as_text_is_drawn(spec):
+    assert drawn(spec).problems == ()
+
+
+@pytest.mark.parametrize(
+    ("spec", "where"),
+    [
+        pytest.param(inline("x\n1\n3"), "spec.data.values", id="CSV text with no format"),
+        pytest.param(named("[{"), "spec.datasets.ships", id="a named dataset cut short"),
+    ],
+)
+def test_a_chart_given_text_that_is_not_the_json_it_is_read_as_is_refused_naming_where(spec, where):
+    with pytest.raises(tb.InvalidError, match=rf"{re.escape(where)} is not JSON"):
+        tb.figure(spec)
+
+
+def test_a_chart_whose_data_is_read_by_a_format_that_is_not_an_object_is_refused_naming_where():
+    with pytest.raises(tb.InvalidError, match=r"spec\.data\.values is read by the format 'csv'"):
+        tb.figure({"data": {"values": "x\n1", "format": "csv"}, **POINT})
 
 
 @pytest.mark.parametrize("spec", ROWS_WITHIN.values(), ids=ROWS_WITHIN.keys())

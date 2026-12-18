@@ -95,8 +95,8 @@ def as_figure(source: object) -> Figure | None:
         The figure, or None when `source` is not a chart (a DataFrame's `to_dict()` holds no view).
 
     Raises:
-        InvalidError: the chart reads data from a URL, carries and makes more than `ROWS` rows, or calls `sequence()`
-            in an expression.
+        InvalidError: the chart reads data from a URL, carries and makes more than `ROWS` rows (text data by its
+            format's rows), has text that is not the JSON its format reads, or calls `sequence()` in an expression.
         TypeError: the spec holds a value JSON cannot carry.
     """
     if type(source).__module__.partition(".")[0] in PLOTTERS:
@@ -128,6 +128,11 @@ EXPRESSIONS = ("calculate", "filter", "expr", "test", "signal", "update")
 """The keys whose text, at any depth (a predicate's `and`, `or`, `not`), is a Vega expression. One that calls
 `sequence()` is refused: the rows it makes cannot be counted before it runs (a `data` sequence can)."""
 SEQUENCE_CALL = re.compile(r"\bsequence\s*\(")
+DELIMITED = ("csv", "tsv", "dsv")
+"""The `format.type`s of inline text with one row to a line (the first line, the columns, counted as one); any other
+inline text is JSON, Vega-Lite's default."""
+LINE_BREAK = re.compile(r"\r\n|[\r\n]")
+"""What ends a line of delimited text (d3-dsv's: a lone carriage return too)."""
 GRATICULE = {
     "extentMajor": ((-180, -90), (180, 90)),
     "extentMinor": ((-180, -80), (180, 80)),
@@ -145,7 +150,9 @@ def _checked(spec: Mapping[str, Any]) -> None:
     Raises:
         InvalidError: it does, naming the part (the largest one, for rows); see `_rows`.
     """
-    parts = dict(_rows(spec, "spec"))
+    formats: dict[str, list[object]] = {}
+    _formats(spec, formats)
+    parts = dict(_rows(spec, "spec", formats=formats))
     total = sum(parts.values())
     if total > ROWS:
         where = max(parts, key=parts.__getitem__)
@@ -155,9 +162,57 @@ def _checked(spec: Mapping[str, Any]) -> None:
         )
 
 
-def _rows(value: object, where: str, *, expression: bool = False, data: bool = False) -> Iterator[tuple[str, int]]:
-    """Each part of a spec at `where` that carries or makes rows, and how many; `expression` when `value` is under a key
-    of `EXPRESSIONS`, `data` when it is a chart's rows: their columns are data, and only a `url` among them is refused.
+def _formats(value: object, found: dict[str, list[object]]) -> None:
+    """Add to `found`, by dataset name, the `format` of each `data` in `value` that names a dataset: a dataset is read
+    by the format of the data that names it (rows' own columns, under `values` and `datasets`, are not looked into)."""
+    if isinstance(value, list):
+        for item in value:
+            _formats(item, found)
+    elif isinstance(value, Mapping):
+        for key, item in value.items():
+            if key in ("values", "datasets"):
+                continue
+            if key == "data" and isinstance(item, Mapping) and isinstance(item.get("name"), str):
+                found.setdefault(item["name"], []).append(item.get("format"))
+            _formats(item, found)
+
+
+def _carried(item: object, reader: object, where: str) -> int:
+    """The rows inline data `item` carries, read as Vega reads it by `reader` (its data's `format`, or None): text of a
+    delimited type is a row to a line; other text is JSON; JSON is its array's length, at the `property` of `reader` (a
+    dotted path) when it has one, and one row when it is an object (GeoJSON).
+
+    Returns:
+        The rows.
+
+    Raises:
+        InvalidError: `format` is not an object, or text read as JSON is not JSON.
+    """
+    if reader is not None and not isinstance(reader, Mapping):
+        raise InvalidError(f"a chart's {where} is read by the format {reader!r}; a format takes an object")
+    reader = reader or {}
+    if isinstance(item, str):
+        if reader.get("type") in DELIMITED:
+            return len(LINE_BREAK.findall(item)) + 1
+        try:
+            item = json.loads(item)
+        except ValueError as error:
+            raise InvalidError(
+                f"a chart's {where} is not JSON text ({error}); Vega reads text as JSON unless its data's format "
+                'says {"type": "csv"} (or "tsv", "dsv")'
+            ) from error
+    for name in str(reader.get("property", "")).split("."):
+        if name:
+            item = item.get(name) if isinstance(item, Mapping) else None  # Vega: no such property, no rows
+    return len(item) if isinstance(item, list) else 0 if item is None else 1
+
+
+def _rows(
+    value: object, where: str, *, formats: Mapping[str, list[object]], expression: bool = False, data: bool = False
+) -> Iterator[tuple[str, int]]:
+    """Each part of a spec at `where` that carries or makes rows, and how many; `formats` the formats the data naming
+    each dataset gives it (`_formats`), `expression` when `value` is under a key of `EXPRESSIONS`, `data` when it is a
+    chart's rows: their columns are data, and only a `url` among them is refused.
 
     Yields:
         The part's place in the spec, and its rows.
@@ -173,7 +228,7 @@ def _rows(value: object, where: str, *, expression: bool = False, data: bool = F
         )
     if isinstance(value, list):
         for index, item in enumerate(value):
-            yield from _rows(item, f"{where}[{index}]", expression=expression, data=data)
+            yield from _rows(item, f"{where}[{index}]", formats=formats, expression=expression, data=data)
     if not isinstance(value, Mapping):
         return
     for key, item in value.items():
@@ -185,11 +240,10 @@ def _rows(value: object, where: str, *, expression: bool = False, data: bool = F
             )
         if data or (key == "values" and where.endswith(".data")) or where == "spec.datasets":
             if not data:
-                yield (
-                    here,
-                    len(item) if isinstance(item, list) else item.count("\n") + 1 if isinstance(item, str) else 1,
-                )
-            yield from _rows(item, here, data=True)
+                # a dataset is read by every format that names it: the most rows any of them makes counts
+                read = formats.get(key, [None]) if where == "spec.datasets" else [value.get("format")]
+                yield here, max(_carried(item, reader, here) for reader in read)
+            yield from _rows(item, here, formats=formats, data=True)
             continue
         if key in ("sequence", "keyvals") and isinstance(item, Mapping):
             start, stop = (
@@ -201,7 +255,7 @@ def _rows(value: object, where: str, *, expression: bool = False, data: bool = F
             yield here, max(0, math.ceil(_finite(item, here)))
         elif key == "graticule" and isinstance(item, Mapping):
             yield here, _graticule(item, here)
-        yield from _rows(item, here, expression=expression or key in EXPRESSIONS)
+        yield from _rows(item, here, formats=formats, expression=expression or key in EXPRESSIONS)
 
 
 def _graticule(given: Mapping[str, Any], where: str) -> int:
