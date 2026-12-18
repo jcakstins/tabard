@@ -207,11 +207,17 @@ def changed_since(rev: str) -> list[str] | None:
     return [*tracked.splitlines(), *untracked.splitlines()]
 
 
+def remote_name() -> str:
+    """The remote pre-commit reports (PRE_COMMIT_REMOTE_NAME), `origin` when it reports none."""
+    return os.environ.get("PRE_COMMIT_REMOTE_NAME") or "origin"
+
+
 def run_check() -> int:
     """`poe check`: skip the gate when only documentation differs from `main`, else run it all (`poe check-all`)."""
-    # shortcut: on main itself, committed code not yet pushed is not seen (the merge base is HEAD); the push hook still
-    # gates it, as it runs `check-all`
-    base = _git("merge-base", "HEAD", "refs/heads/main")
+    # against what the remote has of main, so code committed on main and not yet pushed counts; without it, against main
+    base = _git("merge-base", "HEAD", f"refs/remotes/{remote_name()}/main") or _git(
+        "merge-base", "HEAD", "refs/heads/main"
+    )
     changed = changed_since(base.strip()) if base else None
     if only_documentation(changed):
         print(f"docs only: gate skipped ({len(changed or [])} files); `poe check-all` runs it anyway", flush=True)
@@ -235,7 +241,7 @@ def pushed_files(from_ref: str, to_ref: str) -> list[str] | None:
 def main() -> int:
     """Run the gate when the push needs it; return the exit status git should see."""
     remote_ref = os.environ.get("PRE_COMMIT_REMOTE_BRANCH", "")
-    remote = os.environ.get("PRE_COMMIT_REMOTE_NAME") or "origin"
+    remote = remote_name()
     if not must_run(remote_ref, remote):
         print(
             f"pre-push: {remote_ref} is not main and main has no code {remote}/main lacks, so the gate is left to CI "

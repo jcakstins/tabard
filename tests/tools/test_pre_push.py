@@ -272,6 +272,21 @@ def test_check_on_a_branch_skips_the_gate_when_only_documentation_differs_from_m
     assert ("docs only: gate skipped" in capsys.readouterr().out) is skips
 
 
+@pytest.mark.parametrize("branch", ["main", "feat/x"])
+def test_check_runs_the_gate_for_code_committed_on_main_and_not_yet_pushed(git_repo, monkeypatch, branch):
+    project_whose_check_records(git_repo)
+    git_repo.push()
+    git_repo.commit("feat: code", {"src/code.py": "x = 1"})
+    if branch == "main":
+        git_repo.write("README.md", "x")
+    else:
+        git_repo.git("switch", "-q", "-c", branch)
+        git_repo.commit("docs: page", {"README.md": "x"})
+    monkeypatch.chdir(git_repo.path)
+    assert pre_push.run_check() == 0
+    assert (git_repo.path / "check-all.ran").exists()
+
+
 def test_check_on_main_with_nothing_to_compare_runs_the_gate(git_repo, monkeypatch):
     project_whose_check_records(git_repo)
     monkeypatch.chdir(git_repo.path)
