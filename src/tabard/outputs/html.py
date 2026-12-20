@@ -444,9 +444,7 @@ class Markup:
         entries = ""
         for note in sorted({note.number: note for note in self._notes}.values(), key=lambda note: note.number or 0):
             paragraphs = [_runs(paragraph.runs, self._maths, []) for paragraph in note.body]
-            paragraphs[-1] += (
-                f' <a href="#fnref-{note.number}" role="doc-backlink" aria-label="Back to the text">\u21a9</a>'
-            )
+            paragraphs[-1] += f' <a href="#fnref-{note.number}" role="doc-backlink" aria-label="Back to the text">^</a>'
             entries += f'<li id="fn-{note.number}">' + "".join(f"<p>{words}</p>" for words in paragraphs) + "</li>"
         return f'<section class="footnotes" role="doc-endnotes"><ol>{entries}</ol></section>'
 

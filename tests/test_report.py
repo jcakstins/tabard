@@ -1360,6 +1360,14 @@ def test_an_emoji_in_text_is_a_problem_of_save_as_any_character_the_fonts_lack(k
     assert "'🟢'" in problem.why
 
 
+@pytest.mark.parametrize("kit", BRANDS.values(), ids=BRANDS.keys())
+def test_what_tabard_adds_to_a_page_is_drawn_by_the_kits_fonts(kit, tmp_path, light_only_kit):
+    """A footnote's link back, a negative number's sign: set by tabard, not by the caller, so never a problem."""
+    report = tb.Report("Notes", brand=kit(tmp_path, light_only_kit))
+    report.add("Text with a note.[^1]\n\n[^1]: The note.", tb.table([[-5, "1\u2026"]], columns=["n", "more"]))
+    assert report.save(tmp_path / "notes.pdf", tmp_path / "notes.html", tmp_path / "notes.docx") == []
+
+
 def test_saving_several_files_at_once_writes_each_and_reports_each_problem_once(tmp_path):
     report = tb.Report("Birds", title_block="band")
     report.add(f"Birds fly in {FLOCK}.")
