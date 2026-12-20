@@ -75,7 +75,9 @@
   footnote(r.footnote.map(words => runs(words)).join(parbreak()))
 } else { run(r) }).join()
 
-#let prose(item) = {
+// `depth`: how many lists enclose `item`, which picks a bullet list's marker (`blocks.MARKERS`, the one every writer draws:
+// Typst's own default second marker is a glyph the kits' fonts lack, and its own depth skips numbered lists)
+#let prose(item, depth: 0) = {
   if item.kind == "paragraph" {
     par(runs(item.runs))
   } else if item.kind == "heading" {
@@ -86,8 +88,8 @@
     }
   } else if item.kind == "list" {
     // a block, so a list keeps the space between blocks from the text around it
-    let entries = item.items.map(entry => entry.map(prose).join())
-    block(if item.ordered { enum(..entries) } else { list(..entries) })
+    let entries = item.items.map(entry => entry.map(part => prose(part, depth: depth + 1)).join())
+    block(if item.ordered { enum(..entries) } else { list(marker: [#brand.markers.at(calc.rem(depth, brand.markers.len()))], ..entries) })
   } else if item.kind == "quote" {
     // `[quote]`: quiet by default; a kit sets it large, in its heading font, ruled down the left: a pull quote
     let q = style.quote

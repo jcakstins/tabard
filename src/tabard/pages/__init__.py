@@ -23,6 +23,7 @@ from typing import Any, cast
 
 from .. import engine
 from ..blocks import (
+    MARKERS,
     POINTS_PER_MM,
     SVG_UNITS,
     Block,
@@ -1597,6 +1598,7 @@ def _brand(build: _Build, paper: tuple[float, float]) -> dict[str, object]:
         "styles": {element: asdict(brand.style(element, mode, medium)) for element in STYLES},
         "headings": [brand.heading_size(depth, medium) for depth in range(6)],
         "lead_in": brand.page.lead_in,
+        "markers": list(MARKERS),
     }
 
 

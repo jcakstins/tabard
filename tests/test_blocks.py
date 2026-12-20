@@ -28,6 +28,7 @@ from tabard.blocks import (
     as_block,
     cell_look,
     markdown,
+    shown,
 )
 
 
@@ -90,6 +91,27 @@ MARKDOWN = {
 @pytest.mark.parametrize(("source", "expected"), MARKDOWN.values(), ids=MARKDOWN.keys())
 def test_markdown_becomes_tabards_own_model(source, expected):
     assert markdown(source) == expected
+
+
+SHOWN_MARKERS = {
+    "a flat bullet list": ("- a\n- b", ["a", "b"], ["\u2022"]),
+    "each level a marker, in turn": ("- a\n  - b\n    - c", ["a", "b", "c"], ["\u2022", "\u2013", "\u00b7"]),
+    "the markers cycle": (
+        "- a\n  - b\n    - c\n      - d",
+        ["a", "b", "c", "d"],
+        ["\u2022", "\u2013", "\u00b7", "\u2022"],
+    ),
+    "a numbered list has none": ("1. a\n2. b", ["a", "b"], []),
+    "a bullet list in a numbered one is a level down": ("1. a\n   - b", ["a", "b"], ["\u2013"]),
+}
+
+
+@pytest.mark.parametrize(("source", "words", "markers"), SHOWN_MARKERS.values(), ids=SHOWN_MARKERS.keys())
+def test_a_bullet_lists_markers_are_text_it_shows_a_level_each(source, words, markers):
+    """So `lint` and `save` name a marker a kit's fonts lack as they name any other character."""
+    found = list(shown(markdown(source)))
+    assert [text for text in found if text in words] == words
+    assert [text for text in found if text not in words] == markers
 
 
 NOT_TEXT = {

@@ -24,6 +24,7 @@ from .errors import InvalidError, MathError, unknown
 from .layouts import Layout
 
 __all__ = [
+    "MARKERS",
     "Block",
     "Card",
     "Citation",
@@ -94,6 +95,10 @@ NUMBER = re.compile(rf"{_SIGN}?{_CURRENCY}?\s?{_SIGN}?\d[\d,.\s]*[kKmM]?%?\s?{_C
 """A table cell that is a number (a sign, a currency sign before or after, digits with separators, a k or m, a percent
 sign): a column of them aligns right, so its digits line up."""
 POINTS_PER_MM = 72 / 25.4
+MARKERS = ("\u2022", "\u2013", "\u00b7")
+"""The marker of a bullet at each depth of nesting, cycling: a bullet, an en dash, a middle dot. Every kit's text font
+draws them (Latin-1 and Windows-1252 hold all three; Typst's own second marker, \u2023, is in neither). A list's marker
+is text it shows (`shown`), so a font without one is a problem like any other missing character."""
 """PostScript points per millimetre: 72 to the inch, 25.4 mm to the inch."""
 SVG_UNITS = MappingProxyType(
     {"": 0.75, "px": 0.75, "pt": 1.0, "pc": 12.0, "mm": POINTS_PER_MM, "cm": 10 * POINTS_PER_MM, "in": 72.0}
@@ -996,9 +1001,10 @@ def prose(block: "Block | Prose") -> Iterator[Paragraph | Heading]:
         yield from prose(part)
 
 
-def shown(block: "Block | Prose") -> Iterator[str]:
-    """Every text `block` shows, nested ones included: its prose, code, titles, captions, cells, metrics. Not an
-    image's alt text (read, not drawn) nor what a figure draws (the figure says that itself).
+def shown(block: "Block | Prose", *, depth: int = 0) -> Iterator[str]:
+    """Every text `block` shows, nested ones included: its prose, code, titles, captions, cells, metrics, a bullet
+    list's markers (`MARKERS`, by `depth`: how many lists enclose `block`). Not an image's alt text (read, not drawn)
+    nor what a figure draws (the figure says that itself).
 
     Yields:
         Each text, in order.
@@ -1014,6 +1020,7 @@ def shown(block: "Block | Prose") -> Iterator[str]:
         case Text() | Quote():
             parts = block.content
         case ListBlock():
+            own = () if block.ordered else (MARKERS[depth % len(MARKERS)],)
             parts = [part for item in block.items for part in item]
         case Note() | Card():
             own, parts = (block.title,), (block.body,)
@@ -1029,7 +1036,7 @@ def shown(block: "Block | Prose") -> Iterator[str]:
             own = (block.heading,)
     yield from (text for text in own if text is not None)
     for part in parts:
-        yield from shown(part)
+        yield from shown(part, depth=depth + isinstance(block, ListBlock))
 
 
 def with_notes(runs: Iterable[Run]) -> Iterator[Run]:

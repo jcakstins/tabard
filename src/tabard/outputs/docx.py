@@ -13,6 +13,7 @@ from pathlib import Path
 from typing import cast
 
 from ..blocks import (
+    MARKERS,
     POINTS_PER_MM,
     Card,
     CodeBlock,
@@ -86,8 +87,6 @@ VERTICAL = {"": "baseline", "super": "superscript", "sub": "subscript"}
 """Word's font sizes are half-points (17.3.2.38)."""
 REGULAR = 400
 """The weight of plain text (OpenType's usWeightClass names 400 regular)."""
-MARKERS = ("•", "‣", "–")
-"""The marker of a list item at each depth, as Typst draws them (`list.marker`'s default)."""
 LEVELS = 9
 """The levels of a Word list (17.9.6: `ilvl` 0 to 8)."""
 BOOKMARK = re.compile(r"[^A-Za-z0-9_]")
@@ -1609,7 +1608,7 @@ class _Report:
         )
 
     def numbering(self) -> str:
-        """The lists' numbering: bullets (Typst's markers by depth), and a decimal numbering per numbered list, each
+        """The lists' numbering: bullets (`blocks.MARKERS` by depth), and a decimal numbering per numbered list, each
         counting from 1.
 
         Returns:

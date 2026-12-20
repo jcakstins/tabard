@@ -248,6 +248,17 @@ fits its place, and what doesn't fit is reported.
 
 A report saves as an editable Word file too: [Office output](office.md).
 
+A bullet list marks its levels with a bullet, an en dash and a middle dot, in turn, in every output: all three are in
+any Latin font.
+
+## Emoji and other characters the kit's fonts lack
+
+Emoji (🟢, ⚠️) are in no font tabard ships, and in few that a kit brings: a character none of the kit's fonts draws
+shows as an empty box in PDF, PNG and SVG, and in HTML as whatever the reader's system substitutes. `save()` and `lint()`
+name each one as a problem ("characters the brand's fonts lack", with the block it is in). tabard bundles no emoji
+font (a colour one weighs megabytes and has its own licence), and a kit has no fallback font to name, so write what
+the kit's fonts draw (a word, `*`, a letter in a coloured `tb.note`) or put a picture in its place (`tb.image`).
+
 ## Columns
 
 `columns=2` sets the content in columns, as a journal does, the title block and the summary across the page above them: [Papers](papers.md#columns).

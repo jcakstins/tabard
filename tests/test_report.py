@@ -17,6 +17,7 @@ from PIL import Image, ImageStat
 from pypdf import PdfReader
 
 import tabard as tb
+from tabard import engine
 from tabard.problems import BELOW_MINIMUM
 
 MM = 72 / 25.4  # points per millimetre
@@ -1310,6 +1311,53 @@ def test_text_the_brands_fonts_cannot_draw_is_a_problem_naming_the_characters(it
     [problem] = report.lint()
     assert (problem.what, problem.where) == ("characters the brand's fonts lack", "block 1")
     assert "'群', 'れ'" in problem.why
+
+
+def _lexend_kit(tmp_path: Path, light_only_kit: Callable[..., Path]) -> tb.Brand:
+    return tb.Brand.load(light_only_kit(tmp_path / "kit"))
+
+
+BRANDS = {"the built-in theme": lambda tmp_path, kit: tb.Brand.load(), "a made-up kit in Lexend": _lexend_kit}
+"""The kits a text is set in: the theme (Figtree) and a made-up one (Lexend), neither of which draws Typst's own
+second list marker or an emoji."""
+
+
+@pytest.mark.parametrize("kit", BRANDS.values(), ids=BRANDS.keys())
+@pytest.mark.parametrize("depth", [1, 3, 5], ids=["one level", "three levels", "five levels, the markers cycle"])
+def test_every_level_of_a_bullet_list_is_a_glyph_the_kits_fonts_draw_in_the_pdf_and_the_word_file(
+    kit, depth, tmp_path, light_only_kit, pdf_text
+):
+    brand = kit(tmp_path, light_only_kit)
+    items = "\n".join(f"{'  ' * level}- level {level + 1}" for level in range(depth))
+    report = tb.Report("Levels", brand=brand)
+    report.add(items)
+    assert report.save(tmp_path / "levels.pdf", tmp_path / "levels.docx") == []
+    drawn = set().union(*(engine.font_characters(path.read_bytes()) for path in brand.font_files))
+    with zipfile.ZipFile(tmp_path / "levels.docx") as docx:
+        bullets = re.findall(r'w:lvlText w:val="([^"%]*)"', docx.read("word/numbering.xml").decode("utf-8"))
+    marks = {char for char in pdf_text(tmp_path / "levels.pdf") if not char.isalnum() and not char.isspace()}
+    assert len(marks) == min(depth, 3), "a mark for each level, the levels' own"
+    assert marks <= drawn, "the PDF sets only glyphs the fonts have: no empty box"
+    assert set(bullets) <= drawn, "so does Word"
+
+
+@pytest.mark.parametrize(
+    "markdown",
+    [
+        pytest.param("Lamp 🟢 on.", id="a paragraph"),
+        pytest.param("# Lamp 🟢", id="a heading"),
+        pytest.param("- one\n  - 🟢 two", id="a nested list item"),
+        pytest.param("> 🟢 said", id="a quote"),
+        pytest.param("| state |\n|---|\n| 🟢 |", id="a table cell"),
+    ],
+)
+@pytest.mark.parametrize("kit", BRANDS.values(), ids=BRANDS.keys())
+def test_an_emoji_in_text_is_a_problem_of_save_as_any_character_the_fonts_lack(kit, markdown, tmp_path, light_only_kit):
+    report = tb.Report("Lamps", brand=kit(tmp_path, light_only_kit))
+    report.add(markdown)
+    [problem] = report.save(tmp_path / "lamps.pdf")
+    assert problem.what == "characters the brand's fonts lack"
+    assert "'🟢'" in problem.why
 
 
 def test_saving_several_files_at_once_writes_each_and_reports_each_problem_once(tmp_path):

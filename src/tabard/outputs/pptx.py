@@ -15,6 +15,7 @@ from typing import cast
 
 from .. import engine
 from ..blocks import (
+    MARKERS,
     POINTS_PER_MM,
     Card,
     CodeBlock,
@@ -90,8 +91,6 @@ SCHEME = {"dk1": "tx1", "lt1": "bg1", "dk2": "tx2", "lt2": "bg2", "hlink": "hlin
 COLOR_MAP = " ".join(f'{name}="{slot}"' for slot, name in SCHEME.items())
 ALIGN = {"left": "l", "center": "ctr", "right": "r"}
 ANCHOR = {"top": "t", "middle": "ctr", "bottom": "b"}
-MARKERS = ("•", "‣", "–")
-"""The marker of a list item at each depth, as Typst draws them (`list.marker`'s default)."""
 REGULAR = 400
 """The weight of plain text (OpenType's usWeightClass names 400 regular)."""
 HUNDREDTHS = 100
