@@ -1,0 +1,16 @@
+name: Feature request
+description: Something tabard should be able to do
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: The problem
+      description: What you are trying to make, and what stops you.
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: Proposed change
+      description: What it could look like for a user (a call or a file), if you have one.

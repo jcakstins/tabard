@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Security vulnerability
+    url: https://github.com/jcakstins/tabard/security/advisories/new
+    about: Report security problems privately. Do not open a public issue.
+  - name: Documentation and guides
+    url: https://github.com/jcakstins/tabard/blob/main/README.md
+    about: Read the guides first; the README links them.
