@@ -58,6 +58,8 @@ print(paper.save("paper.pdf", "paper.png", "paper.html", "paper.docx") or "no pr
 
 - Starters: `tabard example two-column-paper` (a journal paper in two columns, a wide table) and `tabard example
   equations` (inline, display, matrix, cases and aligned maths, with `@eq:` references).
+- A fraction takes one term each side of `/`: a numerator or denominator of more than one term needs brackets,
+  `(sigma_i (0)) / E_i`. `sigma_i (0) / E_i` divides only the `(0)`, and `sigma_i(0) / E_i` puts `(0)` in the subscript.
 - `citation_style=` is `ieee` (the default), `apa`, `chicago-author-date`, `elsevier-harvard`, `elsevier-with-titles`, or the
   path of a `.csl` file. An unknown key, label or style raises at once and names the allowed values.
 - A label starts with its kind: `eq:` (`tb.equation`), `fig:` (`tb.figure`, `tb.image`), `tbl:` (`tb.table`). No label, no

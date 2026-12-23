@@ -851,7 +851,12 @@ def equation(source: str, *, label: str | None = None, wide: bool = False) -> Eq
     columns (an equation too long for a column). Only maths is read: `#` (code) and names that are
     not maths are refused.
 
+    A fraction takes the one term before `/` and the one after it: a numerator or denominator of more than one term
+    needs its own brackets. `(sigma_i (0)) / E_i` is sigma_i(0) over E_i; `sigma_i (0) / E_i` divides only the `(0)`
+    (sigma_i times 0 over E_i), and `sigma_i(0) / E_i` puts `(0)` in the subscript.
+
     >>> stress = equation("sigma_(e q) = sqrt(3/2 s_(i j) s_(i j))", label="eq:vm")
+    >>> ratio = equation("x <= (sigma_i (0)) / E_i")
 
     Returns:
         The equation, to add to a document.

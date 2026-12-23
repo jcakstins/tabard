@@ -40,6 +40,9 @@ grouped and spelled `e q`, since a run of letters is a name), `sqrt(3/2 s)`, `in
 - `$..$` in a string is inline maths. `lives $10^5$ h` and `$2x$` are maths, starting with a digit or not. A price stays text: `costs $5 and $10`,
   `US$5 or US$6`; so does a `$..$` that opens on a digit and is not maths (`$5.50 and US$ 5`), and a dollar sign with a
   space after it is no delimiter. `$$..$$` is refused: use `tb.equation`.
+- A fraction takes the one term before `/` and the one after it, so a numerator or denominator of more than one term
+  needs its own brackets: `(sigma_i (0)) / E_i` is σ_i(0) over E_i. `sigma_i (0) / E_i` divides only the `(0)`
+  (σ_i times 0 over E_i), and `sigma_i(0) / E_i` reads `(0)` as part of the subscript (σ with subscript i(0)).
 - `tb.equation(source, label=None)` is a display equation, centred, with its number at the right margin when it has a
   label.
 - Only maths is read: `#`, a function Typst's math does not define (`read`, `image`, `text`), a source over 4096 bytes
