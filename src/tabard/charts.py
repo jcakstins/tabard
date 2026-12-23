@@ -25,6 +25,7 @@ import io
 import json
 import math
 import re
+import textwrap
 import warnings
 import xml.etree.ElementTree as ElementTree
 from collections.abc import Iterator, Mapping, Sequence
@@ -849,6 +850,7 @@ class Plot:
             reach = (
                 copy.get_tightbbox()
             )  # every artist's extent, in inches: a title wider than its panel is beyond the figure
+            parts = _parts(copy, 72 * scale / copy.dpi)  # measuring text warns of a missing glyph too
         svg, smallest = _plotted(laid.getvalue(), width_pt, tall)
         colours = _recolour(brand, mode)
         svg = HEX.sub(lambda found: colours.get(found[0].upper(), found[0]), svg)
@@ -856,7 +858,8 @@ class Plot:
         problems: list[Problem] = []
         width_in, height_in = copy.get_size_inches()
         beyond = max(-reach.x0, reach.x1 - width_in, -reach.y0, reach.y1 - height_in) * 72 * scale  # in points drawn
-        if beyond > EDGE:
+        problems += _cut_off(parts, width_in * 72 * scale, height_in * 72 * scale)
+        if beyond > EDGE and not any(_past(part.box, width_in * 72 * scale, height_in * 72 * scale) for part in parts):
             why = f"{beyond:.0f} pt of it lies outside the figure: shorten the text or make the figure's sizes smaller"
             problems.append(Problem(CUT_OFF, "matplotlib figure", why))
         if smallest is not None and smallest * scale < minimum:
@@ -869,6 +872,157 @@ class Plot:
             problems.append(Problem("text in a font the brand does not have", "matplotlib figure", why))
         problems += _uncovered(svg, brand, "matplotlib figure")
         return Drawing(svg, tuple(problems))
+
+
+NAMED = 24
+"""The most characters of a text a problem quotes (cut at a word, "…" after it): enough to find it in the figure."""
+FIX_LEGEND = {
+    "top": "upper center",
+    "bottom": "lower center",
+    "left": "center left",
+    "right": "center right",
+}
+"""The `loc` of a figure legend that sits outside the axes at an edge: where a legend cut off at that edge goes."""
+
+
+TICK_SLACK = 1e-10
+"""How far outside its axis a tick may lie, as a share of the axis, and still be drawn: matplotlib's own tolerance
+(`matplotlib.transforms._interval_contains_close`), so the ticks checked are the ticks drawn."""
+
+
+@dataclass(frozen=True)
+class _Part:
+    """A text or a legend of a drawn matplotlib figure: its name in a problem, its box (left, top, right, bottom, in
+    points drawn) and what kind of part it is."""
+
+    name: str
+    box: tuple[float, float, float, float]
+    tick: bool = False
+    axes_legend: bool = False
+
+
+def _parts(figure: "Plotted", points: float) -> list[_Part]:
+    """Each text and legend `figure` shows, laid out, with its box `points` per pixel of its drawing.
+
+    Returns:
+        The parts: titles, axis labels, texts, annotations, tick labels (those in view) and legends (their own texts
+        are the legend's, not parts).
+    """
+    from matplotlib.axes import Axes
+    from matplotlib.axis import Axis
+    from matplotlib.backends.backend_agg import FigureCanvasAgg
+    from matplotlib.legend import Legend
+    from matplotlib.text import Text
+
+    renderer = FigureCanvasAgg(figure).get_renderer()
+    height = figure.bbox.height
+    axes = figure.findobj(Axes)
+    axises = figure.findobj(Axis)  # of every axes, a secondary axis's too
+    legends = figure.findobj(Legend)
+    inside = {id(text) for legend in legends for text in legend.findobj(Text)}
+    kinds = {
+        id(text): kind
+        for kind, texts in [
+            ("x label", [axis.label for axis in axises if axis.axis_name == "x"]),
+            ("y label", [axis.label for axis in axises if axis.axis_name == "y"]),
+            ("title", [ax.title for ax in axes]),
+            ("offset text", [axis.get_offset_text() for axis in axises]),
+        ]
+        for text in texts
+    }
+    titled = {
+        text for ax in axes for text in (ax.get_title("left"), ax.get_title("right"), figure.get_suptitle()) if text
+    }
+    ticks = {
+        id(label)
+        for axis in axises
+        for tick in (*axis.majorTicks, *axis.minorTicks)
+        for label in (tick.label1, tick.label2)
+    }
+    shown = {
+        id(label)
+        for axis in axises
+        for tick in (*axis.get_major_ticks(), *axis.get_minor_ticks())
+        for label in (tick.label1, tick.label2)
+        if label.get_visible() and _in_view(axis, tick.get_loc())
+    }
+
+    def part(name: str, artist: Any, *, tick: bool = False, axes_legend: bool = False) -> _Part:
+        box = (
+            Text.get_window_extent(artist, renderer) if isinstance(artist, Text) else artist.get_window_extent(renderer)
+        )
+        edges = (box.x0 * points, (height - box.y1) * points, box.x1 * points, (height - box.y0) * points)
+        return _Part(name, edges, tick, axes_legend)
+
+    found = []
+    for text in figure.findobj(Text):
+        words = text.get_text().strip()
+        if not words or not text.get_visible() or id(text) in inside:
+            continue
+        if id(text) in ticks:
+            if id(text) in shown:
+                found.append(part(f"tick label {_quoted(words)}", text, tick=True))
+            continue
+        kind = kinds.get(id(text)) or (
+            "title" if words in titled else "annotation" if hasattr(text, "arrow_patch") else "text"
+        )
+        found.append(part(f"{kind} {_quoted(words)}", text))
+    for legend in legends:
+        if legend.get_visible():
+            title = legend.get_title().get_text().strip()
+            found.append(
+                part(
+                    f"legend {_quoted(title)}" if title else "legend", legend, axes_legend=legend not in figure.legends
+                )
+            )
+    return found
+
+
+def _in_view(axis: Any, location: float) -> bool:
+    """Whether a tick at `location` is within `axis`'s view, as matplotlib draws it (the same relative tolerance)."""
+    low, high = sorted(axis.get_transform().transform(axis.get_view_interval()))
+    spot = axis.get_transform().transform(location)
+    return bool(low - TICK_SLACK * (high - low) <= spot <= high + TICK_SLACK * (high - low))
+
+
+def _quoted(words: str) -> str:
+    """The start of `words`, in double quotes: cut at a word after `NAMED` characters."""
+    return f'"{textwrap.shorten(words, NAMED, placeholder="…")}"'
+
+
+def _past(box: tuple[float, float, float, float], width: float, height: float) -> dict[str, float]:
+    """How far `box` (left, top, right, bottom) lies past each edge of a figure `width` by `height` that it passes by
+    more than `EDGE`, in the unit of its coordinates.
+
+    Returns:
+        The distance by edge name; empty when the box lies inside.
+    """
+    left, top, right, bottom = box
+    past = {"left": -left, "top": -top, "right": right - width, "bottom": bottom - height}
+    return {edge: far for edge, far in past.items() if far > EDGE}
+
+
+def _cut_off(parts: Sequence[_Part], width: float, height: float) -> list[Problem]:
+    """A problem for each of `parts` that lies outside a figure `width` by `height` points: which part, which edge, and
+    for a legend in the axes, where a legend that is not cut goes.
+
+    Returns:
+        The problems, in the order of the parts.
+    """
+    problems = []
+    for part in parts:
+        past = _past(part.box, width, height)
+        if not past:
+            continue
+        reach = " and ".join(f"{far:.0f} pt past its {edge} edge" for edge, far in past.items())
+        edge = max(past, key=lambda edge: past[edge])
+        fix = (
+            f'put it in the figure: fig.legend(..., loc="outside {FIX_LEGEND[edge]}") makes room for it'
+            if part.axes_legend
+            else "shorten the text or make the figure's sizes smaller"
+        )
+        problems.append(Problem(CUT_OFF, "matplotlib figure", f"{part.name} lies {reach}: {fix}"))
+    return problems
 
 
 SVG = "http://www.w3.org/2000/svg"

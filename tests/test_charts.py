@@ -1008,3 +1008,37 @@ def panels(title: str) -> Any:
 def test_text_that_runs_out_of_a_matplotlib_figure_is_one_problem_as_the_svg_cuts_it(title, problems):
     drawing = drawn(panels(title), medium="slide", width=330, height=250)
     assert [problem.what for problem in drawing.problems if problem.what == CUT_OFF] == problems
+
+
+def long_ylabel() -> Any:
+    """The original case: two short panels, the left one with a y label longer than the figure is tall."""
+    fig, _ = tb.chart()
+    width = fig.get_size_inches()[0]
+    fig.clf()
+    fig.set_size_inches(width, 0.3 * width)
+    left, right = fig.subplots(1, 2)
+    left.plot([1, 2, 3], [1, 4, 9])
+    left.set_ylabel("Steady start-of-dwell stress over the bulk yield stress of the section")
+    right.plot([1, 2, 3], [9, 4, 1])
+    return fig
+
+
+@pytest.mark.parametrize(
+    ("fig", "named"),
+    [
+        pytest.param(
+            long_ylabel,
+            r'y label "Steady start-of-dwell…" lies \d+ pt past its top edge and \d+ pt past its bottom edge',
+            id="a y label",
+        ),
+        pytest.param(
+            lambda: panels("(b) scatter of the product of the rate and the life"),
+            r'title "\(b\) scatter of the…" lies \d+ pt past its right edge',
+            id="a title",
+        ),
+    ],
+)
+def test_the_text_that_runs_out_of_a_matplotlib_figure_is_named_with_the_edge(fig, named):
+    drawing = drawn(fig(), medium="slide", width=330, height=250)
+    [problem] = [problem for problem in drawing.problems if problem.what == CUT_OFF]
+    assert re.search(named, problem.why)
