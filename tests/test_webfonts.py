@@ -2,6 +2,7 @@
 glyph it draws. The oracle of a font's characters is its own cmap (`engine.font_characters`); of what a page shows,
 its text as an HTML parser reads it (`missing_glyphs`)."""
 
+import base64
 import re
 import subprocess
 import sys
@@ -13,7 +14,7 @@ import pytest
 
 import tabard as tb
 from tabard import engine
-from tabard.webfonts import missing_glyphs
+from tabard.webfonts import font_faces, missing_glyphs
 
 BRAND = tb.Brand.load("tabard")
 WORDS = "Café crème – naïve façade → 42 µm"
@@ -128,6 +129,20 @@ def test_a_character_the_page_shows_but_its_fonts_do_not_draw_is_found(tmp_path)
     page = report_html(tmp_path)
     assert planted not in page
     assert missing_glyphs(page.replace("<h2", f"<p>{planted}</p><h2", 1)) == planted
+
+
+@pytest.mark.parametrize("end", ["</script>", "</script >", "</SCRIPT\t>", "</script foo>"])
+def test_a_script_ends_where_a_browser_ends_it_so_the_text_after_it_keeps_its_glyphs(end):
+    shown = "ñ"
+    markup = f"<script>1;{end}<p>{shown}</p><script>2;</script>"
+    families = {BRAND.font("body").family}
+    carried = set().union(
+        *(
+            engine.font_characters(base64.b64decode(source))
+            for source in re.findall(r"base64,([A-Za-z0-9+/=]+)", "".join(font_faces(BRAND, markup, families)))
+        )
+    )
+    assert shown in carried
 
 
 def _approx_report(path: Path) -> list[tb.Problem]:

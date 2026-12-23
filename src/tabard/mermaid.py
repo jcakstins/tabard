@@ -85,7 +85,7 @@ BLOCKS: Mapping[str, re.Pattern[str]] = MappingProxyType(
 )
 """The kinds of Mermaid diagram a source may tell in scenes (Mermaid's names), each with the statement that opens a
 block of it (Mermaid 12.4.1's grammars); `end` closes one."""
-ZENUML = re.compile(r"(?:\s*---\n.*?\n---[ \t]*\n)?(?:\s*%%[^\n]*\n|\s*\n)*\s*zenuml\b", re.DOTALL)
+ZENUML = re.compile(r"(?:\s*---\n.*?\n---[ \t]*\n)?(?:\s|%%[^\n]*\n)*zenuml\b", re.DOTALL)
 """A source whose kind is ZenUML: its first statement, after front matter, blank lines and `%%` comments."""
 END = re.compile(r"end\b\s*;?\s*")
 ACTIVATE = re.compile(r"(?P<how>activate|deactivate)\s+(?P<on>\S+)")

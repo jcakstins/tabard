@@ -50,8 +50,9 @@ ALWAYS = frozenset(map(chr, range(0x20, 0x7F))) | frozenset(
 """What a page's scripts may write that its markup does not hold: printable ASCII (a slide's number, a chart's labels
 redrawn), the no-break space, d3-format's SI prefix micro (U+00B5) and minus sign (U+2212), the dashes, curly quotes
 and ellipsis (Unicode 15, General Punctuation) a formatted value or a cut label uses."""
-SCRIPT = re.compile(r"<script\b[^>]*>.*?</script>", re.IGNORECASE | re.DOTALL)
-"""A script element and its text (HTML: it runs to the first `</script`), which no reader sees."""
+SCRIPT = re.compile(r"<script\b[^>]*>.*?</script\b[^>]*>", re.IGNORECASE | re.DOTALL)
+"""A script element and its text (HTML: it runs to the first `</script` and the `>` after it, whatever stands between),
+which no reader sees."""
 ESCAPE = re.compile(r"\\u([0-9a-fA-F]{4})")
 """A `\\uXXXX` escape in JSON a drawing carries (a chart's data)."""
 WEIGHT = re.compile(r"""font-weight\s*(?:=\s*["']|:\s*)([\w-]+)""")
@@ -65,7 +66,7 @@ FACE = re.compile(r"@font-face\s*\{[^}]*?url\(data:font/[\w+-]+;base64,([A-Za-z0
 GENERICS = frozenset({"serif", "sans-serif", "monospace", "cursive", "fantasy", "system-ui"})
 """The generic families a browser always has (CSS Fonts 4, the common ones)."""
 DECLARATIONS = re.compile(
-    r"(?P<face>@font-face\s*\{[^}]*\}|<script\b[^>]*>.*?</script>)"
+    r"(?P<face>@font-face\s*\{[^}]*\}|<script\b[^>]*>.*?</script\b[^>]*>)"
     r"""|font-family=(?P<quote>["'])(?P<attribute>.*?)(?P=quote)"""
     r"|font-family\s*:(?P<declared>[^;}\"<]*(?:\"[^\"]*\"[^;}\"<]*)*)",
     re.IGNORECASE | re.DOTALL,

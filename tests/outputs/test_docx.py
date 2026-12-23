@@ -101,6 +101,22 @@ def test_every_word_of_the_report_is_text_in_the_file(saved):
     assert [word for word in WORDS if word not in text] == []
 
 
+@pytest.mark.parametrize(
+    ("written", "read"),
+    [
+        pytest.param("a\x0bb", "ab", id="vertical tab, which XML 1.0 cannot hold, is left out"),
+        pytest.param("a\x00b\x08c\x0cd\x0ee\x1ff", "abcdef", id="the other control characters are left out"),
+        pytest.param("a\x7fb", "a\x7fb", id="delete, which XML 1.0 holds, stays"),
+        pytest.param("a b\u00a0c", "a b\u00a0c", id="spaces stay"),
+    ],
+)
+def test_a_character_xml_cannot_hold_is_left_out_of_the_text(written, read, tmp_path):
+    report = tb.Report("Controls")
+    report.add(f"x{written}y")
+    assert report.save(tmp_path / "controls.docx") == []
+    assert f"x{read}y" in every_text(tmp_path / "controls.docx")
+
+
 def test_the_title_block_and_headings_are_in_their_styles(saved):
     document = Document(saved / "light.docx")
     cells = (cell for table in document.tables for row in table.rows for cell in row.cells)

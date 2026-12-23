@@ -587,6 +587,11 @@ NODES = (OWN.add("a"), OWN.add("b"))
             id="zenuml after front matter and a comment",
         ),
         pytest.param(
+            lambda: tb.Diagram.from_mermaid("\n" * 64 + "no diagram"),
+            "No diagram type",
+            id="a long run of blank lines before the kind is read in linear time",
+        ),
+        pytest.param(
             lambda: tb.Diagram.from_mermaid(KINDS["flowchart"][0], tooltips={"apj": "x"}),
             "tooltips: node 'apj' is not one of",
             id="an unknown node names the closest",

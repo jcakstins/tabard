@@ -95,8 +95,9 @@ SVG_EXTENSION = "{96DAC541-7B7A-43D3-8B79-37D633B846F1}"
 """The `a:ext` URI under which Office 2019 and later read a picture's SVG ([MS-ODRAWXML] 2.3.5)."""
 SVG_NAMESPACE = "http://schemas.microsoft.com/office/drawing/2016/SVG/main"
 SVG = "http://www.w3.org/2000/svg"
-CONTROL = re.compile("[\x00-\x08\x0b\x0c\x0e-\x1f]")
-"""Characters XML 1.0 cannot hold (2.2, `Char`); invisible, so they are left out."""
+CONTROL = dict.fromkeys(code for code in range(0x20) if chr(code) not in "\t\n\r")
+"""The characters XML 1.0 cannot hold (2.2, `Char`: C0 controls but tab, line feed and carriage return), as a
+`str.translate` table that drops them; invisible, so they are left out."""
 
 type Slot = Literal[
     "dk1", "lt1", "dk2", "lt2", "accent1", "accent2", "accent3", "accent4", "accent5", "accent6", "hlink", "folHlink"
@@ -110,12 +111,12 @@ def emu(points: float) -> int:
 
 def text(value: str) -> str:
     """`value` as XML character data."""
-    return escape(CONTROL.sub("", value))
+    return escape(value.translate(CONTROL))
 
 
 def attribute(value: str) -> str:
     """`value` as an XML attribute's value, quoted."""
-    return '"' + escape(CONTROL.sub("", value), {'"': "&quot;", "\n": "&#10;"}) + '"'
+    return '"' + escape(value.translate(CONTROL), {'"': "&quot;", "\n": "&#10;"}) + '"'
 
 
 # --- the package ------------------------------------------------------------------------------------------------------
