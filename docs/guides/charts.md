@@ -41,5 +41,26 @@ matplotlib or seaborn, and a document takes the figure as it takes an Altair cha
 `matplotlib.figure.Figure` and its one `Axes`; for panels, `fig.clf()` then `left, right = fig.subplots(1, 2)`.
 More: `examples/charts.py`.
 
+A key outside the plot goes on the figure, not the axes. matplotlib's layout leaves an axes legend that hangs outside
+its axes (`ax.legend(..., bbox_to_anchor=(0.5, -0.45))`) out of the room it makes, so the figure cuts it off, and the
+problem names the legend. A figure legend with an "outside" location gets room; the other edges are `"outside upper
+center"` and `"outside center right"`:
+
+```python
+import tabard as tb
+
+fig, ax = tb.chart()
+ax.plot([1, 2, 3], [410, 365, 380], label="visits")
+ax.plot([1, 2, 3], [300, 320, 350], label="returns")
+fig.legend(loc="outside lower center", ncol=2)
+report = tb.Report("Visits")
+report.add(tb.figure(fig, caption="Sunday visits"))
+report.save("visits.pdf")
+```
+
+The figure is laid out by matplotlib's constrained layout, which sets the spacing: `fig.subplots_adjust` is ignored with
+a warning, and `fig.tight_layout` swaps the layout for another. Change the spacing through the layout engine, as shares
+of the axes' size (0.02 each by default): `fig.get_layout_engine().set(wspace=0.1, hspace=0.1)`.
+
 The same figure gives the same file on every run. seaborn draws a line's confidence band from a fresh random bootstrap
 each time: pass `seed=` (`sns.lineplot(..., seed=1)`), or the band, the axes and so the file change from run to run.

@@ -713,6 +713,18 @@ def chart(brand: Brand | Path | str | None = None) -> "tuple[matplotlib.figure.F
     >>> left, right = fig.subplots(1, 2)
     >>> panels = figure(fig, caption="Two panels")
 
+    A key outside the plot belongs to the figure, not the axes: matplotlib's layout leaves an axes legend that hangs
+    outside its axes out of the room it makes, so the figure cuts it off (a problem names it). A figure legend with
+    an "outside" location gets room (`"outside upper center"`, `"outside center right"` for the other edges).
+
+    >>> fig, ax = chart()
+    >>> lines = ax.plot([1, 2, 3], [410, 365, 380], label="visits")
+    >>> key = fig.legend(loc="outside lower center", ncol=2)
+
+    The figure is laid out by matplotlib's constrained layout, which sets the spacing: `fig.subplots_adjust` is
+    ignored with a warning, and `fig.tight_layout` swaps the layout for another. Change the spacing through the layout
+    engine, as shares of the axes' size: `fig.get_layout_engine().set(wspace=0.1, hspace=0.1)` (0.02 each by default).
+
     `brand` is a `Brand`, a kit folder or a kit's name; without one, the brand `Brand.load()` finds.
 
     Returns:

@@ -21,6 +21,7 @@ from typing import Any
 import altair as alt
 import pytest
 import seaborn as sns
+from matplotlib.lines import Line2D
 
 import tabard as tb
 from tabard.problems import BELOW_MINIMUM, CUT_OFF
@@ -1042,3 +1043,26 @@ def test_the_text_that_runs_out_of_a_matplotlib_figure_is_named_with_the_edge(fi
     drawing = drawn(fig(), medium="slide", width=330, height=250)
     [problem] = [problem for problem in drawing.problems if problem.what == CUT_OFF]
     assert re.search(named, problem.why)
+
+
+def keyed(place: str) -> Any:
+    """The original case: a two-entry key under the plot, as an axes legend (`axes`) or as the figure's (`figure`)."""
+    fig, ax = tb.chart()
+    width = fig.get_size_inches()[0]
+    fig.set_size_inches(width, 0.5 * width)
+    ax.plot([1, 2, 3], [1, 4, 9])
+    ax.set_xlabel("An x label")
+    key = [Line2D([], [], linestyle=":", label="short"), Line2D([], [], linestyle="--", label="long")]
+    if place == "axes":
+        ax.legend(handles=key, title="A key", loc="upper center", bbox_to_anchor=(0.5, -0.45), ncol=2)
+    else:
+        fig.legend(handles=key, title="A key", loc="outside lower center", ncol=2)
+    return fig
+
+
+def test_an_axes_legend_below_the_plot_that_is_cut_off_is_named_with_the_figure_legend_that_is_not():
+    [problem] = drawn(keyed("axes")).problems
+    assert problem.what == CUT_OFF
+    assert problem.why.startswith('legend "A key" lies ')
+    assert 'fig.legend(..., loc="outside lower center")' in problem.why
+    assert drawn(keyed("figure")).problems == ()
