@@ -737,7 +737,7 @@ def figure(
         TypeError: `source` cannot draw itself.
         InvalidError: a chart reads its data from a URL; a `label` that is not `fig:` and a name.
     """
-    drawn = _figure(source)
+    drawn = _figure(source, caption)
     if drawn is None:
         raise TypeError(
             "figure takes an Altair chart, a Vega-Lite spec (a dict with a mark, layer, facet, concat or repeat), a "
@@ -747,14 +747,14 @@ def figure(
     return FigureBlock(drawn, caption, _label(label, "fig"), wide)
 
 
-def _figure(source: object) -> Figure | None:
+def _figure(source: object, caption: str | None = None) -> Figure | None:
     """`source` as a figure: a chart through `chart.as_figure` (first: a matplotlib figure has a `draw` of its own),
     else anything with the protocol's `draw`.
 
     Returns:
         The figure, or None for anything else.
     """
-    drawn = as_figure(source)
+    drawn = as_figure(source, caption=caption)
     return drawn if drawn is not None else source if isinstance(source, Figure) else None
 
 

@@ -38,6 +38,7 @@ The release workflow writes each release's section from the Conventional Commits
 
 ### Fixed
 
+- charts: a matplotlib figure holding a lambda or a local function (a secondary axis converting with lambdas) is drawn, not `AttributeError: Can't get local object`; one that cannot be copied at all (a lock, an open file) is an `InvalidError` naming its caption and the cause
 - report: a footnote's link back in HTML is `^`, not `↩`, which no font draws and which made every HTML footnote report a missing character
 - report: a nested bullet is no longer an empty box in PDF, PNG and SVG: Typst's second marker (‣) is in no kit's text font, so the markers are one list, a bullet, an en dash and a middle dot by depth (Latin-1 glyphs), the same in Word and PowerPoint; a marker is text a list shows, so a kit font without one is a problem like any other missing character; the guide says where emoji meet the fonts
 - charts: a map given as an object counts towards the 100,000-row cap by its features, not as one row: a GeoJSON FeatureCollection by its features (a Feature or a bare geometry is one), a TopoJSON topology (`format.type` `topojson`, in an object or in text) by the geometries of the object `format.feature` names (its mesh is one); a topology that lacks the object, or whose format names neither, is an `InvalidError`; the HTML data table lists the values of text data (JSON, CSV, TSV, DSV) and of a map's features (their properties) as it does a list of rows

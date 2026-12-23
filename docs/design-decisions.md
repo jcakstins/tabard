@@ -653,8 +653,8 @@ most documents need Vega-Lite only, and matplotlib with numpy is about 190 MB in
   becomes that role's dark colour in the SVG (the first role that has it). A figure styled otherwise keeps its colours.
 - **Slides:** a figure is styled for a page, so on a slide it is laid out smaller by the slide's label size over the
   page's and drawn at the slot's width: its text reaches the slide's sizes.
-- **Same bytes:** `svg.hashsalt`, no date, and each drawing lays out a copy of the figure (pickled) at its place's
-  size: constrained layout starts from where the last layout ended, which moved coordinates in the sixth decimal, and
+- **Same bytes:** `svg.hashsalt`, no date, and each drawing lays out a copy of the figure (`copy.deepcopy`: a pickle would refuse a figure holding a lambda,
+  which matplotlib allows; the copy keeps functions by reference) at its place's size: constrained layout starts from where the last layout ended, which moved coordinates in the sixth decimal, and
   setting each axes back to its first position takes it out of the layout. The caller's figure is never resized.
   The owner needs a figure that looks the same, not the same bytes (2026-12-07): if a matplotlib release breaks the
   bytes in a way a setting cannot fix, the test compares the rasterised pages within a tolerance instead.

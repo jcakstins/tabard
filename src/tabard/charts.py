@@ -24,11 +24,12 @@ import functools
 import io
 import json
 import math
-import pickle
 import re
 import warnings
 import xml.etree.ElementTree as ElementTree
 from collections.abc import Iterator, Mapping, Sequence
+from copy import Error as CopyError
+from copy import deepcopy
 from dataclasses import dataclass, field, replace
 from datetime import date, datetime, time
 from pathlib import Path
@@ -87,10 +88,10 @@ PLOTTERS = ("matplotlib", "seaborn")
 imports them for that."""
 
 
-def as_figure(source: object) -> Figure | None:
+def as_figure(source: object, *, caption: str | None = None) -> Figure | None:
     """`source` as a figure when it is a chart: a matplotlib figure, its axes or a seaborn grid (asked first: a
     matplotlib figure has a `draw` of its own), an Altair chart (anything whose `to_dict()` gives a Vega-Lite spec) or a
-    Vega-Lite spec as a dict, checked now.
+    Vega-Lite spec as a dict, checked now. `caption` names a matplotlib figure in the message of a refusal.
 
     Returns:
         The figure, or None when `source` is not a chart (a DataFrame's `to_dict()` holds no view).
@@ -102,7 +103,9 @@ def as_figure(source: object) -> Figure | None:
         TypeError: the spec holds a value JSON cannot carry.
     """
     if type(source).__module__.partition(".")[0] in PLOTTERS:
-        return Plot(cast("Plotted", getattr(source, "figure", source)))  # an axes or a seaborn grid: its figure
+        return Plot(
+            cast("Plotted", getattr(source, "figure", source)), caption
+        )  # an axes or a seaborn grid: its figure
     to_dict = getattr(source, "to_dict", None)
     spec = to_dict() if callable(to_dict) else source
     if not isinstance(spec, Mapping) or not any(key in spec for key in VIEWS):
@@ -805,6 +808,8 @@ class Plot:
     Drawing it lays out a copy at the place's size: the figure itself is left as it is."""
 
     figure: "Plotted"
+    caption: str | None = None
+    """What a refusal calls the figure: the caption it is given in a document."""
 
     def draw(  # noqa: V105  (the protocol)
         self, brand: Brand, mode: str, medium: str, width_pt: float, height_pt: float | None = None
@@ -818,7 +823,8 @@ class Plot:
             The SVG, and one problem when its text is drawn below the brand's minimum size.
 
         Raises:
-            InvalidError: `mode` or `medium` is not one of those, or the brand has no such mode.
+            InvalidError: `mode` or `medium` is not one of those, or the brand has no such mode; the figure holds
+                something that cannot be copied (a lock, an open file), which the message names.
         """
         import matplotlib as plotting
 
@@ -827,7 +833,13 @@ class Plot:
         tall = width_pt * size[1] / size[0] if height_pt is None else height_pt
         # A layout starts where the last one ended, so each drawing lays out a fresh copy of the figure as it was given:
         # the same figure gives the same bytes, and the caller's figure keeps its size.
-        copy = pickle.loads(pickle.dumps(self.figure))  # noqa: S301  (bytes made on the line, from our caller's figure)
+        try:
+            copy = deepcopy(
+                self.figure
+            )  # not a pickle: a figure holding a lambda or a local function is a valid figure
+        except (TypeError, CopyError) as error:
+            named = "the matplotlib figure" if self.caption is None else f"the matplotlib figure {self.caption!r}"
+            raise InvalidError(f"{named} cannot be copied to be laid out at its place's size: {error}") from error
         copy.set_size_inches(width_pt / scale / 72, tall / scale / 72)  # 72 points to the inch
         laid = io.StringIO()
         with plotting.rc_context({"svg.fonttype": "none", "svg.hashsalt": "tabard"}), warnings.catch_warnings():

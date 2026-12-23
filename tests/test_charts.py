@@ -11,6 +11,7 @@ import inspect
 import json
 import math
 import re
+import threading
 import xml.etree.ElementTree as ElementTree
 from collections.abc import Sequence
 from html.parser import HTMLParser
@@ -827,6 +828,27 @@ def test_a_matplotlib_figure_is_drawn_as_wide_as_its_place_and_kept_as_it_was():
         assert all(float(text.get("y") or 0) < height for text in root.iter(f"{SVG}text"))  # every label inside
     assert tuple(fig.get_size_inches()) == size
     assert drawn(fig).svg == drawn(fig).svg
+
+
+def test_a_matplotlib_figure_holding_a_lambda_is_drawn(tmp_path):
+    """The original case: a secondary axis converting with lambdas, which cannot be pickled, was `AttributeError: Can't
+    get local object`."""
+    fig, ax = tb.chart()
+    ax.plot([1, 2, 3], [1, 4, 9])
+    ax.secondary_xaxis("top", functions=(lambda x: 2 * x, lambda x: x / 2))
+    report = tb.Report("Reproduction", layout="report-plain")
+    report.add("## A section", tb.figure(fig, caption="A caption.", label="fig:x"))
+    assert report.save(tmp_path / "x.pdf", tmp_path / "x.png") == []
+    assert drawn(fig).svg == drawn(fig).svg
+
+
+def test_a_matplotlib_figure_that_cannot_be_copied_is_refused_naming_its_caption_and_the_cause():
+    fig, ax = tb.chart()
+    ax.plot([1, 2, 3], [1, 4, 9])
+    ax.guard = threading.Lock()  # an attribute no copy can take
+    block = tb.figure(fig, caption="Stress over time")
+    with pytest.raises(tb.errors.InvalidError, match=r"(?s)'Stress over time'.*lock"):
+        block.source.draw(tb.Brand.load(), "light", "page", 440, None)
 
 
 def test_a_matplotlib_figure_takes_each_modes_colours():
