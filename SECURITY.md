@@ -27,6 +27,8 @@ tabard is before 1.0: only the latest release receives security fixes.
   bibliographies, which tabard never typesets), and the unmaintained-crate notices RUSTSEC-2025-0141 (bincode),
   RUSTSEC-2024-0436 (paste), RUSTSEC-2026-0206 (rustybuzz), RUSTSEC-2026-0192 (ttf-parser), RUSTSEC-2024-0449
   (unsafe-libyaml) and RUSTSEC-2024-0320 (yaml-rust).
+  Python: CVE-2026-137940 (pillow 13.0.0, the latest, no fixed release; ImageMath integer division and modulo), ignored
+  in `poe audit` with `--ignore-vuln`: tabard never calls `ImageMath`, and pillow reaches it only through matplotlib.
 - **HTML and SVG output run no one else's code.** Text is escaped; an SVG picture drawn into a page keeps only the
   elements of a still drawing, no event attribute and no link a browser would run; a Markdown link is to a web page, an email address, a phone or a place
   in the document; a font's name stays a name in the stylesheet. Each HTML page carries a Content-Security-Policy
