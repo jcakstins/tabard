@@ -174,9 +174,13 @@ def test_a_reader_that_hangs_is_given_up_on_naming_what_to_install(tmp_path, mon
     waits its `deadline`, then fails, naming the reader and what to install, and leaves no scratch folder."""
     folder = tmp_path / "bin"
     folder.mkdir()
-    hang = folder / "qlmanage"
-    hang.write_text(f"#!{sys.executable}\nimport time\ntime.sleep(60)\n", encoding="utf-8")
-    hang.chmod(hang.stat().st_mode | stat.S_IEXEC)
+    # on Windows a batch loop: cmd.exe is then the whole process, so stopping it frees the pipes (a child would not)
+    if os.name == "nt":
+        (folder / "qlmanage.cmd").write_text("@echo off\n:wait\ngoto wait\n", encoding="utf-8")
+    else:
+        hang = folder / "qlmanage"
+        hang.write_text(f"#!{sys.executable}\nimport time\ntime.sleep(60)\n", encoding="utf-8")
+        hang.chmod(hang.stat().st_mode | stat.S_IEXEC)
     monkeypatch.setenv("PATH", str(folder))
     deck = tmp_path / "deck.potx"
     deck.write_bytes(b"an Office file")

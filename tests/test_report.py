@@ -1433,11 +1433,13 @@ def test_a_cell_is_drawn_in_its_tone_and_strength_in_the_pdf_and_the_svg(tmp_pat
     plain.save(tmp_path / "plain" / "cells.svg")
     assert "Figtree-SemiBold" in fonts_of(tmp_path / "strong.pdf"), "strong: the brand's strong weight"
     assert "Figtree-SemiBold" not in fonts_of(tmp_path / "plain.pdf")
-    svg, other = (
-        next((tmp_path / name).glob("cells-*.svg")).read_text(encoding="utf-8") for name in ("strong", "plain")
+    # every page of each report (the cover and the table's page: the file system lists them in no fixed order)
+    strong_pages, plain_pages = (
+        [page.read_text(encoding="utf-8") for page in (tmp_path / name).glob("cells-*.svg")]
+        for name in ("strong", "plain")
     )
-    assert strength(svg, look.danger) is not None, "the tone: the table style's colour for it"
-    assert strength(other, look.danger) is None
+    assert any(strength(page, look.danger) is not None for page in strong_pages), "the tone: the table style's colour"
+    assert all(strength(page, look.danger) is None for page in plain_pages)
 
 
 def test_markdown_cells_are_runs_in_the_pdf(tmp_path):
