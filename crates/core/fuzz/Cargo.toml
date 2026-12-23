@@ -1,0 +1,33 @@
+# Fuzz targets (cargo-fuzz) on what the core reads from outside: Markdown text and font files. A package of its own,
+# outside the workspace: libFuzzer needs a nightly compiler, and the workspace's gates build the pinned stable one.
+# Run, from `crates/core`: `cargo +nightly fuzz run -O -s none markdown` (or `font`). `-O` is the build the wheels ship: with
+# debug assertions a malformed font collection trips ttf-parser's `debug_assert!` on a 32-bit offset overflow, which a
+# 64-bit release build turns into an error. `.github/workflows/fuzz.yml` runs both weekly.
+[package]
+name = "tabard-fuzz"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[package.metadata]
+cargo-fuzz = true
+
+[dependencies]
+libfuzzer-sys = "0.4"
+tabard = { path = ".." }
+
+[workspace]
+
+[[bin]]
+name = "markdown"
+path = "fuzz_targets/markdown.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "font"
+path = "fuzz_targets/font.rs"
+test = false
+doc = false
+bench = false

@@ -1,0 +1,57 @@
+# Fuzzing (cargo-fuzz, libFuzzer) of what the Rust core reads from outside: Markdown text and font files
+# (crates/core/fuzz). Weekly and by hand; it reports, never gates (`ci-ok` does not wait for it), because a fuzzer
+# finds a new input by chance and a run that is red for a reason a change did not make would block the trunk.
+# A crash is uploaded as an artifact: copy it to `crates/core/fuzz/artifacts` and rerun it with `cargo +nightly fuzz run
+# -O -s none <target> <file>`, then fix the cause and add a test.
+name: Fuzz
+
+on:
+  schedule:
+    - cron: "43 4 * * 3" # Wednesdays, 04:43 UTC
+  workflow_dispatch:
+    inputs:
+      seconds:
+        description: Seconds to fuzz each target
+        default: "300"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: fuzz-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  fuzz:
+    name: Fuzz ${{ matrix.target }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        target: [markdown, font]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # libFuzzer's sanitizers need a nightly compiler; the stable one rust-toolchain.toml pins builds everything else
+      - name: Install the nightly Rust toolchain
+        run: rustup toolchain install nightly --profile minimal --no-self-update
+      - uses: taiki-e/install-action@8cca0918f8471c33515202b73f56ab27f2bed283 # v2.87.29
+        with:
+          tool: cargo-fuzz@0.13.2
+      - name: Fuzz
+        working-directory: crates/core
+        env:
+          TARGET: ${{ matrix.target }}
+          SECONDS_EACH: ${{ inputs.seconds || '300' }}
+        # -O: the build the wheels ship, without debug assertions: ttf-parser's `debug_assert!` on a 32-bit offset overflow
+        # panics on a malformed collection in a debug build, where a 64-bit release build returns an error
+        run: cargo +nightly fuzz run -O -s none "$TARGET" -- -max_total_time="$SECONDS_EACH"
+      - name: Keep a crash
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: fuzz-crash-${{ matrix.target }}
+          path: crates/core/fuzz/artifacts/${{ matrix.target }}
+          if-no-files-found: ignore
