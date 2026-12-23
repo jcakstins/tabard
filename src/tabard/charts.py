@@ -42,7 +42,7 @@ from . import engine, webfonts
 from .brand import ROLES, Brand, ChartStyle
 from .drawing import DataTable, Drawing, Figure
 from .errors import ExtraError, InvalidError, missing
-from .problems import BELOW_MINIMUM, CUT_OFF, EDGE, UNCOVERED, Problem, too_small
+from .problems import BELOW_MINIMUM, CUT_OFF, EDGE, TEXT_ON_TEXT, UNCOVERED, Problem, shared, too_small
 
 if TYPE_CHECKING:
     import matplotlib.figure
@@ -870,6 +870,7 @@ class Plot:
         problems: list[Problem] = []
         width_in, height_in = copy.get_size_inches()
         beyond = max(-reach.x0, reach.x1 - width_in, -reach.y0, reach.y1 - height_in) * 72 * scale  # in points drawn
+        problems += _overlaps(parts)
         problems += _cut_off(parts, width_in * 72 * scale, height_in * 72 * scale)
         if beyond > EDGE and not any(_past(part.box, width_in * 72 * scale, height_in * 72 * scale) for part in parts):
             why = f"{beyond:.0f} pt of it lies outside the figure: shorten the text or make the figure's sizes smaller"
@@ -1012,6 +1013,23 @@ def _past(box: tuple[float, float, float, float], width: float, height: float) -
     left, top, right, bottom = box
     past = {"left": -left, "top": -top, "right": right - width, "bottom": bottom - height}
     return {edge: far for edge, far in past.items() if far > EDGE}
+
+
+def _overlaps(parts: Sequence[_Part]) -> list[Problem]:
+    """A problem for each two of `parts` whose boxes overlap: a text over a text, or over a legend. A tick label is
+    set against the texts and legends, not against the other tick labels (a crowded axis is another problem); a
+    legend's own texts are the legend's.
+
+    Returns:
+        The problems, each naming both parts and how much they share.
+    """
+    return [
+        Problem(TEXT_ON_TEXT, "matplotlib figure", f"{first.name} on {second.name}, {across:.1f} by {down:.1f} pt")
+        for index, first in enumerate(parts)
+        for second in parts[index + 1 :]
+        if not (first.tick and second.tick) and (size := shared(first.box, second.box)) is not None
+        for across, down in [size]
+    ]
 
 
 def _cut_off(parts: Sequence[_Part], width: float, height: float) -> list[Problem]:

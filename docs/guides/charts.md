@@ -62,5 +62,9 @@ The figure is laid out by matplotlib's constrained layout, which sets the spacin
 a warning, and `fig.tight_layout` swaps the layout for another. Change the spacing through the layout engine, as shares
 of the axes' size (0.02 each by default): `fig.get_layout_engine().set(wspace=0.1, hspace=0.1)`.
 
+A matplotlib figure is checked after it is laid out: `save()` returns a problem for text that runs out of the figure
+(naming the text, as `y label "Steady start-of-dwell…"` or `legend "A key"`, and the edge) and for two texts, or a text
+and a legend, drawn over each other (naming both). Lines over text are not checked.
+
 The same figure gives the same file on every run. seaborn draws a line's confidence band from a fresh random bootstrap
 each time: pass `seed=` (`sns.lineplot(..., seed=1)`), or the band, the axes and so the file change from run to run.

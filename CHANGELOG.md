@@ -7,6 +7,7 @@ The release workflow writes each release's section from the Conventional Commits
 
 ### Added
 
+- charts: a matplotlib figure with two texts, or a text and a legend, drawn over each other is a problem naming both (`two texts overlap`); tick labels are checked against other texts, not each other, and a line over a text is not checked
 - cli: `tabard example two-column-paper` and `tabard example equations`, two short starters (a journal paper in two columns with a wide table; inline, display, matrix, cases and aligned maths), tested with `paper` as scripts that run as printed
 - report: footnotes: `text[^1]` and `[^1]: the note` in the same string; at the page foot in PDF, PNG and SVG (in the column), real Word footnotes, and in HTML a list at the end with links back; a note holds paragraphs, maths, citations and references, and a deck or document refuses one
 - report: `tb.Report(section_numbers=True)` numbers the headings "1", "1.1" (not the summary or the references) and `@sec:name`, for a heading `{#sec:name}`, reads "Section 2"; an unknown label or `@sec:` without numbering is an `InvalidError`

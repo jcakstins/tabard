@@ -24,7 +24,7 @@ import seaborn as sns
 from matplotlib.lines import Line2D
 
 import tabard as tb
-from tabard.problems import BELOW_MINIMUM, CUT_OFF
+from tabard.problems import BELOW_MINIMUM, CUT_OFF, TEXT_ON_TEXT
 
 SVG = "{http://www.w3.org/2000/svg}"
 ROWS = [
@@ -1066,3 +1066,39 @@ def test_an_axes_legend_below_the_plot_that_is_cut_off_is_named_with_the_figure_
     assert problem.why.startswith('legend "A key" lies ')
     assert 'fig.legend(..., loc="outside lower center")' in problem.why
     assert drawn(keyed("figure")).problems == ()
+
+
+def labelled(texts: Sequence[tuple[float, float, str]], key: str | None) -> Any:
+    """A line, `texts` set in its axes (x, y of their top and the words), and a key in the corner `key` names."""
+    fig, ax = tb.chart()
+    ax.plot([1, 2, 3], [1, 4, 9], label="a curve")
+    for x, y, words in texts:
+        ax.text(x, y, words, va="top")
+    if key:
+        ax.legend(loc=key)
+    return fig
+
+
+@pytest.mark.parametrize(
+    ("texts", "key", "named"),
+    [
+        pytest.param(
+            [(1.5, 5, "first label"), (1.5, 5.3, "second label")],
+            None,
+            ['text "first label" on text "second label"'],
+            id="a text over a text",
+        ),
+        pytest.param(
+            [(1.1, 8.9, "a label under the key")],
+            "upper left",
+            ['text "a label under the key" on legend'],
+            id="a text under a key",
+        ),
+        pytest.param([(1.5, 5, "first label"), (1.5, 7, "second label")], None, [], id="two texts apart"),
+        pytest.param([(1.5, 4, "a label away from the key")], "upper left", [], id="a text away from the key"),
+    ],
+)
+def test_texts_and_a_legend_drawn_over_each_other_in_a_matplotlib_figure_are_a_problem_naming_both(texts, key, named):
+    problems = drawn(labelled(texts, key)).problems
+    assert [problem.what for problem in problems] == [TEXT_ON_TEXT] * len(named)
+    assert all(words in problem.why for words, problem in zip(named, problems, strict=True))

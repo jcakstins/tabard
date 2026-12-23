@@ -63,7 +63,8 @@ LABEL_ON_LABEL = "two links' labels overlap"
 """What a diagram's level says of two links' labels drawn over each other."""
 
 TEXT_ON_TEXT = "two texts overlap"
-"""What a Mermaid drawing says of two of its texts drawn over each other: in print as in a browser (`tabard check`)."""
+"""What a Mermaid drawing says of two of its texts drawn over each other: in print as in a browser (`tabard check`);
+and a matplotlib figure of two of its texts, or a text and a legend, drawn over each other."""
 
 TEXT_ON_EDGE = "a text crosses a shape's edge"
 """What a Mermaid drawing says of a text that lies partly over a box, a circle or a polygon it draws: a label over a
