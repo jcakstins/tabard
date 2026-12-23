@@ -563,6 +563,25 @@ def test_a_figure_that_moves_whole_and_leaves_much_of_its_page_empty_says_so():
     assert said[0.25] == moved[0.25][: len(said[0.25])]
 
 
+def test_the_empty_part_of_a_page_says_how_to_be_rid_of_it():
+    """The original case: the problem said what happened and gave no way out, so a build that made problems fatal
+    could not be mended by reading it."""
+    brand = tb.Brand.load().replace({"page": {"empty": 0}})
+    for lines in range(5, 40, 2):
+        report = tb.Report("Figures", brand=brand)
+        report.add(
+            *(f"Line {n} of the text before the figure." for n in range(lines)),
+            tb.figure(Elastic(scales=True, tall=400), caption="Chart"),
+        )
+        gaps = [problem for problem in report.lint() if problem.what == "part of a page left empty"]
+        if gaps:
+            break
+    [gap] = gaps
+    assert "move the figure later in the text (after the next paragraph)" in gap.why
+    assert "make it shorter" in gap.why
+    assert "[page] empty" in gap.why
+
+
 @pytest.mark.parametrize("scales", [False, True], ids=["reads shorter", "too small shorter"])
 def test_a_figure_taller_than_its_page_is_drawn_whole_on_one_page(scales, tmp_path, painted):
     report = tb.Report("Figures")

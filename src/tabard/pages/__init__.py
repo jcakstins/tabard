@@ -1989,7 +1989,8 @@ def _gaps(
             GAP,
             f"page {page}, {build.figures[found['figure']][0]}",
             f"{room:.0f} of {whole:.0f} pt: the figure, {found['height']:.0f} pt with its caption, moved whole to page "
-            f"{pages[found['figure']]}",
+            f"{pages[found['figure']]}. To fill the page, move the figure later in the text (after the next paragraph) "
+            "or make it shorter; to allow the gap, set the kit's `[page] empty` higher (1 never reports it)",
         )
         for found, page, y in cast(list[tuple[dict[str, Any], int, float]], document.query(query))
         if page != pages[found["figure"]] and (room := foot - y) > empty(page)

@@ -39,6 +39,7 @@ The release workflow writes each release's section from the Conventional Commits
 
 ### Fixed
 
+- report: the "part of a page left empty" problem says how to be rid of it: move the figure later in the text (after the next paragraph), make it shorter, or set the kit's `[page] empty` higher
 - charts: a matplotlib axes legend hung outside its plot (`bbox_to_anchor` below it) is cut off by matplotlib's own layout: the problem now says to use `fig.legend(..., loc="outside lower center")`, and `tb.chart` and the charts guide show that and the layout engine's `set(wspace=, hspace=)` as the way to change spacing (`subplots_adjust` is ignored, `tight_layout` swaps the layout)
 - charts: the "content cut off at the figure's edge" problem of a matplotlib figure names the text that reaches outside (`y label "Steady start-of-dwell…"`, a title, a legend, a tick label) and the edge, one problem per text, not one number for the figure
 - charts: a matplotlib figure holding a lambda or a local function (a secondary axis converting with lambdas) is drawn, not `AttributeError: Can't get local object`; one that cannot be copied at all (a lock, an open file) is an `InvalidError` naming its caption and the cause
