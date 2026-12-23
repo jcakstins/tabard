@@ -624,3 +624,11 @@ def test_a_display_equation_is_a_picture_named_by_its_source_and_inline_maths_is
     assert [picture.attrib["descr"] for picture in pictures if picture is not None] == ["a^2 + b^2 = c^2"]
     assert "dot(epsilon) = A sigma^n" in all_text(Presentation(tmp_path / "talk.pptx"))
     assert [problem.what for problem in problems] == [INLINE_MATHS]
+
+
+def test_maths_in_a_caption_is_its_source_and_a_problem(tmp_path):
+    deck = tb.Deck("Talk")
+    deck.slide("Norton's law", tb.table([{"k": "v"}], caption="Strain rate is $dot(epsilon) = A sigma^n$ here."))
+    problems = deck.save(tmp_path / "talk.pptx")
+    assert [problem.what for problem in problems] == [INLINE_MATHS]
+    assert "dot(epsilon) = A sigma^n" in all_text(Presentation(tmp_path / "talk.pptx"))

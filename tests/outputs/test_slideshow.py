@@ -308,3 +308,11 @@ def test_a_chart_on_a_slide_comes_alive_in_its_layer_with_its_scripts_once(tmp_p
     assert re.search(r"\.layer \{[^}]*pointer-events: none", saved.css)
     assert re.search(r"\.layer \[data-live\] \{[^}]*pointer-events: auto", saved.css)
     assert [address for address in saved.addresses if not address.startswith(("#", "data:"))] == []
+
+
+def test_maths_in_a_figures_caption_is_its_source_in_the_text_copy(tmp_path):
+    deck = tb.Deck("Harbour pilots")
+    deck.slide("Tides", tb.figure(Labelled(), caption="Stops at $10^(-4)$ in the dry."))
+    deck.save(tmp_path / "d.html")
+    html = (tmp_path / "d.html").read_text(encoding="utf-8")
+    assert '<figcaption>Stops at <span class="math-source">10^(-4)</span> in the dry.</figcaption>' in html

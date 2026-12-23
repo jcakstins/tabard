@@ -55,18 +55,20 @@ fn is_price(source: &str, after: Option<&u8>) -> bool {
         || (crate::check_math(source).is_err() && !source.contains(['^', '_', '\\', '=']))
 }
 
-/// `text` with the `$` that opens a price escaped. The parser lets a `$` open maths when any non-space follows, so
-/// `a $5.50 and US$ 5` would read `5.50 and US` as maths; a pair that opens on a digit is maths only when it is not a
-/// price (`is_price`), and `10^5` is. Code and raw HTML are the parser's own events, so their `$` is never touched.
-fn prices_are_text(text: &str) -> std::borrow::Cow<'_, str> {
+/// `text` with the `$` that opens a price escaped, and where in the result each backslash was put. The parser lets a
+/// `$` open maths when any non-space follows, so `a $5.50 and US$ 5` would read `5.50 and US` as maths; a pair that
+/// opens on a digit is maths only when it is not a price (`is_price`), and `10^5` is. Code and raw HTML are the parser's
+/// own events, so their `$` is never touched.
+fn escape_prices(text: &str) -> (String, Vec<usize>) {
+    let mut current = text.to_owned();
+    let mut inserted = Vec::new();
     if !text
         .as_bytes()
         .windows(2)
         .any(|pair| pair[0] == b'$' && pair[1].is_ascii_digit())
     {
-        return text.into();
+        return (current, inserted);
     }
-    let mut current = text.to_owned();
     // each pass escapes one opener, and the pairing changes with it, so read again
     while let Some(at) = Parser::new_ext(&current, OPTIONS)
         .into_offset_iter()
@@ -81,8 +83,69 @@ fn prices_are_text(text: &str) -> std::borrow::Cow<'_, str> {
         })
     {
         current.insert(at, '\\');
+        for earlier in &mut inserted {
+            if *earlier >= at {
+                *earlier += 1;
+            }
+        }
+        inserted.push(at);
     }
-    if current == text { text.into() } else { current.into() }
+    (current, inserted)
+}
+
+/// `text` with the `$` that opens a price escaped (`escape_prices`).
+fn prices_are_text(text: &str) -> std::borrow::Cow<'_, str> {
+    let (current, inserted) = escape_prices(text);
+    if inserted.is_empty() {
+        text.into()
+    } else {
+        current.into()
+    }
+}
+
+/// The parts of the line of text `text`, each `(maths, text)`: the inline maths `$..$` (its Typst math source, checked
+/// like `check_math`) and the text between, exactly as written. Prices stay text (`$5 and $10`), as in
+/// [`parse_markdown`]; no other Markdown is read, so `*stars*` and `[brackets]` stay as typed.
+///
+/// # Errors
+///
+/// [`Error::Math`] naming the maths that is not an equation and the text around it, and [`Error::Markdown`] for a
+/// display equation (`$$..$$`).
+pub fn inline_maths(text: &str) -> Result<Vec<(bool, String)>, Error> {
+    let (escaped, inserted) = escape_prices(text);
+    let written = |from: usize, to: usize| -> String {
+        escaped[from..to]
+            .char_indices()
+            .filter(|(at, _)| !inserted.contains(&(from + at)))
+            .map(|(_, character)| character)
+            .collect()
+    };
+    let mut parts = Vec::new();
+    let mut at = 0;
+    for (event, range) in Parser::new_ext(&escaped, OPTIONS).into_offset_iter() {
+        match event {
+            Event::InlineMath(source) => {
+                crate::check_math(&source).map_err(|error| in_text(error, &escaped, &range))?;
+                let before = written(at, range.start);
+                if !before.is_empty() {
+                    parts.push((false, before));
+                }
+                parts.push((true, source.into_string()));
+                at = range.end;
+            }
+            Event::DisplayMath(_) => {
+                return Err(Error::Markdown(
+                    "a display equation `$$..$$` in text: make it a block with the `equation` function".to_owned(),
+                ));
+            }
+            _ => {}
+        }
+    }
+    let rest = written(at, escaped.len());
+    if !rest.is_empty() {
+        parts.push((false, rest));
+    }
+    Ok(parts)
 }
 
 /// The blocks of the Markdown (`CommonMark`) text `text`.

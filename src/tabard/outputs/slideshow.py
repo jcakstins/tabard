@@ -49,7 +49,7 @@ def write(
     markup = Markup(
         top=top_level(block for entry in slides for block in entry.blocks),
         first=3,
-        figure=lambda block: _figure_words(block, brand, content),
+        figure=lambda block, caption: _figure_words(block, brand, content, caption),
         image=_image_words,
     )
     sections = []
@@ -115,21 +115,19 @@ def _copy(entry: Slide, markup: Markup) -> str:
     return f"<h2>{_escape(entry.title)}</h2>{markup.blocks(entry.blocks)}"
 
 
-def _figure_words(block: FigureBlock, brand: Brand, width: float) -> str:
-    """A figure in words: the values it shows as a table when it gives them, else the text it draws; its caption."""
+def _figure_words(block: FigureBlock, brand: Brand, width: float, caption: str) -> str:
+    """A figure in words under its `<figcaption>`: the values it shows as a table when it gives them, else its text."""
     drawing = block.source.draw(brand, "light", "slide", width, None)
     words = (
         "".join(f"<p>{_escape(text)}</p>" for text in svg_text(drawing.svg))
         if drawing.data is None
         else data_table(drawing.data)
     )
-    caption = "" if block.caption is None else f"<figcaption>{_escape(block.caption)}</figcaption>"
     return f"<figure>{words}{caption}</figure>"
 
 
-def _image_words(block: Image) -> str:
-    """An image in words: what it shows, and its caption."""
-    caption = "" if block.caption is None else f"<figcaption>{_escape(block.caption)}</figcaption>"
+def _image_words(block: Image, caption: str) -> str:
+    """An image in words: what it shows, and its `caption` (a `<figcaption>`, or nothing)."""
     return f"<figure><p>{_escape(block.alt)}</p>{caption}</figure>"
 
 

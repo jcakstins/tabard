@@ -11,6 +11,7 @@ what the extras `charts`, `diagrams` and `mermaid` install).
                                              bold, ascender, descender, units_per_em, math)
     installed(family, folders)            -> (path, ...): the installed font files holding the family
     parse_markdown(text)                  -> (MdNode, ...)
+    inline_maths(text)                    -> ((is_maths, text), ...)
     picture(svg, fonts, ppi)              -> Picture: .svg (its text as outlines), .png (drawn from it)
     ink(svg)                              -> (left, top, right, bottom): where the SVG's ink is, as shares of its size
     gif(frames, delays_ms, fonts, ppi)    -> an animated GIF of SVG frames, looping
@@ -71,6 +72,7 @@ __all__ = [
     "gif",
     "has_v8",
     "ink",
+    "inline_maths",
     "installed",
     "layout_graph",
     "mathml",
@@ -209,6 +211,20 @@ def parse_markdown(text: str) -> tuple[MdNode, ...]:
         The block nodes, in order.
     """
     return tuple(_tree(node) for node in _core.parse_markdown(text))
+
+
+def inline_maths(text: str) -> tuple[tuple[bool, str], ...]:
+    """The parts of the line of text `text`: each inline `$..$` (its Typst math source, checked) and the text between,
+    as written (no other Markdown is read; a price such as `$5 and $10` stays text).
+
+    Returns:
+        Each part as (is maths, text), in order.
+
+    Raises:
+        MathError: a `$..$` that is not maths tabard draws.
+        MarkdownError: a display equation `$$..$$`.
+    """
+    return tuple(_core.inline_maths(text))
 
 
 def _tree(node: tuple[str, str, dict[str, str | int | bool], list[Any]]) -> MdNode:

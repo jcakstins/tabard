@@ -1759,3 +1759,41 @@ def test_a_wide_table_taller_than_a_page_is_a_problem_naming_it(rows, problems):
     found = [p for p in report.lint() if p.what.startswith("block across")]
     assert [p.what for p in found] == problems
     assert all("table 'Tests'" in p.where and "wide=True" in p.why for p in found)
+
+
+def captioned_block(kind: str, caption: str) -> Any:
+    """A figure, an image or a table with `caption`, numbered `x` (`@fig:x` or `@tbl:x` names it)."""
+    if kind == "figure":
+        fig, ax = tb.chart()
+        ax.plot([1, 2, 3], [1, 4, 9])
+        return tb.figure(fig, caption=caption, label="fig:x")
+    if kind == "image":
+        return tb.image(
+            Path(__file__).parent / "outputs" / "photo.svg", alt="A harbour", caption=caption, label="fig:x"
+        )
+    return tb.table([{"k": "v"}], caption=caption, label="tbl:x")
+
+
+@pytest.mark.parametrize("kind", ["figure", "image", "table"])
+def test_maths_in_a_caption_is_set_as_maths_and_its_reference_is_resolved(kind, tmp_path, pdf_text):
+    """The original case: `$10^(-4)$` in a figure's caption was printed as typed, with no problem, while `@fig:x` in the
+    same caption resolved."""
+    ref = "@tbl:x" if kind == "table" else "@fig:x"
+    report = tb.Report("Reproduction", layout="report-plain")
+    report.add(
+        "## A section",
+        "Some text before it.",
+        captioned_block(kind, f"The scale stops at $10^(-4)$ and $Z$ is the factor of {ref}."),
+    )
+    assert report.save(tmp_path / "x.pdf", tmp_path / "x.png") == []
+    shown = pdf_text(tmp_path / "x.pdf")
+    assert "$" not in shown
+    assert "^" not in shown
+    assert ("Table 1" if kind == "table" else "Fig. 1") in shown
+
+
+def test_a_caption_with_a_price_keeps_its_dollar_signs(tmp_path, pdf_text):
+    report = tb.Report("Prices", layout="report-plain")
+    report.add(captioned_block("table", "Costs $5 and $10 a head."))
+    assert report.save(tmp_path / "p.pdf") == []
+    assert "Costs $5 and $10 a head." in pdf_text(tmp_path / "p.pdf")

@@ -1101,6 +1101,18 @@ A paper needs equations, a bibliography and "see Eq. (1)". Decided:
   sits on the baseline by approximation.
 - **The math font is a kit role** (`[fonts] math`; STIX Two Math, OFL, in the built-in theme). A kit that names a font with
   no OpenType MATH table is a `BrandError`, with no silent fallback: Typst would draw wrong glyph sizes.
+- **A caption reads inline maths and references, nothing else of Markdown (2026-12-23).** A figure's, image's or table's
+  caption is a string like any other, and the guides say `$..$` in a string is inline maths; it was printed as typed. Every
+  writer now sets the caption from its runs (`blocks.caption_runs`: text, maths, and the references `refs.resolve` writes
+  out), as it sets a paragraph: Typst (`pages/blocks.typ`), HTML (MathML), Word (the equation's picture inline) and
+  PowerPoint (the source, and the `INLINE_MATHS` problem). Only the maths is split out of the string, in the core
+  (`inline_maths`, which shares `parse_markdown`'s rule for prices), because a caption is plain text everywhere else: a
+  default table cell reads no Markdown, and `*stars*`, `[brackets]` and `` `ticks` `` in a caption (`p < 0.05*`, `[1]`) must
+  stay as typed. Full inline Markdown (`markdown=True` on a table) would read them. The caption keeps its runs
+  (`blocks.Caption`, a `str` as `Cell` is) from the call that makes it, so maths that is not maths is refused where the caption
+  is given, and the numbering ("Figure 1.") and the references do not read the text twice. A citation in a caption stays plain
+  text, as it was. A caption without a `$` or a `@` reads as it always did: every caption in the examples, the docs and the
+  tests was compared before and after.
 - **Proof and slide HTML** (`outputs.proof`, `outputs.slideshow`) show a math run as its source in a `math-source` span:
   they have no resolver and no equation font in their own markup.
 - **Deck and Document refuse citations, labels and `tb.references()`** (`InvalidError`): numbering needs a flowing report.

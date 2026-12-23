@@ -43,6 +43,9 @@ grouped and spelled `e q`, since a run of letters is a name), `sqrt(3/2 s)`, `in
 - A fraction takes the one term before `/` and the one after it, so a numerator or denominator of more than one term
   needs its own brackets: `(sigma_i (0)) / E_i` is σ_i(0) over E_i. `sigma_i (0) / E_i` divides only the `(0)`
   (σ_i times 0 over E_i), and `sigma_i(0) / E_i` reads `(0)` as part of the subscript (σ with subscript i(0)).
+- A caption reads `$..$` and `@fig:name` too (`tb.figure(fig, caption="Stops at $10^(-4)$, as in @fig:x.")`), for a figure, an
+  image and a table, in every output; nothing else of Markdown, so `*stars*` and `[brackets]` stay as typed. In PowerPoint the
+  maths shows its source and is reported, as inline maths does there.
 - `tb.equation(source, label=None)` is a display equation, centred, with its number at the right margin when it has a
   label.
 - Only maths is read: `#`, a function Typst's math does not define (`read`, `image`, `text`), a source over 4096 bytes

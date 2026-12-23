@@ -26,6 +26,7 @@ from .layouts import Layout
 __all__ = [
     "MARKERS",
     "Block",
+    "Caption",
     "Card",
     "Citation",
     "CodeBlock",
@@ -52,6 +53,7 @@ __all__ = [
     "Xref",
     "as_block",
     "caption_runs",
+    "captioned",
     "card",
     "cell",
     "cell_look",
@@ -416,17 +418,47 @@ def _refs(text: str, style: Run) -> Iterator[Run]:
         yield replace(style, text=text[at:])
 
 
+class Caption(str):
+    """A caption's text with its runs, as `caption_runs` reads them: a `str`, so it names, keys and compares as the
+    text its writer gave (`$..$` included), and the runs are what every writer sets."""
+
+    runs: tuple[Run, ...]
+
+    def __new__(cls, text: str, runs: tuple[Run, ...]) -> Self:
+        """A caption of `text` whose runs are `runs`."""
+        made = super().__new__(cls, text)
+        made.runs = runs
+        return made
+
+
 def caption_runs(caption: str) -> tuple[Run, ...]:
-    """The runs of a caption: its text, each citation and cross-reference a run of its own that marks it, as in a
-    paragraph.
+    """The runs of a caption: its text, each inline equation `$..$` a run of maths, each citation and
+    cross-reference a run of its own that marks it, as in a paragraph. No other Markdown is read: `*stars*` and
+    `[brackets]` stay as typed, as in a table's cells.
 
     Returns:
         The runs, in order.
 
     Raises:
         InvalidError: a `[@` that starts no citation.
+        MathError: a `$..$` that is not maths tabard draws.
     """
-    return tuple(_refs(caption, Run("")))
+    if isinstance(caption, Caption):
+        return caption.runs
+    return tuple(
+        run
+        for is_maths, part in engine.inline_maths(caption)
+        for run in ((Run(part, math=True),) if is_maths else _refs(part, Run("")))
+    )
+
+
+def captioned(caption: str | None) -> Caption | None:
+    """`caption` read (`caption_runs`), now, so a caption that cannot be read is refused where it is given.
+
+    Returns:
+        The caption with its runs; None for None.
+    """
+    return None if caption is None else Caption(caption, caption_runs(caption))
 
 
 def _cited(part: str) -> tuple[str, str | None]:
@@ -630,7 +662,8 @@ def table(
     ("£1,608.00", "-€3.50", "$12k") among them; a totals row is a last row of
     `cell(..., strong=True)`. With `markdown=True` each cell is one paragraph of inline Markdown (`**strong**`,
     `*emphasis*`, `` `code` ``, `[link](https://...)`), drawn as runs; a column of numbers still aligns by the text
-    without marks. A `label="tbl:visits"` numbers the table (its caption starts "Table 1.") and lets the text refer to
+    without marks. A caption reads `$..$` as inline maths and `@fig:name` as a reference, as a paragraph does (no other
+    Markdown). A `label="tbl:visits"` numbers the table (its caption starts "Table 1.") and lets the text refer to
     it as `@tbl:visits`. `wide=True` makes it span every column of a report set in columns (`Report(columns=2)`); in one
     column it changes nothing.
 
@@ -645,6 +678,7 @@ def table(
         InvalidError: no rows; rows of mixed shapes or lengths; `columns=` missing for lists, or naming a key the
             rows lack; with `markdown=True`, a cell that is more than one paragraph of inline Markdown (a list, a
             heading, a quote); a `label` that is not `tbl:` and a name.
+        MathError: a `$..$` in the caption that is not maths tabard draws.
     """
     to_dict = getattr(rows, "to_dict", None)
     records = to_dict("records") if callable(to_dict) else rows
@@ -671,7 +705,7 @@ def table(
     return Table(
         names,
         tuple(tuple(_text(value, markdown=markdown) for value in row) for row in cells),
-        caption,
+        captioned(caption),
         _label(label, "tbl"),
         wide,
     )
@@ -720,7 +754,8 @@ def figure(
 ) -> FigureBlock:
     """A figure, with an optional caption: a chart (an Altair chart, a Vega-Lite spec as a dict, a matplotlib or
     seaborn figure), a `Diagram`, or anything with `draw(brand, mode, medium, width_pt, height_pt=None)`, which the
-    document calls with the width of the place the figure lands in and, where the place has one, its height. A
+    document calls with the width of the place the figure lands in and, where the place has one, its height.
+    A caption reads `$..$` as inline maths and `@fig:name` as a reference, as a paragraph does (no other Markdown). A
     `label="fig:mesh"` numbers the figure (its caption starts "Figure 1.") and lets the text refer to it as
     `@fig:mesh`. `wide=True` makes it span every column of a report set in columns (`Report(columns=2)`), as a
     journal's wide figure; in one column it changes nothing.
@@ -736,6 +771,7 @@ def figure(
     Raises:
         TypeError: `source` cannot draw itself.
         InvalidError: a chart reads its data from a URL; a `label` that is not `fig:` and a name.
+        MathError: a `$..$` in the caption that is not maths tabard draws.
     """
     drawn = _figure(source, caption)
     if drawn is None:
@@ -744,7 +780,7 @@ def figure(
             "matplotlib figure, a Diagram or anything with draw(brand, mode, medium, width_pt, height_pt=None), not "
             f"{type(source).__name__}; for rows of values use table(rows), for an image file use image(path, alt=...)"
         )
-    return FigureBlock(drawn, caption, _label(label, "fig"), wide)
+    return FigureBlock(drawn, captioned(caption), _label(label, "fig"), wide)
 
 
 def _figure(source: object, caption: str | None = None) -> Figure | None:
@@ -786,13 +822,14 @@ def image(
     Raises:
         InvalidError: no such file, a kind of file other than those, blank `alt`, or a `label` that is not `fig:` and
             a name.
+        MathError: a `$..$` in the caption that is not maths tabard draws.
     """
     file = Path(path)
     if file.suffix.lower() not in IMAGE_SUFFIXES:
         raise InvalidError(unknown("image suffix", file.suffix, IMAGE_SUFFIXES))
     if not file.is_file():
         raise InvalidError(f"image: no file at {file}")
-    return Image(file, words("alt", alt), caption, _label(label, "fig"), wide)
+    return Image(file, words("alt", alt), captioned(caption), _label(label, "fig"), wide)
 
 
 @dataclass(frozen=True)
@@ -1059,7 +1096,7 @@ def with_notes(runs: Iterable[Run]) -> Iterator[Run]:
 
 def math_in(block: "Block | Prose") -> Iterator[tuple[str, bool]]:
     """Every equation `block` holds, nested ones included, as (source, display): its display equations, and the inline
-    maths of its prose and its Markdown cells.
+    maths of its prose, its Markdown cells and its captions.
 
     Yields:
         Each, in order.
@@ -1075,11 +1112,20 @@ def math_in(block: "Block | Prose") -> Iterator[tuple[str, bool]]:
                 for run in with_notes(cell_runs(cell))
                 if run.math
             )
+            yield from _caption_maths(block.caption)
+        case FigureBlock() | Image():
+            yield from _caption_maths(block.caption)
         case Columns():
             for item in block.items:
                 yield from math_in(item)
         case _:
             yield from ((run.text, False) for item in prose(block) for run in with_notes(item.runs) if run.math)
+
+
+def _caption_maths(caption: str | None) -> Iterator[tuple[str, bool]]:
+    """The inline maths of a caption, as `math_in` gives it."""
+    if caption is not None:
+        yield from ((run.text, False) for run in caption_runs(caption) if run.math)
 
 
 LEADS_INTO = (Table, FigureBlock, Image, Equation)

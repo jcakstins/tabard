@@ -922,7 +922,7 @@ def _parts(figure: "Plotted", points: float) -> list[_Part]:
         are the legend's, not parts).
     """
     from matplotlib.axes import Axes
-    from matplotlib.axis import Axis
+    from matplotlib.axis import Axis, XAxis, YAxis
     from matplotlib.backends.backend_agg import FigureCanvasAgg
     from matplotlib.legend import Legend
     from matplotlib.text import Text
@@ -936,8 +936,8 @@ def _parts(figure: "Plotted", points: float) -> list[_Part]:
     kinds = {
         id(text): kind
         for kind, texts in [
-            ("x label", [axis.label for axis in axises if axis.axis_name == "x"]),
-            ("y label", [axis.label for axis in axises if axis.axis_name == "y"]),
+            ("x label", [axis.label for axis in axises if isinstance(axis, XAxis)]),
+            ("y label", [axis.label for axis in axises if isinstance(axis, YAxis)]),
             ("title", [ax.title for ax in axes]),
             ("offset text", [axis.get_offset_text() for axis in axises]),
         ]

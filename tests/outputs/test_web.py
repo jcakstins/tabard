@@ -15,6 +15,7 @@ import urllib.parse
 import xml.etree.ElementTree as ElementTree
 import zlib
 from pathlib import Path
+from typing import Any
 
 import altair as alt
 import pytest
@@ -511,3 +512,22 @@ def test_a_report_in_one_column_has_no_columns_in_its_page(tmp_path, page):
     saved = page(tmp_path / "report.html")
     assert "column-count" not in saved.css
     assert saved.having("data-wide", "") == []
+
+
+@pytest.mark.parametrize("kind", ["figure", "table"])
+def test_maths_in_a_caption_is_mathml_in_the_page(kind, page, tmp_path):
+    """The original case: `$10^(-4)$` in a caption was text with its dollar signs."""
+    block: Any
+    if kind == "figure":
+        fig, ax = tb.chart()
+        ax.plot([1, 2, 3], [1, 4, 9])
+        block, tag = tb.figure(fig, caption="Stops at $10^(-4)$ in @fig:x.", label="fig:x"), "figcaption"
+    else:
+        block, tag = tb.table([{"k": "v"}], caption="Stops at $10^(-4)$ in @tbl:x.", label="tbl:x"), "caption"
+    report = tb.Report("Reproduction")
+    report.add(block)
+    report.save(tmp_path / "x.html")
+    [caption] = page(tmp_path / "x.html").all(tag)
+    assert [math.find(f"{MATH}msup") is not None for math in caption.iter(f"{MATH}math")] == [True]
+    assert "$" not in "".join(caption.itertext())
+    assert "".join(caption.itertext()).endswith(" in " + ("Fig. 1." if kind == "figure" else "Table 1."))

@@ -24,6 +24,7 @@ from ..blocks import (
     POINTS_PER_MM,
     SVG_UNITS,
     Block,
+    Caption,
     Card,
     CodeBlock,
     Columns,
@@ -44,6 +45,7 @@ from ..blocks import (
     Run,
     Table,
     Text,
+    caption_runs,
     cell_look,
     cell_runs,
     math_in,
@@ -407,15 +409,16 @@ def mathml(brand: Brand, blocks: Sequence[Block]) -> Maths:
 
 class Markup:
     """Blocks as semantic HTML. A document's top Markdown heading is `<h{first}>` and lower ones step down from it; a
-    writer says how a figure and an image appear (inline SVG, or what they show in words)."""
+    writer says how a figure and an image appear (inline SVG, or what they show in words), given the `<figcaption>`
+    the block's caption makes."""
 
     def __init__(
         self,
         *,
         top: int,
         first: int,
-        figure: Callable[[FigureBlock], str],
-        image: Callable[[Image], str],
+        figure: Callable[[FigureBlock, str], str],
+        image: Callable[[Image, str], str],
         downloads: bool = False,
         maths: Maths | None = None,
         spanning: bool = False,
@@ -512,11 +515,17 @@ class Markup:
 
     @block.register
     def _(self, block: FigureBlock) -> str:
-        return self._figure(block)
+        return self._figure(block, self._caption(block.caption))
 
     @block.register
     def _(self, block: Image) -> str:
-        return self._image(block)
+        return self._image(block, self._caption(block.caption))
+
+    def _caption(self, caption: str | None) -> str:
+        """`caption` as a `<figcaption>`, its inline maths as the page draws maths (MathML, or its source)."""
+        if caption is None:
+            return ""
+        return f"<figcaption>{_runs(caption_runs(caption), self._maths, self._notes)}</figcaption>"
 
     @block.register
     def _(self, block: Equation) -> str:
@@ -556,7 +565,7 @@ class Markup:
 def _table(block: Table, maths: Maths, notes: list[Footnote]) -> str:
     """`block` as a `<table>`, its caption inside it."""
     numeric = block.numeric
-    caption = "" if block.caption is None else f"<caption>{_escape(block.caption)}</caption>"
+    caption = "" if block.caption is None else f"<caption>{_runs(caption_runs(block.caption), maths, notes)}</caption>"
     head = "".join(
         f'<th scope="col"{_number(numeric[index])}>{_escape(name)}</th>' for index, name in enumerate(block.columns)
     )
@@ -584,7 +593,9 @@ def data_table(data: DataTable, *, downloads: bool = False) -> str:
         The table, as markup.
     """
     name = "Data" if data.title is None else f"Data: {data.title}"
-    block = Table(data.columns, data.rows, data.title)
+    block = Table(
+        data.columns, data.rows, None if data.title is None else Caption(data.title, (Run(data.title),))
+    )  # as given
     table = _table(block, Maths(), []) + (download(block) if downloads else "")
     return f'<div class="chart-data" tabindex="0" role="region" aria-label="{_escape(name)}">{table}</div>'
 

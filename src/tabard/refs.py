@@ -21,6 +21,7 @@ from .blocks import (
     CITATION,
     CROSS_REFERENCE,
     Block,
+    Caption,
     Card,
     Cell,
     Citation,
@@ -311,11 +312,22 @@ def _each_run[B: (Block | Prose)](block: B, change: Callable[[tuple[Run, ...]], 
     return block
 
 
-def _caption(caption: str | None, change: Callable[[tuple[Run, ...]], tuple[Run, ...]]) -> str | None:
-    """A caption with `change` applied to its runs, read back as text: a caption is one plain line."""
+def _caption(caption: str | None, change: Callable[[tuple[Run, ...]], tuple[Run, ...]]) -> Caption | None:
+    """A caption with `change` applied to its runs: plain text, as a caption always was, and its inline maths."""
     if caption is None:
         return None
-    return "".join(run.text for run in change(caption_runs(caption)))
+    return _joined(change(caption_runs(caption)))
+
+
+def _joined(runs: tuple[Run, ...]) -> Caption:
+    """`runs` as a caption: each run plain text or maths (a citation's style marks are left off), its text as it was
+    typed, `$..$` round each equation.
+
+    Returns:
+        The caption.
+    """
+    plain = tuple(Run(run.text, math=run.math) for run in runs)
+    return Caption("".join(f"${run.text}$" if run.math else run.text for run in plain), plain)
 
 
 def _cell(cell: str, change: Callable[[tuple[Run, ...]], tuple[Run, ...]]) -> str:
@@ -352,8 +364,9 @@ class _Rewrite:
         assert isinstance(changed, Block)  # noqa: S101  (a block stays one)
         if isinstance(changed, FigureBlock | Image | Table) and changed.label is not None:
             kind, number = changed.label.partition(":")[0], self.numbers[changed.label]
-            caption = f"{CAPTION[kind]} {number}." + (f" {changed.caption}" if changed.caption else "")
-            return replace(changed, caption=caption)
+            prefix = (Run(f"{CAPTION[kind]} {number}."),)
+            rest = (Run(" "), *caption_runs(changed.caption)) if changed.caption else ()
+            return replace(changed, caption=_joined(prefix + rest))
         return changed
 
     def runs(self, runs: tuple[Run, ...]) -> tuple[Run, ...]:

@@ -16,7 +16,7 @@ import xml.etree.ElementTree as ElementTree
 from collections.abc import Sequence
 from html.parser import HTMLParser
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 import altair as alt
 import pytest
@@ -836,7 +836,7 @@ def test_a_matplotlib_figure_holding_a_lambda_is_drawn(tmp_path):
     get local object`."""
     fig, ax = tb.chart()
     ax.plot([1, 2, 3], [1, 4, 9])
-    ax.secondary_xaxis("top", functions=(lambda x: 2 * x, lambda x: x / 2))
+    ax.secondary_xaxis("top", functions=(lambda x: 2 * cast(Any, x), lambda x: cast(Any, x) / 2))
     report = tb.Report("Reproduction", layout="report-plain")
     report.add("## A section", tb.figure(fig, caption="A caption.", label="fig:x"))
     assert report.save(tmp_path / "x.pdf", tmp_path / "x.png") == []
@@ -846,7 +846,7 @@ def test_a_matplotlib_figure_holding_a_lambda_is_drawn(tmp_path):
 def test_a_matplotlib_figure_that_cannot_be_copied_is_refused_naming_its_caption_and_the_cause():
     fig, ax = tb.chart()
     ax.plot([1, 2, 3], [1, 4, 9])
-    ax.guard = threading.Lock()  # an attribute no copy can take
+    cast(Any, ax).guard = threading.Lock()  # an attribute no copy can take
     block = tb.figure(fig, caption="Stress over time")
     with pytest.raises(tb.errors.InvalidError, match=r"(?s)'Stress over time'.*lock"):
         block.source.draw(tb.Brand.load(), "light", "page", 440, None)
@@ -1075,7 +1075,7 @@ def labelled(texts: Sequence[tuple[float, float, str]], key: str | None) -> Any:
     for x, y, words in texts:
         ax.text(x, y, words, va="top")
     if key:
-        ax.legend(loc=key)
+        ax.legend(loc=cast(Any, key))
     return fig
 
 

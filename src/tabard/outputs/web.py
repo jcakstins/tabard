@@ -66,13 +66,14 @@ def write(
         maths=maths,
         top=top_level((*summary, *blocks)),
         first=2,
-        figure=lambda block: _figure(
+        figure=lambda block, caption: _figure(
             block,
             brand,
             modes,
             measure if block.wide or any(block is part for part in summary) else column,
             next(figures),
             live,
+            caption,
         ),
         image=_image,
         downloads=True,
@@ -283,9 +284,11 @@ def _art(pieces: Sequence[Art], brand: Brand, grounds: Mapping[str, str], paper:
     return "".join(layers)
 
 
-def _figure(block: FigureBlock, brand: Brand, modes: Sequence[str], width: float, number: int, live: list[str]) -> str:
-    """A figure drawn `width` points wide in each of the brand's modes, inline, its ids its own; and its caption. The
-    scripts its drawings ask the page to run go into `live`.
+def _figure(
+    block: FigureBlock, brand: Brand, modes: Sequence[str], width: float, number: int, live: list[str], caption: str
+) -> str:
+    """A figure drawn `width` points wide in each of the brand's modes, inline, its ids its own, under `caption` (a
+    `<figcaption>`, or nothing). The scripts its drawings ask the page to run go into `live`.
 
     Returns:
         The figure, as markup.
@@ -297,14 +300,12 @@ def _figure(block: FigureBlock, brand: Brand, modes: Sequence[str], width: float
         svg = inline_svg(drawing.svg, f"f{number}-{mode}-", {"class": "drawing"})
         drawings += f'<div class="for-{mode}">{svg}</div>'
         data = "" if drawing.data is None else data_table(drawing.data, downloads=True)  # the same in every mode: once
-    caption = "" if block.caption is None else f"<figcaption>{_escape(block.caption)}</figcaption>"
     return f'<figure class="figure">{drawings}{data}{caption}</figure>'
 
 
-def _image(block: Image) -> str:
-    """An image inside the page, with the text that stands in for it, and its caption."""
+def _image(block: Image, caption: str) -> str:
+    """An image inside the page, with the text that stands in for it, under `caption` (a `<figcaption>`, or nothing)."""
     source = data_uri(MEDIA_TYPES[block.path.suffix.lower()], block.path.read_bytes())
-    caption = "" if block.caption is None else f"<figcaption>{_escape(block.caption)}</figcaption>"
     return f'<figure class="image"><img src="{source}" alt="{_escape(block.alt)}">{caption}</figure>'
 
 

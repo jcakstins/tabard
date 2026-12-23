@@ -2,7 +2,7 @@
 //! refusals.
 
 use proptest::prelude::*;
-use tabard::{Attr, Error, Node, parse_markdown};
+use tabard::{Attr, Error, Node, inline_maths, parse_markdown};
 
 /// A node of `kind` with `children`.
 fn node(kind: &'static str, children: Vec<Node>) -> Node {
@@ -500,5 +500,88 @@ fn a_footnote_that_is_unused_repeated_or_nested_is_refused_naming_it() {
                 .any(|label| message.contains(label)),
             "{name}: {message}"
         );
+    }
+}
+
+/// A part of a line of text: text as written.
+fn written(text: &str) -> (bool, String) {
+    (false, text.to_owned())
+}
+
+/// A part of a line of text: maths with this source.
+fn maths(source: &str) -> (bool, String) {
+    (true, source.to_owned())
+}
+
+#[test]
+fn a_line_splits_into_its_inline_maths_and_the_text_between_as_written() {
+    let rows = [
+        ("no maths", "A caption.", vec![written("A caption.")]),
+        ("nothing", "", vec![]),
+        (
+            "maths between words",
+            "a $x^2$ b",
+            vec![written("a "), maths("x^2"), written(" b")],
+        ),
+        ("maths alone", "$2x$", vec![maths("2x")]),
+        ("two", "$a$ and $b$", vec![maths("a"), written(" and "), maths("b")]),
+        (
+            "prices stay text",
+            "costs $5 and $10",
+            vec![written("costs $5 and $10")],
+        ),
+        (
+            "a price before maths",
+            "$5 and $x$ here",
+            vec![written("$5 and "), maths("x"), written(" here")],
+        ),
+        (
+            "maths from a digit",
+            "lives $10^5$ h",
+            vec![written("lives "), maths("10^5"), written(" h")],
+        ),
+        (
+            "Markdown is not read",
+            "*stars* and [brackets] and `code`",
+            vec![written("*stars* and [brackets] and `code`")],
+        ),
+        (
+            "maths in emphasis is still maths, the marks stay as typed",
+            "*$x$*",
+            vec![written("*"), maths("x"), written("*")],
+        ),
+        ("maths in code is code", "`$x$`", vec![written("`$x$`")]),
+        (
+            "text around maths keeps its characters",
+            "é $x$ ü \\ ∑",
+            vec![written("é "), maths("x"), written(" ü \\ ∑")],
+        ),
+    ];
+    for (name, line, expected) in rows {
+        assert_eq!(inline_maths(line), Ok(expected), "{name}");
+    }
+}
+
+#[test]
+fn maths_in_a_line_is_checked_like_any_equation_and_a_display_equation_is_refused() {
+    for (line, named) in [("a $#read(\"x\")$ b", "#"), ("$read(\"x\")$", "read")] {
+        match inline_maths(line) {
+            Err(Error::Math(message)) => assert!(message.contains(named), "{line}: {message}"),
+            other => unreachable!("{line}: {other:?}"),
+        }
+    }
+    assert!(matches!(inline_maths("a $$x$$ b"), Err(Error::Markdown(_))));
+}
+
+proptest! {
+    #[test]
+    fn a_line_without_a_dollar_is_one_part_as_written(line in "[^$]{1,40}") {
+        prop_assert_eq!(inline_maths(&line), Ok(vec![written(&line)]));
+    }
+
+    #[test]
+    fn any_line_splits_or_is_refused_as_maths(line in any::<String>()) {
+        let parts = inline_maths(&line);
+        prop_assert!(matches!(parts, Ok(_) | Err(Error::Markdown(_) | Error::Math(_))), "{parts:?}");
     }
 }

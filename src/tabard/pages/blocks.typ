@@ -49,12 +49,6 @@
   })
 }
 
-// A caption under what it names (a figure, an image); `over`: above it (a table), kept with what follows it.
-#let caption(words, id: none, over: false) = if words != none {
-  let said = located(id, "caption", text(size: pt(style.text.caption_size), fill: rgb(style.text.muted), words))
-  if over { block(below: pt(space.cell), sticky: true, said) } else { block(above: pt(space.cell), said) }
-}
-
 // --- prose -------------------------------------------------------------------------------------------------------------
 
 #let maths(source, display: false) = math.equation(eval(source, mode: "math"), block: display)
@@ -74,6 +68,13 @@
 #let runs(items) = items.map(r => if r.footnote != none {
   footnote(r.footnote.map(words => runs(words)).join(parbreak()))
 } else { run(r) }).join()
+
+// A caption under what it names (a figure, an image); `over`: above it (a table), kept with what follows it. `words`: its
+// runs, text and inline maths.
+#let caption(words, id: none, over: false) = if words != none {
+  let said = located(id, "caption", text(size: pt(style.text.caption_size), fill: rgb(style.text.muted), runs(words)))
+  if over { block(below: pt(space.cell), sticky: true, said) } else { block(above: pt(space.cell), said) }
+}
 
 // `depth`: how many lists enclose `item`, which picks a bullet list's marker (`blocks.MARKERS`, the one every writer draws:
 // Typst's own default second marker is a glyph the kits' fonts lack, and its own depth skips numbered lists)

@@ -17,7 +17,7 @@ mod _core {
     #[pymodule_export]
     use super::{
         Document, bibliography_keys, check_math, citation_styles, cite, equations, font_characters, font_info, gif,
-        ink, installed, mathml, measure, parse_markdown, picture, preview, typeset, uncovered, web_font,
+        ink, inline_maths, installed, mathml, measure, parse_markdown, picture, preview, typeset, uncovered, web_font,
     };
 }
 
@@ -229,6 +229,12 @@ fn tuple(py: Python<'_>, node: tabard::Node) -> PyResult<Bound<'_, PyTuple>> {
         .map(|child| tuple(py, child))
         .collect::<PyResult<Vec<_>>>()?;
     (node.kind, node.text, attrs, children).into_pyobject(py)
+}
+
+/// The parts of the line of text `text`, each `(maths, text)`: its inline maths and the text between, as written.
+#[pyfunction]
+pub(crate) fn inline_maths(py: Python<'_>, text: &str) -> PyResult<Vec<(bool, String)>> {
+    tabard::inline_maths(text).map_err(|error| error::raised(py, &error))
 }
 
 /// Raises `MathError` unless `source` is an equation in Typst math syntax.

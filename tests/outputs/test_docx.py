@@ -1207,3 +1207,18 @@ def test_an_inline_equation_picture_holds_its_ink_and_no_more(tmp_path):
         assert box is not None
         assert box[1] <= 2
         assert picture.height - box[3] <= 2
+
+
+def test_maths_in_a_caption_is_a_picture_in_the_caption_paragraph(tmp_path):
+    report = tb.Report("Creep")
+    report.add(tb.table([{"k": "v"}], caption="Rate $x$ and $dot(epsilon)_m$ in the dry."))
+    report.save(tmp_path / "creep.docx")
+    with zipfile.ZipFile(tmp_path / "creep.docx") as package:
+        body = ElementTree.fromstring(package.read("word/document.xml"))  # noqa: S314  (our own output)
+    [caption] = [
+        paragraph
+        for paragraph in body.iter(f"{W}p")
+        if any(style.get(f"{W}val") == "Caption" for style in paragraph.iter(f"{W}pStyle"))
+    ]
+    assert len(list(caption.iter(f"{W}drawing"))) == 2
+    assert "$" not in "".join(caption.itertext())

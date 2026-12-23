@@ -37,6 +37,7 @@ from ..blocks import (
     Slide,
     Table,
     Text,
+    caption_runs,
     cell_look,
     cell_runs,
     prose,
@@ -1063,7 +1064,7 @@ class _Tree:
         deck = self.deck
         style = _Style("body", deck.text.caption_size, deck.text.muted, REGULAR, deck.text.line_spacing)
         self.shape(
-            "caption", placed.caption, body=deck.text_body(deck.words((Run(words),), style, self.part, before=0))
+            "caption", placed.caption, body=deck.text_body(deck.words(caption_runs(words), style, self.part, before=0))
         )
 
     def boxed(self, placed: Placed, name: str, colors: tuple[str, str], paragraphs: str) -> None:

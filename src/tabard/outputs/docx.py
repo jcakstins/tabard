@@ -37,6 +37,7 @@ from ..blocks import (
     Run,
     Table,
     Text,
+    caption_runs,
     cell_look,
     cell_runs,
     points,
@@ -830,7 +831,7 @@ class _Report:
             return ""
         caption = self.named["Caption"]
         return self.words(
-            (Run(words),),
+            caption_runs(words),
             caption.look,
             before=0 if kept else caption.before,
             over=over,

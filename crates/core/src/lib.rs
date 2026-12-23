@@ -24,7 +24,7 @@ pub use citations::{
 };
 pub use error::Error;
 pub use fonts::{FontInfo, font_characters, font_info, installed, uncovered, web_font};
-pub use markdown::{Attr, Node, parse_markdown};
+pub use markdown::{Attr, Node, inline_maths, parse_markdown};
 pub use math::{MAX_MATH_BYTES, Mathml, check_math, equations, mathml};
 pub use picture::{Picture, ink, picture};
 pub use preview::preview;

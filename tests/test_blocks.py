@@ -26,6 +26,7 @@ from tabard.blocks import (
     Table,
     Text,
     as_block,
+    caption_runs,
     cell_look,
     markdown,
     shown,
@@ -349,3 +350,46 @@ def test_maths_that_is_refused_says_where_it_is_and_for_latex_what_typst_writes(
     message = str(raised.value)
     assert all(word in message for word in named), message
     assert "is not a math name" not in message
+
+
+@pytest.mark.parametrize(
+    ("caption", "runs"),
+    [
+        pytest.param("A caption.", [(False, "A caption.")], id="plain words"),
+        pytest.param(
+            "Figure 1: How a crossing is booked", [(False, "Figure 1: How a crossing is booked")], id="a colon"
+        ),
+        pytest.param(
+            "Wall time (s) vs. n*log(n) [1]", [(False, "Wall time (s) vs. n*log(n) [1]")], id="marks that are not read"
+        ),
+        pytest.param(
+            "*Not* emphasis, `not` code", [(False, "*Not* emphasis, `not` code")], id="Markdown stays as typed"
+        ),
+        pytest.param(
+            "The scale stops at $10^(-4)$ and $Z$ is the factor.",
+            [
+                (False, "The scale stops at "),
+                (True, "10^(-4)"),
+                (False, " and "),
+                (True, "Z"),
+                (False, " is the factor."),
+            ],
+            id="inline maths, the original case",
+        ),
+        pytest.param("Costs $5 and $10", [(False, "Costs $5 and $10")], id="prices stay text"),
+    ],
+)
+def test_a_caption_reads_inline_maths_and_nothing_else_of_markdown(caption, runs):
+    assert [(run.math, run.text) for run in caption_runs(caption)] == runs
+
+
+@pytest.mark.parametrize(
+    "make",
+    [
+        pytest.param(lambda caption: tb.table([[1]], columns=["a"], caption=caption), id="a table"),
+        pytest.param(lambda caption: tb.figure({"mark": "point"}, caption=caption), id="a figure"),
+    ],
+)
+def test_a_caption_with_maths_that_is_not_maths_is_refused_where_it_is_given(make):
+    with pytest.raises(tb.MathError, match="read"):
+        make('Rate $read("x")$')

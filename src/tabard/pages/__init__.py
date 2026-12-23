@@ -48,6 +48,7 @@ from ..blocks import (
     Slide,
     Table,
     Text,
+    caption_runs,
     cell_look,
     cell_runs,
     kept,
@@ -1127,7 +1128,7 @@ def _rooms(
     scratch = _Build(build.brand, build.mode, build.medium, build.headings, labels=False)
     entries = [
         _slide(slides[number - 1], number, scratch, paper, None, measuring=True, footer=footer)
-        | {"slots": [{"width": width, "caption": caption} for width, caption in slots]}
+        | {"slots": [{"width": width, "caption": _caption(caption, scratch)} for width, caption in slots]}
         for number, slots in filled.items()
     ]
     data = {"brand": _brand(scratch, paper), "front": asdict(front), "slides": entries, "layered": False, "rooms": True}
@@ -1754,7 +1755,7 @@ def _(block: Table, build: _Build, width: float, room: float | None = None) -> d
             for row in block.rows
         ],
         "numeric": list(block.numeric),
-        "caption": block.caption,
+        "caption": _caption(block.caption, build),
         "breaks": [],  # rows a report's page breaks before, where a split leaves too few on a page (`_split_tables`)
         "flow": False,  # a report's table that splits at its page's foot though it fits on a page (`_flow_tables`)
     }
@@ -1767,7 +1768,14 @@ def _(block: FigureBlock, build: _Build, width: float, room: float | None = None
     mark, name = build.mark("figure", block.caption)
     height = None if room is None else room - build.captions[width, block.caption] - ROOM_SLACK
     box, file = build.locate(block), f"figures/{mark}.svg"
-    data = {"kind": "figure", "mark": mark, "box": box, "file": file, "width": width, "caption": block.caption}
+    data = {
+        "kind": "figure",
+        "mark": mark,
+        "box": box,
+        "file": file,
+        "width": width,
+        "caption": _caption(block.caption, build),
+    }
     build.figures[mark] = (name, block, data)
     _draw_figure(build, mark, build.draw(block, width, height))
     return data
@@ -1823,7 +1831,14 @@ def _place_image(block: Image, build: _Build, width: float, mark: int, name: str
                 )
             )
     box = build.locate(block)
-    return {"kind": "image", "mark": mark, "box": box, "file": file, "alt": block.alt, "caption": block.caption}
+    return {
+        "kind": "image",
+        "mark": mark,
+        "box": box,
+        "file": file,
+        "alt": block.alt,
+        "caption": _caption(block.caption, build),
+    }
 
 
 @_block.register
@@ -1853,6 +1868,11 @@ def _prose_data(item: Prose, build: _Build) -> dict[str, object]:
             return {"kind": "code", "code": code}
         case Rule():
             return {"kind": "rule"}
+
+
+def _caption(caption: str | None, build: _Build) -> list[dict[str, object]] | None:
+    """A caption as the page sets it: its runs (text, and inline maths)."""
+    return None if caption is None else [_run(run, build) for run in caption_runs(caption)]
 
 
 def _run(run: Run, build: _Build) -> dict[str, object]:

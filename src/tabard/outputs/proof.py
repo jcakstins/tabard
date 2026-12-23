@@ -32,7 +32,9 @@ def write(
     """
     images = {name: pages.document.svg() for name, pages in laid.items()}
     first = next(iter(laid.values()))
-    markup = Markup(top=1, first=3, figure=lambda block: "", image=_image_words)  # a page's areas hold no figure
+    markup = Markup(
+        top=1, first=3, figure=lambda block, caption: "", image=_image_words
+    )  # a page's areas hold no figure
     shared: dict[str, ElementTree.Element] = {}  # the glyph outlines of every page, once
     sections = []
     for index, sheet in enumerate(first.sheets):
@@ -79,13 +81,12 @@ def _spot(spot: Spot, markup: Markup) -> str:
     if spot.text is not None:
         return markup.block(spot.text)
     if spot.image is not None:
-        return _image_words(spot.image)
+        return markup.block(spot.image)
     return "".join(f"<p>{_escape(line)}</p>" for line in spot.lines if line is not None)
 
 
-def _image_words(block: Image) -> str:
-    """An image in words: what it shows, and its caption."""
-    caption = "" if block.caption is None else f"<figcaption>{_escape(block.caption)}</figcaption>"
+def _image_words(block: Image, caption: str) -> str:
+    """An image in words: what it shows, and its `caption` (a `<figcaption>`, or nothing)."""
     return f"<figure><p>{_escape(block.alt)}</p>{caption}</figure>"
 
 
