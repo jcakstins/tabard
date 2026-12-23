@@ -55,3 +55,36 @@ in the same change as the code.
 ## Security problems
 
 Do not open a public issue; see [SECURITY.md](SECURITY.md).
+
+## Reporting a bug
+
+Open an issue with the **Bug report** form (Issues, New issue). Before you open one, search the open and closed issues
+for the same error.
+
+A good bug report has:
+
+1. **A minimal reproduction:** the shortest script that shows the problem, with made-up data. It must run on its own.
+2. **Expected and actual result:** what you thought would happen, and what happened, copied exactly (the error text in
+   full, not paraphrased).
+3. **Versions:** tabard (`pip show tabard`), Python, and the OS.
+4. **One problem per issue.** Split unrelated problems into separate issues.
+
+Do not paste private data, and do not attach files that contain it. For a security problem, see
+[Security problems](#security-problems) instead.
+
+## Requesting a feature
+
+Open an issue with the **Feature request** form. Describe the problem you are trying to solve before the change you
+want: a use case lets us find the simplest design. tabard is deliberately small, so a request may be answered with a
+simpler option or a "not now".
+
+## Labels and triage
+
+Maintainers label each issue: `bug`, `enhancement`, `documentation`, `question`. An issue that cannot be reproduced
+gets `needs-info` until the reporter adds a reproduction. Anyone may comment on an issue or add a reproduction;
+maintainers decide the priority.
+
+## Pull requests
+
+Link the issue a pull request closes (`Closes #N`). The pull request checklist lists what a change needs. A fix
+includes a test that fails without the fix.
