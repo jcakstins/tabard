@@ -13,6 +13,7 @@ Run it with a folder to write into (default `docs/images`): `python examples/rea
 
 import contextlib
 import re
+import runpy
 import shlex
 import shutil
 import sys
@@ -69,18 +70,35 @@ FONTS = {  # the made-up kits' fonts: OFL fonts of the tests, at the paths the s
     "kits/fernhill/fonts/Lexend.ttf": ROOT / "tests" / "fonts" / "lexend" / "Lexend-wght.ttf",
     "kits/tidewater/fonts/CourierPrime.ttf": ROOT / "tests" / "fonts" / "courier-prime" / "CourierPrime-Regular.ttf",
 }
-PICTURES = {  # a file the samples save: its name in `out`
+SHOWCASE = ROOT / "examples" / "showcase"
+PICTURES = {  # a file the samples or the showcase scripts save (the latter in `showcase/`): its name in `out`
     "pilot-2.png": "quick-numbers.png",
-    "results-1.png": "readme-report-summary.png",
-    "results-2.png": "readme-report.png",
     "sundays-1.png": "deck-cover.png",
+    "showcase/research-paper-1.png": "paper-1.png",
+    "showcase/deck-1.png": "office-slide.png",
+    "showcase/report-1.png": "office-report.png",
+    "showcase/cards-1.png": "print-card.png",
+    "showcase/badge-1.png": "print-badge.png",
+    "showcase/certificate-1.png": "print-certificate.png",
 }
+COPIED = {"showcase/book-returns.gif": "book-returns.gif"}  # saved as it is: a GIF is written once, frames and all
 EDGE = (255, 255, 255, 64)  # faint white: a frame only a dark page shows
 SHOWN = 400  # the README shows a picture about this many pixels wide: its frame is one of them
 TOML_PATH = re.compile(r"# (\S+\.toml)\b")
 """A ```toml block's first line naming the file it is (what follows the path is a note to the reader)."""
 COMMAND = re.compile(r"^(?:uvx --from TABARD )?tabard\b(.*)$", flags=re.MULTILINE)
 """A command line of a page: the arguments after `tabard`."""
+
+
+def shows(code: str) -> None:
+    """Check that a README block headed `# examples/showcase/<name>.py` is that script's own code: each of its lines
+    is a line of the script (where the script writes to `out / ` or reads from `here / `, the block has the bare name).
+    """
+    head, _, body = code.partition("\n")
+    script = (SHOWCASE / head.removeprefix("# examples/showcase/")).read_text(encoding="utf-8")
+    lines = {line.strip().replace("out / ", "").replace("here / ", "") for line in script.splitlines()}
+    missing = [line for line in map(str.strip, body.splitlines()) if line and line not in lines]
+    assert not missing, f"README block of {head[2:]} differs from the script: {missing}"
 
 
 def run(line: str) -> int:
@@ -99,6 +117,7 @@ assert set(GUIDES.glob("*.md")) | set(SKILL.rglob("*.md")) <= set(PAGES), "a pag
 problems: list[tb.Problem] = []
 failed: list[str] = []
 with tempfile.TemporaryDirectory() as folder, contextlib.chdir(folder):
+    shutil.copyfile(SHOWCASE / "research-paper.bib", "research-paper.bib")  # the README's paper block cites from it
     for target, source in FONTS.items():
         Path(target).parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(source, target)
@@ -115,12 +134,21 @@ with tempfile.TemporaryDirectory() as folder, contextlib.chdir(folder):
                 path.parent.mkdir(parents=True, exist_ok=True)
                 path.write_text(code, encoding="utf-8")
                 continue
+            if page.name == "README.md" and code.startswith("# examples/showcase/"):
+                shows(code)
             names: dict[str, object] = {}
             exec(code, names)  # noqa: S102  the pages' own code, which this script exists to run
             problems += [
                 p for v in names.values() if isinstance(v, tb.Report | tb.Deck | tb.Document) for p in v.lint()
             ]
+    for script in sorted(
+        SHOWCASE.glob("*.py")
+    ):  # the showcase: each runs as written, and its pictures are the README's
+        sys.argv = [str(script), "showcase"]
+        runpy.run_path(str(script), run_name="__main__")
     out.mkdir(parents=True, exist_ok=True)
+    for made, name in COPIED.items():
+        shutil.copyfile(made, out / name)
     for made, name in PICTURES.items():
         with Image.open(made) as page:
             framed = ImageOps.expand(page.convert("RGBA"), border=round(page.width / SHOWN), fill=EDGE)

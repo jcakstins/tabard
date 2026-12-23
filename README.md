@@ -16,95 +16,164 @@
 <img src="https://img.shields.io/badge/status-early-C23A2B" alt="Status: early">
 </p>
 
-**tabard writes your reports and slide decks in your brand, charts and diagrams included.** Write the
-content; the brand does the rest. Like a herald's tabard, one coat of arms on everything.
+**tabard writes your reports, papers and slide decks in your brand, with the charts and diagrams: a LaTeX alternative that also
+makes Word, PowerPoint and the web.** Write the content; the brand does the rest. Like a herald's tabard, one coat of arms on
+everything.
+
+<p align="center">
+<img src="docs/images/book-returns.gif" alt="An animated diagram: a returned book goes from the return box to sorting, to the repair desk if it is torn, and to its shelf, one scene at a time with a note under each" width="100%">
+</p>
+
+That diagram is one script ([`examples/showcase/animated-diagram.py`](examples/showcase/animated-diagram.py)); it saves the
+GIF above, and a web page with a player (play, step, scene counter).
+
+```python
+# examples/showcase/animated-diagram.py
+import tabard as tb
+
+g = tb.Diagram("How a library book comes back", note="From the return box to the shelf")
+reader = g.add("Reader", icon="user")
+drop = g.add("Return box", icon="inbox")
+g.link(reader, drop, "drops")
+with g.box("Back room"):
+    with g.scene("Each book is scanned and sorted by shelf mark"):
+        sort = g.add("Sorting", detail="by shelf mark", icon="scan-barcode")
+        g.link(drop, sort, "scan")
+    with g.scene("Torn books go to the repair desk first"):
+        fix = g.add("Repair desk", icon="wrench")
+        g.link(sort, fix, "torn", dashed=True)
+with g.scene("Every book ends on its shelf"):
+    shelves = g.add("Shelves", icon="library")
+    g.link(sort, shelves, "sort")
+    g.link(fix, shelves)
+
+problems = g.save("book-returns.gif")  # loops; every scene with its halo and note
+```
 
 - **One brand file, every output.** A `tabard.toml` sets colours, fonts and spacing for PDF, PNG, SVG, HTML, PowerPoint
   and Word, light and dark.
-- **Nothing to nudge.** No coordinates: a block fits its place, and what doesn't fit is reported.
+- **Nothing to nudge.** No coordinates: a block fits its place, and what doesn't fit is reported by `save()`.
 - **Charts and diagrams in the brand.** Altair, Vega-Lite and matplotlib; diagrams laid out for you, Mermaid accepted.
-- **Print-ready pages.** Business cards, badges, certificates and posters at any paper size, with bleed, crop marks and
-  many to a sheet ([Documents and print](docs/guides/documents.md)).
 - **Vector, real text, a light install.** Rust and Typst inside, no dependency; charts and diagrams are an extra.
 
-## Decks and reports, five built-in themes
+## Why not LaTeX?
+
+Typst does the typesetting; tabard adds brand, charts, diagrams, checks, Office and HTML. Each tabard cell links to a script
+that runs; each other cell is checked against the maker's own documentation, quoted in
+[the comparison](docs/comparison.md).
+
+| | tabard | Typst | LaTeX | Word |
+|---|---|---|---|---|
+| Maths | Typst's syntax, numbered `@eq:` references ([paper](examples/showcase/research-paper.py)) | its own maths syntax | amsmath | equation editor; UnicodeMath and partial LaTeX input |
+| Brand in one file | `tabard.toml` ([office](examples/showcase/office.py)) | templates are functions | classes and packages | themes and `.dotx` templates |
+| Charts | Altair, Vega-Lite, matplotlib in the brand ([paper](examples/showcase/research-paper.py)) | packages (CeTZ-plot, Lilaq) | pgfplots | Insert > Chart, editable data |
+| Animated diagrams | scenes to GIF or a player ([diagram](examples/showcase/animated-diagram.py)) | CeTZ, fletcher; Touying slides step | animate, beamer | SmartArt; PowerPoint animation |
+| Word and PowerPoint | `.docx` `.pptx` `.dotx` `.potx` ([office](examples/showcase/office.py)) | PDF, PNG, SVG, HTML only | via pandoc | native |
+| HTML | live charts, light and dark ([diagram](examples/showcase/animated-diagram.py)) | experimental | via tex4ht | not checked |
+| Journal templates | none: no journal class files | Typst Universe | arXiv's preferred format | PLOS ONE takes DOCX |
+| Install | `pip install` ([below](#install)) | binary or web app | TeX Live, 7+ GB | paid app |
+
+Two limits, said up front: tabard does not read LaTeX maths syntax (equations are Typst's, `mat(1, 2; 3, 4)`), and it runs
+no journal class files. Office files keep figures as pictures, Word lays the pages out itself, and fonts are named, not
+embedded ([Office output](docs/guides/office.md)).
+
+## A research paper
+
+Equations (display, aligned, cases, a matrix), numbered references to them, an annotated matplotlib figure, an Altair chart,
+a table, citations and the reference list from a BibLaTeX file, as a PDF, a web page and a Word file
+([`examples/showcase/research-paper.py`](examples/showcase/research-paper.py); the authors, data and references are
+made up).
+
+<p>
+<img src="docs/images/paper-1.png" alt="A two-column paper page: title, abstract, numbered equations including cases and a matrix, two figures with captions, a table and three references" width="55%">
+</p>
+
+```python
+# examples/showcase/research-paper.py
+import tabard as tb
+
+paper = tb.Report(
+    "Creep of a tempered steel: a worked example",
+    author="I. Vale and N. Okoro",
+    title_block="plain",
+    bibliography="research-paper.bib",
+    section_numbers=True,
+    columns=2,
+)
+paper.add(
+    "## Introduction",
+    "Creep follows a power law [@vale2021], $dot(epsilon) = A sigma^n$, in the stress $sigma$. Damage grows with the "
+    "strain rate, as in @eq:damage.",
+    tb.equation("dot(omega) = (B sigma^chi) / ((1 - omega)^phi)", label="eq:damage"),
+    "## Method",
+    "The fit has two regimes, @eq:regimes, and the stresses of the three tests form the matrix in @eq:tests.",
+    tb.equation(
+        'dot(epsilon) = cases(A sigma^n & "if" sigma <= sigma_0, A sigma_0^n e^(beta (sigma - sigma_0)) & "otherwise")',
+        label="eq:regimes",
+    ),
+    tb.equation("bold(S) = mat(60, 80, 100; 120, 140, 160)", label="eq:tests"),
+    tb.references(),
+)
+problems = paper.save("research-paper.pdf")
+```
+
+More: [Papers](docs/guides/papers.md) (citation styles, footnotes, columns, what each output keeps).
+
+## Word and PowerPoint, from the same brand
+
+A report and a deck saved as `.docx` and `.pptx`, and as templates (`.dotx`, `.potx`) for Office's "New from template": the
+brand is the file's theme, its styles and slide layouts, and the text stays editable
+([`examples/showcase/office.py`](examples/showcase/office.py)).
+
+<p>
+<img src="docs/images/office-report.png" alt="The report's first page, as the Word file is drawn from: a title, a heading, a sentence and a metric tile showing 97 %" width="30%">
+<img src="docs/images/office-slide.png" alt="The deck's cover slide, 'Quarterly update'" width="45%">
+</p>
+
+```python
+# examples/showcase/office.py
+import tabard as tb
+
+r = tb.Report("Quarterly update", author="Operations", date="December 2026")
+r.add(
+    "## Deliveries",
+    "Orders shipped on time rose to **97 %**.",
+    tb.metrics(tb.metric("97 %", "on time", change="+4 pt")),
+)
+problems = r.save("update.docx", "report.png")  # styles named after the brand, text Word can edit
+problems += tb.Report("Brand").save("brand.dotx")  # an empty report: a blank Word template
+
+d = tb.Deck("Quarterly update", author="Operations")
+d.slide("Quarterly update", layout="cover", subtitle="October to December")
+d.slide("Orders shipped on time rose to 97 %", tb.metrics(tb.metric("97 %", "on time", change="+4 pt")))
+problems += d.save("update.pptx")  # the brand's layouts are slide layouts
+problems += tb.Deck("Brand").save("brand.potx")  # a deck with no slides: a blank PowerPoint template
+```
+
+Limits: figures are pictures, not editable charts; Word and PowerPoint set the lines and pages themselves; fonts are named,
+not embedded, so hand out the kit's font files ([what is kept and lost](docs/guides/office.md)).
+
+## Five themes, and print pages
 
 One script in each built-in theme (`brand="sunmoth"`; start your own with `tabard brand init my-kit --from sunmoth`;
-[gallery](docs/gallery.md)): a slide, a report's one-page summary and its next page, plain for print.
+[gallery](docs/gallery.md)):
 
 <p>
 <img src="docs/images/gallery/tabard-slide-3.png" alt="tabard: a line chart beside its takeaway, under a red rule" width="19%">
 <img src="docs/images/gallery/larchmere-slide-3.png" alt="Larchmere: a chart beside its takeaway in a margin column" width="19%">
 <img src="docs/images/gallery/altmatt-slide-3.png" alt="Altmatt: a line chart and a black takeaway on a vermilion field" width="19%">
 <img src="docs/images/gallery/moraine-slide-3.png" alt="Moraine: a chart beside its takeaway in a grey panel, in mono" width="19%">
-<img src="docs/images/gallery/sunmoth-slide-3.png" alt="Sunmoth: an orange line chart beside a heavy takeaway" width="19%"><br>
-<img src="docs/images/gallery/tabard-report.png" alt="tabard report summary: the title in an ink band, key results in tiles" width="19%">
-<img src="docs/images/gallery/larchmere-report.png" alt="Larchmere report summary: a serif title in a parchment band" width="19%">
-<img src="docs/images/gallery/altmatt-report.png" alt="Altmatt report summary: a bold title in a vermilion band, grey tiles" width="19%">
-<img src="docs/images/gallery/moraine-report.png" alt="Moraine report summary: a mono title in an ink band, tight tiles" width="19%">
-<img src="docs/images/gallery/sunmoth-report.png" alt="Sunmoth report summary: a heavy title in a navy band, rounded tiles" width="19%"><br>
-<img src="docs/images/gallery/tabard-report-2.png" alt="tabard report page: an introduction, a blue chart, a pull quote and a table" width="19%">
-<img src="docs/images/gallery/larchmere-report-2.png" alt="Larchmere report page: a chart, a pull quote in italics, a ruled table" width="19%">
-<img src="docs/images/gallery/altmatt-report-2.png" alt="Altmatt report page: a vermilion chart, a bold pull quote, a table" width="19%">
-<img src="docs/images/gallery/moraine-report-2.png" alt="Moraine report page: a teal chart, a mono pull quote, a striped table" width="19%">
-<img src="docs/images/gallery/sunmoth-report-2.png" alt="Sunmoth report page: an orange chart, a heavy pull quote, a table" width="19%">
+<img src="docs/images/gallery/sunmoth-slide-3.png" alt="Sunmoth: an orange line chart beside a heavy takeaway" width="19%">
 </p>
 
-## A deck and a report in a few lines
-
-```python
-import tabard as tb
-
-d = tb.Deck("Opening on Sundays", author="Riverbend Library", date="November 2026")
-d.slide("Opening on Sundays", layout="cover", subtitle="A twelve-week pilot")
-d.slide(
-    "Sunday is when readers are free",
-    layout="numbers",
-    numbers=tb.metrics(tb.metric("1,840", "survey answers"), tb.metric("62 %", "asked for Sundays")),
-)
-d.save("pilot.pdf")  # or .html to present from, .png, .svg
-d.save("pilot.png")
-```
+Print pages too: business cards, badges and certificates, with bleed, crop marks and many to a sheet
+([`examples/showcase/print-pages.py`](examples/showcase/print-pages.py), [Documents and print](docs/guides/documents.md)).
 
 <p>
-<img src="docs/images/deck-cover.png" alt="The deck's cover slide: 'Opening on Sundays'" width="49%">
-<img src="docs/images/quick-numbers.png" alt="Its second slide: two large numbers under the title" width="49%">
+<img src="docs/images/print-card.png" alt="A business card, front: the logo, a name, a role and contact lines" width="30%">
+<img src="docs/images/print-badge.png" alt="An event badge: the event in a band, a name, a role, an organisation and a ticket band" width="20%">
+<img src="docs/images/print-certificate.png" alt="A landscape certificate of thanks with the recipient, the reason and a signature line" width="40%">
 </p>
-
-Add `brand="kits/acme"` (a kit folder) and the same deck wears another coat of arms. A report is the same:
-
-```python
-import tabard as tb
-
-fig, ax = tb.chart()  # matplotlib in the brand: the tabard[matplotlib] extra
-ax.bar(range(1, 13), [210, 260, 290, 320, 330, 350, 340, 370, 380, 400, 410, 460])
-ax.set(xlabel="Sunday", ylabel="visits")
-
-r = tb.Report("Sundays: the first twelve weeks", author="Riverbend Library", date="February 2027", title_block="band")
-r.summary(  # page 1, under the title: the point and the numbers
-    "We opened on Sundays for twelve weeks to learn who would come, and whether to stay open.",
-    tb.metrics(tb.metric("4,120", "Sunday visits"), tb.metric("31 %", "were new members")),
-    tb.note("Keep Sundays open, and the children's room with them.", kind="success", title="Our advice"),
-)
-r.add(  # the report proper; without the break it runs on under the summary
-    tb.page_break(),
-    "## Visits grew every month",
-    "Families came first; students followed once exams began.",
-    tb.figure(fig, caption="Visits each Sunday"),
-)
-r.save("results.pdf")  # white paper, ready to print; or .docx for Word, .html, .png
-r.save("results.png")
-```
-
-<p>
-<img src="docs/images/readme-report-summary.png" alt="The report's first page: the title in a dark band, two numbers and a green note" width="40%">
-<img src="docs/images/readme-report.png" alt="Its second page: a heading, a sentence and a bar chart" width="40%">
-</p>
-
-Reports are plain by default, for print: white paper, no page art; `plain=False` gives the theme's full look. How a
-report opens is the kit's `[page] title` (a cover page in the built-in theme), or `title_block=` for one report:
-`"cover"` (a page of its own, to share), `"band"` (the title in a band, the report under it) or `"plain"` (the title
-on the paper, as a paper opens). Without a cover the summary runs straight on into the report.
 
 ## Install
 
@@ -146,21 +215,16 @@ agent then runs `tabard` as installed. More: [AI agents](docs/guides/ai-agents.m
 
 ## Under the hood
 
-The work is done by a core in Rust (`crates/core`, safe code only), which the Python package calls.
-
-- **Typesetting:** [Typst](https://typst.app), compiled in memory with the brand's fonts and no others (no file
-  system, network or clock: the same input gives the same bytes), lays out every page and writes the PDF, PNG and SVG.
-  The same shaping measures text for PowerPoint, Word, charts and diagrams, so what they place fits once it is set.
-- **Markdown:** parsed (pulldown-cmark) into a plain tree; text stays text, never code.
-- **Fonts:** read and checked (families, weights, the characters a font cannot draw), and cut to the characters a page
-  shows, as WOFF2, for HTML.
-- **Pictures:** resvg draws SVG as PNG and turns text into outlines for Office files; a diagram's scenes become an
-  animated GIF that stores only what changed; hayro draws any PDF's pages for `tabard preview`.
-
-Altair and Vega-Lite charts and diagram layouts come from their own JavaScript (Vega, ELK, Mermaid), run in V8 by
+A core in Rust (`crates/core`, safe code only) that the Python package calls: [Typst](https://typst.app) typesets every page
+in memory with the brand's fonts and no others (no file system, network or clock: the same input gives the same bytes);
+Markdown is parsed into a plain tree; fonts are checked and cut for HTML; resvg draws SVG as PNG and a diagram's scenes as
+an animated GIF. Altair, Vega-Lite and diagram layouts come from their own JavaScript (Vega, ELK, Mermaid), run in V8 by
 the extras; matplotlib draws its own figures.
 
-## Guides
+## Guides and examples
+
+The examples to run, copy and adapt are in [`examples/`](examples) and [`examples/showcase/`](examples/showcase).
+
 
 [Getting started](docs/guides/getting-started.md) · [Reports](docs/guides/reports.md) · [Pages](docs/guides/pages.md) ·
 [Decks and layouts](docs/guides/decks.md) · [Documents and print](docs/guides/documents.md) ·

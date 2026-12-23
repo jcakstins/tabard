@@ -107,6 +107,7 @@ markdown_extensions:
 nav:
   - Home: index.md
   - Getting started: guides/getting-started.md
+  - Compared with Typst, LaTeX and Word: comparison.md
   - Brand kits:
       - Kits: guides/brands.md
       - Built-in themes: gallery.md

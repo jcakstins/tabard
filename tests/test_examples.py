@@ -9,11 +9,12 @@ import pytest
 
 import tabard
 
-EXAMPLES = sorted((Path(__file__).resolve().parents[1] / "examples").glob("*.py"))
+EXAMPLES_DIR = Path(__file__).resolve().parents[1] / "examples"
+EXAMPLES = sorted(EXAMPLES_DIR.rglob("*.py"))
 PUBLIC = [name for name in tabard.__all__ if not name.startswith("_")]
 
 
-@pytest.mark.parametrize("script", EXAMPLES, ids=[path.name for path in EXAMPLES])
+@pytest.mark.parametrize("script", EXAMPLES, ids=[str(path.relative_to(EXAMPLES_DIR)) for path in EXAMPLES])
 def test_an_example_script_runs_and_reports_no_problems(script, tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
     monkeypatch.setattr("sys.argv", [str(script), str(tmp_path / "out")])
