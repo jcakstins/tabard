@@ -164,7 +164,8 @@ check-min-deps = { cmd = "python tools/run_capped.py -- uv run --isolated --pyth
 # tools, pinned by hash), so it needs the network and its verdict changes as advisories are published. For CI and
 # before a release; an advisory with no fixed release is ignored with `--ignore-vuln ID` and listed in SECURITY.md.
 # The Rust crates in Cargo.lock are checked by cargo-deny against the RustSec advisory database, likewise online.
-audit = { sequence = ["uv export --frozen --all-extras --all-groups --no-emit-project --quiet --output-file dist/audit/requirements.txt", "pip-audit --requirement dist/audit/requirements.txt --disable-pip --require-hashes --progress-spinner off", "cargo deny --locked check advisories"], default_item_type = "cmd", help = "Check every locked dependency (Python and Rust) against known vulnerabilities (needs the network)" }
+# `ignore_fail = "return_non_zero"`: both audits run even when the first finds something, and the task still fails.
+audit = { sequence = ["uv export --frozen --all-extras --all-groups --no-emit-project --quiet --output-file dist/audit/requirements.txt", "pip-audit --requirement dist/audit/requirements.txt --disable-pip --require-hashes --progress-spinner off", "cargo deny --locked check advisories"], default_item_type = "cmd", ignore_fail = "return_non_zero", help = "Check every locked dependency (Python and Rust) against known vulnerabilities (needs the network)" }
 fix = { sequence = ["ruff check --fix .", "ruff format .", "cargo fmt --all"], default_item_type = "cmd", help = "Apply every automatic lint and format fix" }
 # The sdist and wheel as PyPI would get them, built into dist/check (git-ignored, emptied first) and checked as CI checks
 # every platform's: tools/check_dists.py (twine, one build of the extension, check-wheel-contents)
