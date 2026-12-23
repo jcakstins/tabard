@@ -12,7 +12,7 @@ import tabard as tb
 
 out = Path(sys.argv[1] if len(sys.argv) > 1 else "out")
 
-r = tb.Report("Quarterly update", author="Operations", date="December 2026")
+r = tb.Report("Quarterly update", author="Operations", date="December 2026", title_block="band")
 r.add(
     "## Deliveries",
     "Orders shipped on time rose to **97 %**.",

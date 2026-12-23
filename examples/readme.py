@@ -72,8 +72,6 @@ FONTS = {  # the made-up kits' fonts: OFL fonts of the tests, at the paths the s
 }
 SHOWCASE = ROOT / "examples" / "showcase"
 PICTURES = {  # a file the samples or the showcase scripts save (the latter in `showcase/`): its name in `out`
-    "pilot-2.png": "quick-numbers.png",
-    "sundays-1.png": "deck-cover.png",
     "showcase/research-paper-1.png": "paper-1.png",
     "showcase/deck-1.png": "office-slide.png",
     "showcase/report-1.png": "office-report.png",

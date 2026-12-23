@@ -126,7 +126,7 @@ brand is the file's theme, its styles and slide layouts, and the text stays edit
 ([`examples/showcase/office.py`](examples/showcase/office.py)).
 
 <p>
-<img src="docs/images/office-report.png" alt="The report's first page, as the Word file is drawn from: a title, a heading, a sentence and a metric tile showing 97 %" width="30%">
+<img src="docs/images/office-report.png" alt="The report's first page: the title in a band, a heading, a sentence and a metric tile showing 97 %" width="30%">
 <img src="docs/images/office-slide.png" alt="The deck's cover slide, 'Quarterly update'" width="45%">
 </p>
 
@@ -134,7 +134,7 @@ brand is the file's theme, its styles and slide layouts, and the text stays edit
 # examples/showcase/office.py
 import tabard as tb
 
-r = tb.Report("Quarterly update", author="Operations", date="December 2026")
+r = tb.Report("Quarterly update", author="Operations", date="December 2026", title_block="band")
 r.add(
     "## Deliveries",
     "Orders shipped on time rose to **97 %**.",
@@ -170,7 +170,7 @@ Print pages too: business cards, badges and certificates, with bleed, crop marks
 ([`examples/showcase/print-pages.py`](examples/showcase/print-pages.py), [Documents and print](docs/guides/documents.md)).
 
 <p>
-<img src="docs/images/print-card.png" alt="A business card, front: the logo, a name, a role and contact lines" width="30%">
+<img src="docs/images/print-card.png" alt="A business card, front: a name, a role, a short red rule and contact lines" width="30%">
 <img src="docs/images/print-badge.png" alt="An event badge: the event in a band, a name, a role, an organisation and a ticket band" width="20%">
 <img src="docs/images/print-certificate.png" alt="A landscape certificate of thanks with the recipient, the reason and a signature line" width="40%">
 </p>
@@ -185,17 +185,9 @@ gh release download v0.4.0 -R jcakstins/tabard -D wheels
 pip install "$(ls wheels/tabard-0.4.0-*$(uname -m).whl)[all]"
 ```
 
-Or from source (needs Rust): at a release's tag, at `main`, or from a checkout:
-
-```bash
-pip install "tabard[all] @ git+https://github.com/jcakstins/tabard@v0.4.0"    # a release's tag
-pip install "tabard[all] @ git+https://github.com/jcakstins/tabard"           # main
-pip install ".[all]"                                                          # a checkout, from its folder
-```
-
-The first build compiles tabard's Rust core and takes 5 to 12 minutes, depending on the machine, and the installer shows
-nothing meanwhile (`pip install -v` or `uv pip install -v` shows the compiler's lines): it has not hung. A wheel
-installs in seconds.
+Or from source (needs Rust): `pip install "tabard[all] @ git+https://github.com/jcakstins/tabard@v0.4.0"` (a tag; without
+`@v0.4.0`, `main`), or `pip install ".[all]"` in a checkout. The first build compiles the Rust core and takes 5 to 12
+minutes without output (`pip install -v` shows the compiler's lines): it has not hung. A wheel installs in seconds.
 
 `tabard` alone makes reports, decks and documents in every format; the extras `charts`, `diagrams`, `mermaid` and
 `matplotlib` add what draws charts and diagrams, `check` the browser check (`all` is every extra)
