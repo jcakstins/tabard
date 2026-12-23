@@ -507,3 +507,6 @@ commit_parsers = [
     { message = "^fix", group = "<!-- 4 -->Fixed" },
     { message = "^(perf|revert)", group = "<!-- 1 -->Changed" },
 ]
+
+[tool.api-doc]
+file = "docs/api.md"

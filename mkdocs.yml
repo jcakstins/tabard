@@ -137,6 +137,7 @@ nav:
   - Checking output: guides/checking.md
   - API reference:
       - reference/index.md
+      - Summary: api.md
       - Documents: reference/documents.md
       - Blocks: reference/blocks.md
       - Charts and diagrams: reference/drawings.md

@@ -1,7 +1,7 @@
 # API reference
 
 Everything `import tabard as tb` gives, from the docstrings: each name, its arguments, what it returns and what it
-raises. The guides show how the pieces fit.
+raises. [The summary](../api.md) lists them on one page. The guides show how the pieces fit.
 
 | Page | Names |
 |---|---|
