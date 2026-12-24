@@ -55,13 +55,13 @@ bad bibliography or style), `BrandError` (the brand fails its checks) and `TypeE
 
 ### `Deck`
 
-`Deck(title, *, author=None, date=None, footer=None, brand=None, format="16:9")`: slides, one page each.
+`Deck(title, *, author=None, date=None, footer=None, brand=None, format="16:9", bibliography=None, citation_style=None)`: slides, one page each; `bibliography` and `citation_style` are as `Report` takes them, so a slide cites `[@key]`, numbers a labelled figure, image, table or equation, and lists what it cites with `references()`, which fills a slide of its own and runs over onto more when it is long.
 
 | Member | Takes | Returns | Raises |
 |---|---|---|---|
-| `Deck.slide(title, *items, layout=None, notes=None, **areas)` | a title written as the slide's point; items for the body; a brand layout and its areas by keyword; speaker `notes` | `None` | `InvalidError`: no such layout or area, a missing area, a blank text, a page break; `TypeError`; `MarkdownError` |
-| `Deck.lint(*, mode="light")` | as `Report.lint` | `Problems`, each naming its slide | `InvalidError` |
-| `Deck.save(path, *more, mode=None, ppi=None, fonts="embedded")` | as `Report.save`, without print options | `Problems` | `InvalidError`, and a `.pptx` slide outside PowerPoint's 1 to 56 in |
+| `Deck.slide(title, *items, layout=None, notes=None, **areas)` | a title written as the slide's point; items for the body; a brand layout and its areas by keyword; speaker `notes` | `None` | `InvalidError`: no such layout or area, a missing area, a blank text, a page break, a citation or reference in a title or in notes, a footnote, `references()` beside other items; `TypeError`; `MarkdownError` |
+| `Deck.lint(*, mode="light")` | as `Report.lint` | `Problems`, each naming its slide | `InvalidError`, and as `Report.lint`: a label used twice, a reference to no label, `references()` with nothing cited; `CitationError` |
+| `Deck.save(path, *more, mode=None, ppi=None, fonts="embedded")` | as `Report.save`, without print options | `Problems` | `InvalidError`, and a `.pptx` slide outside PowerPoint's 1 to 56 in; `CitationError` |
 
 ```python
 import tabard as tb

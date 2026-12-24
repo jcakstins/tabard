@@ -46,7 +46,7 @@ from .blocks import (
 )
 from .errors import CitationError, InvalidError, unknown
 
-__all__ = ["DEFAULT_STYLE", "Bibliography", "refuse", "resolve"]
+__all__ = ["DEFAULT_STYLE", "Bibliography", "bibliography_of", "refuse", "refuse_shared_references", "resolve"]
 
 DEFAULT_STYLE = "ieee"
 """The citation style of a report that names none: numbered, as in IEEE's journals."""
@@ -102,14 +102,38 @@ class Bibliography:
         return cls(text, keys, style, xml=False)
 
 
+def bibliography_of(bibliography: str | Path | None, citation_style: str | Path | None) -> Bibliography | None:
+    """The bibliography a `Report` or a `Deck` is given: `bibliography` read and set in `citation_style` (the default
+    style without one).
+
+    Returns:
+        The bibliography, checked; None when `bibliography` is None.
+
+    Raises:
+        InvalidError: `citation_style` without a `bibliography`.
+        CitationError: as `Bibliography.load`.
+    """
+    if bibliography is None:
+        if citation_style is not None:
+            raise InvalidError("citation_style is given without a bibliography: Report(..., bibliography='refs.bib')")
+        return None
+    return Bibliography.load(bibliography, str(citation_style or DEFAULT_STYLE))
+
+
 def resolve(
-    blocks: Sequence[Block], bibliography: Bibliography | None, *, section_numbers: bool = False, summary: int = 0
+    blocks: Sequence[Block],
+    bibliography: Bibliography | None,
+    *,
+    section_numbers: bool = False,
+    summary: int = 0,
+    titled: bool = False,
 ) -> tuple[Block, ...]:
     """`blocks` with their references written out: numbers on labelled equations, figures and tables (a caption
     starts "Figure 1."), each `@eq:vm` as "Eq. (1)", each `[@key]` as the style sets it, `references()` as the
     bibliography, footnotes counted in the order the text reaches them; with `section_numbers`, headings numbered
     ("1", "1.1", counted from the top level) and each `@sec:method` as "Section 2"; the first `summary` blocks (a
-    report's summary: its abstract) keep their headings as written.
+    report's summary: its abstract) keep their headings as written; with `titled`, `references()` is the entries
+    without its heading (a deck's slide is titled already).
 
     Returns:
         The blocks, none left with a reference in it.
@@ -134,21 +158,26 @@ def resolve(
     else:
         cited = None
     citations = iter(cited.citations) if cited else iter(())
-    rewrite = _Rewrite(numbers, sections, citations, cited)
+    rewrite = _Rewrite(numbers, sections, citations, cited, titled=titled)
     return tuple(rewrite.block(block) for block in blocks)
 
 
-def refuse(blocks: Sequence[Block], where: str, plain: Iterable[str | None] = ()) -> None:
+def refuse(blocks: Sequence[Block], where: str, plain: Iterable[str | None] = (), *, numbered: bool = False) -> None:
     """Refuse `blocks` that hold what only a report writes out: a citation, a cross-reference, a footnote, a label,
     `references()`; and the `plain` texts (a title, a footer: shown as written) that read as a citation or a
-    cross-reference.
+    cross-reference. With `numbered` (a deck's slides, which number and cite), only a footnote is refused, and
+    `plain` is not read.
 
     Raises:
-        InvalidError: naming the first, and that `where` (a deck, a document) has no numbers or bibliography.
+        InvalidError: naming the first, and that `where` (a deck's notes, a document) does not read it.
     """
     found: list[Run] = []
     for block in blocks:
-        _each_run(block, partial(_collect_references, found=found))
+        _each_run(block, partial(_collect_references, found=found, footnotes_only=numbered))
+    if numbered:
+        if found:
+            raise InvalidError(f"a footnote is not read in {where}: footnotes belong to a Report")
+        return
     named = [run.text or "a footnote" for run in found[:1]]
     named += [
         word[0] for text in plain if text and (word := re.search(f"{CITATION.pattern}|{CROSS_REFERENCE.pattern}", text))
@@ -157,8 +186,24 @@ def refuse(blocks: Sequence[Block], where: str, plain: Iterable[str | None] = ()
     named += ["references()" for block in _flat(blocks) if isinstance(block, References)][:1]
     if named:
         raise InvalidError(
-            f"{named[0]!r}: citations, cross-references, footnotes, labels and references() belong to a Report, which "
-            f"numbers and cites; {where} has neither (maths, $x$ and equation(), work in it)"
+            f"{named[0]!r}: not read in {where}: citations, cross-references, footnotes, labels and references() "
+            "belong to a Report, which numbers and cites (maths, $x$ and equation(), work in it)"
+        )
+
+
+def refuse_shared_references(blocks: Sequence[Block]) -> None:
+    """Refuse `references()` among other blocks, or inside columns: a list that may run over onto more slides fills its
+    slide.
+
+    Raises:
+        InvalidError: `blocks` hold `references()` and anything else.
+    """
+    if any(isinstance(block, References) for block in _flat(blocks)) and not (
+        len(blocks) == 1 and isinstance(blocks[0], References)
+    ):
+        raise InvalidError(
+            "references() fills a slide: give the list a slide of its own, which runs over onto more slides when "
+            "it is long"
         )
 
 
@@ -281,8 +326,8 @@ def _collect(runs: tuple[Run, ...], found: list[Citation]) -> tuple[Run, ...]:
     return runs
 
 
-def _collect_references(runs: tuple[Run, ...], found: list[Run]) -> tuple[Run, ...]:
-    found.extend(run for run in runs if run.ref is not None or run.footnote is not None)
+def _collect_references(runs: tuple[Run, ...], found: list[Run], *, footnotes_only: bool) -> tuple[Run, ...]:
+    found.extend(run for run in runs if run.footnote is not None or (run.ref is not None and not footnotes_only))
     return runs
 
 
@@ -345,7 +390,10 @@ class _Rewrite:
         sections: dict[str, str] | None,
         citations: Iterator[tuple[engine.Piece, ...]],
         cited: engine.Cited | None,
+        *,
+        titled: bool,
     ) -> None:
+        self.titled = titled
         self.numbers = numbers
         self.sections = sections
         self.citations = citations
@@ -406,7 +454,8 @@ class _Rewrite:
         if kind == "sec":
             if self.sections is None:
                 raise InvalidError(
-                    f"{label!r}: sections are numbered when the report says so: Report(..., section_numbers=True)"
+                    f"{label!r}: sections are numbered when a report says so, Report(..., section_numbers=True); "
+                    "a deck numbers none"
                 )
             if label not in self.sections:
                 raise InvalidError(unknown("label", label, self.sections))
@@ -433,7 +482,7 @@ class _Rewrite:
             Paragraph((*(_run(piece) for piece in label), *((Run(" "),) if label else ()), *(_run(p) for p in body)))
             for _, label, body in self.cited.references
         )
-        heading = () if block.heading is None else (Heading(HEADING_LEVEL, (Run(block.heading),)),)
+        heading = () if block.heading is None or self.titled else (Heading(HEADING_LEVEL, (Run(block.heading),)),)
         return Text((*heading, *entries))
 
 

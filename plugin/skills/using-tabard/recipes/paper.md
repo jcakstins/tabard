@@ -66,7 +66,7 @@ print(paper.save("paper.pdf", "paper.png", "paper.html", "paper.docx") or "no pr
   number. Numbers count per kind in document order; a captioned figure or table reads "Figure 1. ..." and "Table 1. ...".
 - Equations are pictures in Word and PowerPoint (the source is the alt text), MathML in HTML. Inline maths in a `.pptx` is shown
   as its source and reported as a problem. The font is the kit's `math` role (STIX Two Math in the built-in theme).
-- Citations and references only work in a `tb.Report`; a `tb.Deck` or `tb.Document` raises `InvalidError`.
+- Citations and references work in a `tb.Report` and a `tb.Deck` (`tb.Deck(..., bibliography=...)`; not in a title or notes); a `tb.Document` raises `InvalidError`.
 - Two columns, as a journal: `tb.Report(..., title_block="plain", columns=2)`. The title block and `r.summary(...)` (the
   abstract) span the page; a figure, table, image or equation fits its column, and `wide=True` on `tb.figure`, `tb.image`,
   `tb.table` or `tb.equation` spans both (a journal's "figure*"), placed at the top or foot of a page. A table too wide

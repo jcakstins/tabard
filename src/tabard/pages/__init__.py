@@ -79,6 +79,7 @@ from ..problems import BELOW_MINIMUM, EDGE, GAP, TOO_TALL, UNCOVERED, Problem, s
 
 __all__ = [
     "ASCENT",
+    "OVERFLOW",
     "Box",
     "Laid",
     "Pages",
@@ -113,6 +114,8 @@ FRAME_VIEW = re.compile(r'\bviewBox="[^"]*"')
 BREAKS = re.compile(r"(?<=[/-])(?=[^\W\d_])")
 """Where Typst may break a line inside a word, such as a link: after a solidus or hyphen before a letter (UAX #14:
 LB 31 allows it; LB 13 binds a solidus or hyphen to what precedes, LB 25 a digit to what precedes)."""
+OVERFLOW = "content overflows its area"
+"""What a problem says of content taller than its area."""
 FIT_SLACK = 0.5
 """Points content may run past its area before it is a problem: more than the rounding a measured height goes through
 (a figure drawn for its room comes back to within a hundredth), far less than anything that shows (half a point, beside
@@ -459,7 +462,7 @@ def lay_out(
     over = cast(list[dict[str, Any]], document.query("query(<tabard-area>).map(m => m.value)"))
     problems += [
         Problem(
-            "content overflows its area",
+            OVERFLOW,
             f"page {mark['page']}, area {mark['area']!r}",
             f"needs {mark['need']:.0f} pt, has {mark['have']:.0f} pt",
         )
@@ -837,7 +840,7 @@ def lay_out_deck(
     areas = cast(list[dict[str, Any]], document.query("query(<tabard-area>).map(m => m.value)"))
     problems += [
         Problem(
-            "content overflows its area",
+            OVERFLOW,
             f"{names[found['slide'] - 1]}, area {found['area']}",
             f"needs {found['need']:.0f} pt, has {found['have']:.0f} pt",
         )

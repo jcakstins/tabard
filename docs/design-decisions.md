@@ -1115,6 +1115,14 @@ A paper needs equations, a bibliography and "see Eq. (1)". Decided:
   tests was compared before and after.
 - **Proof and slide HTML** (`outputs.proof`, `outputs.slideshow`) show a math run as its source in a `math-source` span:
   they have no resolver and no equation font in their own markup.
-- **Deck and Document refuse citations, labels and `tb.references()`** (`InvalidError`): numbering needs a flowing report.
+- **A Document refuses citations, labels and `tb.references()`** (`InvalidError`): its pages have no flow to number.
   Inline maths works there as in a report.
+- **A Deck cites and numbers through `refs.resolve`, the code a Report uses.** The deck hands it every block of every
+  slide in order and writes the result back (`Slide.rewritten`), at `save` and `lint`, so the slides it lays out and the
+  HTML and PowerPoint writers read are the numbered ones. A footnote, `@sec:` and a citation in a title, the notes or the
+  footer stay refused: no foot to put a note on, no sections, and those texts are shown as written. `references()` fills
+  its slide alone; the list is split by laying candidate slides out and keeping the most entries that do not overflow the
+  body (a binary search, one layout per probe), the slide's title standing for the heading (`resolve(titled=True)`).
+  Why not split by estimate: the body's room depends on the brand's layout and type, and the layout engine already
+  knows it.
 

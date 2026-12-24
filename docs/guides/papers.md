@@ -152,7 +152,7 @@ print(paper.save("paper-notes.pdf", "paper-notes.docx", "paper-notes.html") or "
   definition stays text, as in any Markdown.
 - A note nobody points to, a note pointed to twice, a note inside a note, an empty note, a note with a list, a quote, code or
   a heading in it, and a definition inside a list or a quote raise `MarkdownError` naming the label.
-- A `tb.Deck` or `tb.Document` has no footnotes: it raises `InvalidError`.
+- A `tb.Deck` or `tb.Document` has no footnotes: it raises `InvalidError`. A deck does cite and number ([Decks](decks.md#citations-and-numbered-figures)).
 
 ## Numbered sections
 

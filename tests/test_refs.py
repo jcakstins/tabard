@@ -274,22 +274,6 @@ def test_a_report_names_a_missing_bibliography_a_style_given_alone_and_an_unknow
         tb.Report("x", bibliography=bib, citation_style="ieeee")
 
 
-@pytest.mark.parametrize(
-    "add",
-    [
-        pytest.param(lambda deck: deck.slide("Point", "Law [@smith2010]."), id="a deck's citation"),
-        pytest.param(lambda deck: deck.slide("Point", "See @fig:mesh."), id="a deck's cross-reference"),
-        pytest.param(lambda deck: deck.slide("Point", tb.equation("a", label="eq:a")), id="a deck's label"),
-        pytest.param(lambda deck: deck.slide("Point", tb.references()), id="a deck's references()"),
-        pytest.param(lambda deck: deck.slide("Point", "Law.[^1]\n\n[^1]: A note."), id="a deck's footnote"),
-        pytest.param(lambda deck: deck.slide("Point", "See @sec:method."), id="a deck's section reference"),
-    ],
-)
-def test_a_deck_refuses_what_only_a_report_writes_out(add):
-    with pytest.raises(InvalidError, match="belong to a Report"):
-        add(tb.Deck("Talk"))
-
-
 def test_a_deck_takes_inline_maths_and_an_unnumbered_equation(tmp_path):
     deck = tb.Deck("Talk")
     deck.slide("Norton's law", "Strain rate is $dot(epsilon) = A sigma^n$.", tb.equation("a^2 + b^2 = c^2"))

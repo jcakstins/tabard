@@ -51,6 +51,43 @@ and each slide, so a slide added there has it. The line takes the width the numb
 keep it to one line (the foot holds two at most): `lint()` names the slide where it runs into the number, the logo or a
 slide's content (a cover's subtitle), or off the slide.
 
+## Citations and numbered figures
+
+A deck takes a bibliography as a report does, and the rest follows the [papers guide](papers.md): `[@key]` in a slide's
+Markdown cites, `label=` on `tb.figure`, `tb.image`, `tb.table` and `tb.equation` numbers the block through the whole
+deck ("Figure 1.", "Table 1."), `@fig:mesh` reads "Fig. 1".
+
+```python
+from pathlib import Path
+
+import tabard as tb
+
+Path("creep.bib").write_text(
+    "@article{vale2021, author = {Vale, Ines}, title = {Creep of steel under stress},"
+    " journaltitle = {Journal of Materials}, volume = {7}, pages = {1--9}, date = {2021}}\n",
+    encoding="utf-8",
+)
+flow = tb.Diagram("Stress drives the creep rate")
+flow.link(flow.add("Stress"), flow.add("Creep rate"), "power law")
+
+d = tb.Deck("Creep under stress", bibliography="creep.bib", citation_style="ieee")
+d.slide("Creep follows a power law", "Rates grow with stress [@vale2021], as in @fig:rate.")
+d.slide("The rate rises with stress", tb.figure(flow, caption="Creep rate", label="fig:rate"))
+d.slide("References", tb.references())
+print(d.save("creep.pdf") or "no problems")
+```
+
+`tb.references()` lists the works the deck cites, in the style's order; the slide's title is its heading, so give it
+a slide of its own (with other items it raises `InvalidError`). A list too long for one slide runs over onto more,
+each as many entries as fit, titled "References (1 of 2)", "References (2 of 2)"; the numbers of a numbered style
+continue.
+
+Where the text is shown as written, a citation or reference is refused: a slide's title, its speaker notes, the
+deck's title and footer. A deck has no footnotes and no section numbers (`@sec:` is an `InvalidError`). A citation
+without a bibliography, a key the bibliography lacks, a label used twice or a reference to no label raises when
+the deck is laid out (`save` or `lint`), as in a report. PDF, PNG, SVG, HTML and PowerPoint all carry the numbers
+and the list.
+
 ## Layouts
 
 `layout=` picks a layout; left out, tabard picks `slide` (or `headline` for a title alone). Built in: `cover`,

@@ -20,7 +20,7 @@ from .layouts import FLOW, TITLES
 from .outputs import docx, paged, web
 from .pages import Pages, lay_out
 from .problems import Problem, Problems
-from .refs import DEFAULT_STYLE, Bibliography, refuse, resolve
+from .refs import bibliography_of, refuse, resolve
 from .source import as_blocks
 from .webfonts import Fonts, check_fonts
 
@@ -160,11 +160,7 @@ class Report:
         loaded = Brand.load(brand)
         self._brand = loaded.plain if plain else loaded
         self._plain = plain
-        if bibliography is None and citation_style is not None:
-            raise InvalidError("citation_style is given without a bibliography: Report(..., bibliography='refs.bib')")
-        self._bibliography = (
-            None if bibliography is None else Bibliography.load(bibliography, str(citation_style or DEFAULT_STYLE))
-        )
+        self._bibliography = bibliography_of(bibliography, citation_style)
         self._summary: list[Block] = []
         self._blocks: list[Block] = []
         self._filled: dict[str, Text | Image] = {}

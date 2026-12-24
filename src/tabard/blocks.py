@@ -15,7 +15,7 @@ from collections.abc import Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, replace
 from pathlib import Path
 from types import MappingProxyType
-from typing import Literal, Self, get_args
+from typing import Literal, Self, cast, get_args
 
 from . import engine
 from .charts import Chart, as_figure
@@ -1185,6 +1185,20 @@ class Slide:
         """Every block on the slide, in its areas' order: the text of text areas and deck facts, images, metrics, a
         body's items."""
         return tuple(block for filling in self.areas.values() for block in _blocks(filling))
+
+    def rewritten(self, blocks: Iterable[Block]) -> "Slide":
+        """The slide with `blocks` in place of its own, taken in the order `blocks` lists them (one for each).
+
+        Returns:
+            The slide, its title, layout and notes as they were.
+        """
+        later = iter(blocks)
+        areas: dict[str, Filling] = {}
+        for name, filling in self.areas.items():
+            areas[name] = (
+                tuple(next(later) for _ in filling) if isinstance(filling, tuple) else cast(Filling, next(later))
+            )
+        return replace(self, areas=MappingProxyType(areas))
 
 
 def _blocks(filling: Filling) -> tuple[Block, ...]:
