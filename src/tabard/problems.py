@@ -42,8 +42,8 @@ OFF_IMAGE = "a marker outside the part of its image that shows"
 its target."""
 
 GAP = "part of a page left empty"
-"""What a report says of a page whose figure moved whole to the next page and left more than `[page] empty` of it
-empty: a figure is drawn shorter to stay only while its text keeps the minimum size (`[page] figure-shrink`)."""
+"""What a report says of a page whose figure or image moved whole to the next page and left more than `[page] empty` of
+it empty: one is drawn shorter to stay only while its text keeps the minimum size (`[page] figure-shrink`)."""
 
 TOO_TALL = "float taller than a page"
 """What a report says of a figure placed as a float (`place` other than `here`), or in columns of a figure, image, table

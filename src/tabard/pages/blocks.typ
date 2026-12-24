@@ -299,8 +299,12 @@
   )))
 }
 
+// An image and its caption, the image `i.scale` of the place's width, centred (the layout scales one that misses a page's
+// foot: `[page] figure-shrink`); without a file, the caption alone: what the caption takes from an image's room.
 #let image-block(i) = marked(i.mark, whole({
-  located(i.box, "block", image(i.file, width: 100%, alt: i.alt))
+  if i.file == none { block(height: 0pt) } else {
+    align(center, located(i.box, "block", image(i.file, width: i.scale * 100%, alt: i.alt)))
+  }
   caption(i.caption, id: i.box)
   legend(i.legend, id: i.box)
 }))

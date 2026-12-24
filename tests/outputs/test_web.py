@@ -66,7 +66,7 @@ def a_report(folder: Path, brand: tb.Brand | Path | None = None) -> tb.Report:
     """A report holding every kind of block, two figures that use the same id inside, and two images."""
     (folder / "photo.png").write_bytes(png())
     (folder / "plan.svg").write_text(
-        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><rect width="10" height="10"/></svg>',
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 4"><rect width="10" height="4"/></svg>',
         encoding="utf-8",
     )
     report = tb.Report("Harbour review", subtitle="Tides and berths", author="Harbour office", date="Q3", brand=brand)

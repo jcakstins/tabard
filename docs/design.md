@@ -637,8 +637,8 @@ gap = 4                  # rule (every line), logo (its height); [space.slide] l
 [page]                   # named arrangements, sized by the rest of the file: paper (a format), title (a
 title = "band"           # report's title block: plain, band, cover), running (quiet: the page number; full: title above,
 logo = "top-right"       # author and page below), logo (the first logo's corner on every page and slide: ..., none),
-figure-shrink = 0.75     # figure-shrink (a figure missing a page's foot is redrawn there when the room is this share)
-empty = 0.25             # empty (moving whole would leave more of its page empty: a table splits, a figure is a problem)
+figure-shrink = 0.75     # figure-shrink (a figure or image missing a page's foot is redrawn or scaled there when the room is this share)
+empty = 0.25             # empty (moving whole would leave more of its page empty: a table splits, a figure or image is a problem)
 lead-in = 3              # lead-in (a paragraph of at most these lines leading into a table, figure or image moves with it)
 columns = 1              # columns (a report's content runs in this many under its title block; wide=True blocks span them)
 gutter = 6               # gutter (the space between columns, mm)

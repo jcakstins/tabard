@@ -19,7 +19,7 @@ from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from dataclasses import asdict, dataclass, field, replace
 from pathlib import Path
 from types import MappingProxyType
-from typing import Any, cast
+from typing import Any, Protocol, cast
 
 from .. import engine, markers
 from ..blocks import (
@@ -133,6 +133,8 @@ running line in a margin has the rest of it."""
 EDGE_SLACK = 0.01
 """Points within which a box's side is on the paper's edge, for a bleed: more than the rounding a box's millimetres go
 through, far below a printer's dot (2400 to the inch is 0.03 pt)."""
+SMALL_IMAGE_TEXT = "text below the brand's minimum size"
+"""What an image's problem is called when its SVG's text, drawn at the image's size, is below the brand's minimum."""
 ROOM_SLACK = 0.01
 """Points a figure that fills a room is drawn short of it: more than the rounding its height goes through on the way
 (a diagram writes two decimals; Typst reads an SVG's size in single precision), far less than anything that shows (a
@@ -1071,6 +1073,24 @@ def _template(name: str) -> bytes:
     return (TEMPLATES / name).read_bytes()
 
 
+class _Resizable(Protocol):
+    """A block of a report's flow that can be drawn at another height: a figure drawn again, an image scaled."""
+
+    @property
+    def kind(self) -> str:
+        """What a problem calls it."""
+        ...
+
+    def resize(self, height: float, current: float, *, cut: bool) -> bool:
+        """Draw it in `height` points, where it takes `current` now (without its caption), unless its text would fall
+        below the brand's minimum there and it is not `cut` (taller than a page: drawn to fit, the text a problem).
+
+        Returns:
+            Whether it was drawn again.
+        """
+        ...
+
+
 @dataclass
 class _Build:
     """What laying out one document gathers: the files the templates read and the problems found before the layout,
@@ -1087,6 +1107,10 @@ class _Build:
     """Each table's mark, name, block, width and data, its column widths still to set (`_fit_tables`)."""
     figures: dict[int, tuple[str, FigureBlock, dict[str, object]]] = field(default_factory=dict)
     """Each figure's name, block and data, by its mark: what drawing it again needs (`_shrink_figures`)."""
+    images: dict[int, tuple[str, dict[str, object], float | None]] = field(default_factory=dict)
+    """Each image's name, data and smallest text at full size (points), by its mark: what scaling it needs."""
+    resizable: dict[int, _Resizable] = field(default_factory=dict)
+    """Each figure and image of a report's flow that can be drawn at another height, by its mark (`_shrink_figures`)."""
     names: dict[int, str] = field(default_factory=dict)
     """Each block's name in a problem (its caption, else its ordinal), by its mark."""
     marks: int = 0
@@ -1818,8 +1842,26 @@ def _(block: FigureBlock, build: _Build, width: float, room: float | None = None
         "place": block.place,
     }
     build.figures[mark] = (name, block, data)
+    build.resizable[mark] = _ResizableFigure(build, mark)
     _draw_figure(build, mark, build.draw(block, width, height))
     return data
+
+
+@dataclass(frozen=True)
+class _ResizableFigure:
+    """A figure drawn again for the height."""
+
+    build: _Build
+    mark: int
+    kind: str = "figure"
+
+    def resize(self, height: float, current: float, *, cut: bool) -> bool:
+        _, block, data = self.build.figures[self.mark]
+        drawing = self.build.draw(block, cast(float, data["width"]), height)
+        if not cut and any(problem.what == BELOW_MINIMUM for problem in drawing.problems):
+            return False
+        _draw_figure(self.build, self.mark, drawing)
+        return True
 
 
 def _draw_figure(build: _Build, mark: int, drawing: Drawing) -> None:
@@ -1851,14 +1893,16 @@ def _draw_figure(build: _Build, mark: int, drawing: Drawing) -> None:
 @_block.register
 def _(block: Image, build: _Build, width: float, room: float | None = None) -> dict[str, object]:
     mark, name = build.mark("image", block.caption)
-    return _place_image(block, build, width, mark, name)
+    data = _place_image(block, build, width, mark, name)
+    build.resizable[mark] = (_ResizableMarkedImage if block.markers else _ResizableImage)(build, mark)
+    return data
 
 
 def _place_image(
     block: Image, build: _Build, width: float, mark: int, name: str, height: float | None = None
 ) -> dict[str, object]:
-    """`block`'s data and files for the image `mark`, called `name` in a problem. With markers it is drawn as one SVG
-    (`markers.draw`); `height`, where it is an area's, says how large the picture shows.
+    """`block`'s data and files for the image `mark`, called `name` in a problem, drawn `width` points wide. With
+    markers it is drawn as one SVG (`markers.draw`); `height`, where it is an area's, says how large the picture shows.
 
     Returns:
         The block's data for the template.
@@ -1878,6 +1922,7 @@ def _place_image(
         ]
     else:
         build.files[file] = block.path.read_bytes()
+    smallest = None
     if block.path.suffix.lower() == ".svg" and not block.markers:
         try:
             root = ElementTree.fromstring(build.files[file])  # noqa: S314  (expat caps entity expansion and fetches nothing)
@@ -1887,15 +1932,7 @@ def _place_image(
         for family in foreign_families(root, build.brand):
             why = f"set in {family!r}, which this brand does not have: use one of its fonts, or outline the text"
             build.problems.append((mark, Problem(FOREIGN_FONT, name, why)))
-        minimum = build.brand.size("minimum", build.medium)
-        if smallest is not None and smallest < minimum:
-            build.problems.append(
-                (
-                    mark,
-                    Problem("text below the brand's minimum size", name, too_small(smallest, minimum)),
-                )
-            )
-    return {
+    data: dict[str, object] = {
         "kind": "image",
         "mark": mark,
         "box": box,
@@ -1903,7 +1940,25 @@ def _place_image(
         "alt": block.alt,
         "caption": _caption(block.caption, build),
         "legend": [{"label": item.label, "note": item.note} for item in block.markers],
+        "width": width,
+        "scale": 1.0,  # the share of its place's width it is drawn at, less once scaled (`_shrink_figures`)
     }
+    build.images[mark] = (name, data, smallest)
+    _check_image_text(build, mark)
+    return data
+
+
+def _check_image_text(build: _Build, mark: int) -> None:
+    """Replace the small-text problem of the image `mark`, if it had one, with the one its text has at its scale now: its
+    smallest text, drawn at that scale, below the brand's minimum."""
+    name, data, smallest = build.images[mark]
+    build.problems = [(at, problem) for at, problem in build.problems if at != mark or problem.what != SMALL_IMAGE_TEXT]
+    if smallest is None:
+        return
+    shown = smallest * cast(float, data["scale"])
+    minimum = build.brand.size("minimum", build.medium)
+    if shown < minimum:
+        build.problems.append((mark, Problem(SMALL_IMAGE_TEXT, name, too_small(shown, minimum))))
 
 
 @_block.register
@@ -2031,14 +2086,15 @@ def _flow_tables(
 
 
 def _shrink_figures(document: engine.Typeset, build: _Build, foot: float, whole: float) -> bool:
-    """Draw again, shorter, each of the report's own figures that moved to the next page of `document` while the room
-    it left above `foot` (the lowest a block's top edge reaches a page, in points) is at least `[page] figure-shrink`
-    of its height with its caption: to fill that room, unless its text would fall below the brand's minimum there.
-    A figure taller with its caption than `whole` (the most a page holds, in points), which a page would cut, is drawn
-    to fit `whole`, its text below the minimum a problem. shortcut: a report's own figures only, as `_split_tables`.
+    """Draw again, shorter, each figure and each image of the report's own flow (not inside a `columns` block, which
+    moves as one) that moved to the next page of `document` while the room it left above `foot` (the lowest a block's
+    top edge reaches a page, in points) is at least `[page] figure-shrink` of its height with its caption: to fill that
+    room, unless its text would fall below the brand's minimum there. A figure is drawn again for the height, an image
+    scaled in its shape. One taller with its caption than `whole` (the most a page holds, in points), which a page would
+    cut, is drawn to fit `whole`, its text below the minimum a problem.
 
     Returns:
-        Whether any figure was drawn again, so the report needs laying out again.
+        Whether any was drawn again, so the report needs laying out again.
     """
     share = build.brand.page.figure_shrink
     pages = dict(
@@ -2047,25 +2103,64 @@ def _shrink_figures(document: engine.Typeset, build: _Build, foot: float, whole:
     query = "query(<tabard-room>).map(m => (m.value, m.location().page(), m.location().position().y.pt()))"
     changed = False
     for found, page, y in cast(list[tuple[dict[str, Any], int, float]], document.query(query)):
-        mark, room, cut = found["figure"], foot - y, found["height"] > whole
+        mark, room, cut = found["mark"], foot - y, found["height"] > whole
         if cut:
             room = whole
         elif page == pages[mark] or room < share * found["height"]:
             continue
-        _, block, data = build.figures[mark]
-        drawing = build.draw(block, cast(float, data["width"]), room - found["caption"] - ROOM_SLACK)
-        if cut or all(problem.what != BELOW_MINIMUM for problem in drawing.problems):
-            _draw_figure(build, mark, drawing)
-            changed = True
+        resized = build.resizable[mark].resize(
+            room - found["caption"] - ROOM_SLACK, found["height"] - found["caption"], cut=cut
+        )
+        changed = changed or resized
     return changed
+
+
+@dataclass(frozen=True)
+class _ResizableMarkedImage:
+    """An image with markers drawn again, narrower: the picture shrinks and each marker keeps its size in points."""
+
+    build: _Build
+    mark: int
+    kind: str = "image"
+
+    def resize(self, height: float, current: float, *, cut: bool) -> bool:
+        _, data, _ = self.build.images[self.mark]
+        block = self.build.blocks[cast(int, data["box"])]
+        scale = cast(float, data["scale"]) * height / current
+        drawing = markers.draw(
+            cast(Image, block), self.build.brand, self.build.mode, self.build.medium, cast(float, data["width"]) * scale
+        )
+        self.build.files[cast(str, data["file"])] = by_font(drawing.svg, self.build.brand).encode()
+        self.build.svgs[cast(int, data["box"])] = drawing.svg
+        data["scale"] = scale
+        return True
+
+
+@dataclass(frozen=True)
+class _ResizableImage:
+    """An image scaled in its shape."""
+
+    build: _Build
+    mark: int
+    kind: str = "image"
+
+    def resize(self, height: float, current: float, *, cut: bool) -> bool:
+        _, data, smallest = self.build.images[self.mark]
+        scale = cast(float, data["scale"]) * height / current
+        if not cut and smallest is not None and smallest * scale < self.build.brand.size("minimum", self.build.medium):
+            return False
+        data["scale"] = scale
+        _check_image_text(self.build, self.mark)
+        return True
 
 
 def _gaps(
     document: engine.Typeset, build: _Build, foot: float, whole: float, empty: Callable[[int], float]
 ) -> list[Problem]:
-    """A problem for each of the report's own figures that moved whole to the next page of `document` and left more
-    than `[page] empty` of `whole` (the most a page holds, in points) empty above `foot`, in the final layout: one
-    `_shrink_figures` could not draw shorter to stay. A table that would leave as much splits instead (`_flow_tables`).
+    """A problem for each of the report's own figures and images that moved whole to the next page of `document` and
+    left more than `[page] empty` of `whole` (the most a page holds, in points) empty above `foot`, in the final
+    layout: one `_shrink_figures` could not draw shorter to stay. A table that would leave as much splits instead
+    (`_flow_tables`).
 
     Returns:
         The problems, each on the page the figure left.
@@ -2074,16 +2169,21 @@ def _gaps(
         cast(list[tuple[int, int]], document.query("query(<tabard-mark>).map(m => (m.value, m.location().page()))"))
     )
     query = "query(<tabard-room>).map(m => (m.value, m.location().page(), m.location().position().y.pt()))"
-    return [
-        Problem(
+
+    def gap(found: dict[str, Any], page: int, room: float) -> Problem:
+        mark, kind = found["mark"], build.resizable[found["mark"]].kind
+        return Problem(
             GAP,
-            f"page {page}, {build.figures[found['figure']][0]}",
-            f"{room:.0f} of {whole:.0f} pt: the figure, {found['height']:.0f} pt with its caption, moved whole to page "
-            f"{pages[found['figure']]}. To fill the page, move the figure later in the text (after the next paragraph) "
-            "or make it shorter; to allow the gap, set the kit's `[page] empty` higher (1 never reports it)",
+            f"page {page}, {build.names[mark]}",
+            f"{room:.0f} of {whole:.0f} pt: the {kind}, {found['height']:.0f} pt with its caption, moved whole to "
+            f"page {pages[mark]}. To fill the page, move the {kind} later in the text (after the next paragraph) or "
+            "make it shorter; to allow the gap, set the kit's `[page] empty` higher (1 never reports it)",
         )
+
+    return [
+        gap(found, page, room)
         for found, page, y in cast(list[tuple[dict[str, Any], int, float]], document.query(query))
-        if page != pages[found["figure"]] and (room := foot - y) > empty(page)
+        if page != pages[found["mark"]] and (room := foot - y) > empty(page)
     ]
 
 

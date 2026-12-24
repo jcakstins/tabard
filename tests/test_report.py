@@ -13,7 +13,7 @@ from pathlib import Path
 from typing import Any, Literal, cast
 
 import pytest
-from PIL import Image, ImageStat
+from PIL import Image, ImageChops, ImageStat
 from pypdf import PdfReader
 
 import tabard as tb
@@ -650,6 +650,69 @@ def test_a_figure_is_placed_here_unless_it_says_otherwise():
 def test_a_figure_placed_nowhere_known_is_refused():
     with pytest.raises(tb.InvalidError, match=r"place.*'sideways'"):
         tb.figure(Elastic(), place="sideways")  # type: ignore[arg-type]  # a caller's wrong word, at runtime
+
+
+def picture(folder: Path, *, text: float | None = None, tall: int = 300) -> Path:
+    """An SVG filled with `INK`, 400 units wide and `tall` high, with a word set `text` units tall when given."""
+    word = "" if text is None else f'<text x="10" y="150" font-size="{text}" fill="#fff">Quay</text>'
+    path = folder / "picture.svg"
+    path.write_text(
+        f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 {tall}" width="400" height="{tall}">'
+        f'<rect width="400" height="{tall}" fill="{INK}"/>{word}</svg>',
+        encoding="utf-8",
+    )
+    return path
+
+
+def image_after_lines(
+    lines: int, folder: Path, brand: tb.Brand, *, text: float | None = None, tall: int = 300
+) -> tuple[int, float, float, list[str]]:
+    """The page the image lands on after `lines` lines of text, its width and height there in millimetres, and where
+    the report says part of a page was left empty."""
+    report = tb.Report("Images", brand=brand)
+    report.add(
+        *(f"Line {n} of the text before the image." for n in range(lines)),
+        tb.image(picture(folder, text=text, tall=tall), alt="A picture", caption="Chart"),
+    )
+    problems = report.save(folder / "r.png", ppi=PPI)
+    boxes = {}
+    for page in sorted(folder.glob("r-*.png")):
+        with Image.open(page) as drawn:
+            solid = Image.new("RGB", drawn.size, tuple(int(INK[n : n + 2], 16) for n in (1, 3, 5)))
+            found = ImageChops.difference(drawn.convert("RGB"), solid).convert("L").point(lambda v: 255 if v < 3 else 0)
+            if (box := found.getbbox()) is not None:
+                boxes[int(page.stem.split("-")[1])] = box
+    [(number, (left, top, right, bottom))] = boxes.items()
+    gaps = [problem.where for problem in problems if problem.what == "part of a page left empty"]
+    return number, (right - left) / PPI * 25.4, (bottom - top) / PPI * 25.4, gaps
+
+
+def test_an_image_that_almost_fits_at_the_foot_of_a_page_is_drawn_smaller_in_the_room_left(tmp_path):
+    landed = [image_after_lines(lines, tmp_path, tb.Brand.load())[:3] for lines in range(5, 45)]
+    first = min(page for page, _, _ in landed)  # the text's first page (after a cover, if the theme has one)
+    whole = max(width for _, width, _ in landed)
+    assert all(height == pytest.approx(width * 3 / 4, abs=0.4) for _, width, height in landed), "its shape is kept"
+    assert any(page == first and width < whole - 1 for page, width, _ in landed), "an image was drawn smaller to stay"
+    assert any(page == first + 1 and width == pytest.approx(whole, abs=0.4) for page, width, _ in landed)
+
+
+def test_an_image_whose_text_would_fall_below_the_minimum_moves_whole_instead(tmp_path):
+    """A word 6.5 units tall in a 400-unit picture is 7.6 pt across the text of an A4 page, above the 7.5 pt minimum,
+    and below it once the picture is 2 % smaller."""
+    brand = tb.Brand.load().replace({"page": {"empty": 0}})
+    landed = [image_after_lines(lines, tmp_path, brand, text=6.5) for lines in range(5, 45)]
+    first = min(page for page, *_ in landed)
+    whole = max(width for _, width, *_ in landed)
+    assert all(width == pytest.approx(whole, abs=0.4) for _, width, *_ in landed)
+    moved = [gaps for page, _, _, gaps in landed if page > first]
+    assert moved
+    assert any(gaps == [f"page {first}, image 'Chart'"] for gaps in moved), "the empty page is said"
+
+
+def test_an_image_taller_than_its_page_is_drawn_whole_on_one_page(tmp_path):
+    _page, width, height, _ = image_after_lines(1, tmp_path, tb.Brand.load(), tall=2000)  # five times as tall as wide
+    assert height == pytest.approx(width * 5, abs=1)  # its shape is kept: all of it shows, no page margin cuts it
+    assert height < A4_HEIGHT
 
 
 @pytest.mark.parametrize("scales", [False, True], ids=["reads shorter", "too small shorter"])

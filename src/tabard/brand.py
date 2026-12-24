@@ -304,12 +304,13 @@ class Page:
     """Where the kit's first logo sits on every page, and on every slide whose layout places it nowhere else: top-left,
     top-right, bottom-left, bottom-right or none."""
     figure_shrink: float
-    """A report's figure that does not fit at the foot of a page is drawn again to fill the room left there when that
-    room is at least this share (0 to 1) of its height with its caption, and its text stays at or above the minimum;
-    else it moves whole to the next page. 1: never drawn shorter."""
+    """A report's figure or image that does not fit at the foot of a page is drawn again (an image, scaled in its shape)
+    to fill the room left there when that room is at least this share (0 to 1) of its height with its caption, and its
+    text stays at or above the minimum; else it moves whole to the next page. 1: never drawn shorter."""
     empty: float
     """A report's table that would move whole to the next page and leave more than this share (0 to 1) of the page it
-    left empty splits there instead; a figure that does is a problem, naming the room left and its height. 1: never."""
+    left empty splits there instead; a figure or image that does is a problem, naming the room left and its height.
+    1: never."""
     lead_in: int
     """A paragraph that leads into what follows it (ends with a colon, or comes just before a table, figure or image)
     stays on that one's page when it is at most this many lines, as a heading does; a longer one stays where it is.
