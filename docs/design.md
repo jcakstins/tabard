@@ -741,7 +741,8 @@ for each problem, the key, the value, the allowed values and the closest one:
   contrast, WCAG 1.4.11: they mark things); any two `series` colours at least `series-distance` apart (CIE76 ΔE). Each
   element style's text reaches 4.5:1 on its own ground, and each graphic a reader needs 3:1 on its own (`SEEN` in
   `brand.py`: a diagram's links, icons, highlight and focus ring, a chart ramp's strongest colour, a marker's ring
-  against its circle); decoration is exempt. The message says which colours of a failing pair the kit gave and which
+  against its circle); decoration is exempt. A coloured art shape that may lie under content is one more ground they are
+  seen on (a page's, a slide's up to `[art] under-content`, a page layout's under its flow). The message says which colours of a failing pair the kit gave and which
   were derived.
 - Every type element on every medium is at least that medium's `minimum`; spaces are not negative.
 - `[page]` options are known values; a placed logo needs a logo, in the variant of each ground it sits on.

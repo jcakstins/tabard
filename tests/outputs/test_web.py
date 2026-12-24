@@ -590,7 +590,7 @@ def test_a_title_on_a_band_of_the_layouts_art_sits_in_the_bands_colour_in_each_m
 
 def test_art_that_is_no_band_is_drawn_once_from_the_top_in_each_mode(tmp_path, page):
     # a circle holds no area: it is decoration, in its box as a share of the paper, in each mode's colour
-    circle = '[[art]]\nshape = "circle"\ncolor = "primary"\nbox = [150, 200, 40, 40]\nopacity = 0.5\n'
+    circle = '[[art]]\nshape = "circle"\ncolor = "primary"\nbox = [196, 200, 10, 10]\nopacity = 0.5\n'  # past the flow
     saved = banded_page(tmp_path, page, circle, "text")
     assert saved.having("class", "band") == []
     brand = tb.Brand.load(tmp_path / "kit")
@@ -602,7 +602,7 @@ def test_art_that_is_no_band_is_drawn_once_from_the_top_in_each_mode(tmp_path, p
         assert style["opacity"] == "0.5"
         assert style["border-radius"] == "50%"
         assert [float(style[name].rstrip("%")) for name in ("left", "top", "width", "height")] == pytest.approx(
-            [100 * 150 / 210, 100 * 200 / 297, 100 * 40 / 210, 100 * 40 / 297], abs=0.001
+            [100 * 196 / 210, 100 * 200 / 297, 100 * 10 / 210, 100 * 10 / 297], abs=0.001
         )
 
 

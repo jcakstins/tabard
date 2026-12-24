@@ -1636,10 +1636,11 @@ def _over_shapes(
 def _under_kit_art(
     laid: Sequence[Laid], slides: Sequence[Slide], names: Sequence[str], brand: Brand, paper: tuple[float, float]
 ) -> list[Problem]:
-    """A problem for each area of a slide whose table, figure or metric lies under a piece of the kit's own slide art
-    drawn stronger than `[art] under-content`. Kit art is placed for every layout at once, a layout's own for its
-    areas: only the kit's is checked. Text is checked by its contrast (`_over_shapes`): its box is its area's width,
-    not its words', so a short title beside art would count as under it.
+    """A problem for each area of a slide whose table, figure or metric lies under a piece of the kit's art, or its
+    body's under a piece of its layout's, drawn stronger than `[art] under-content`: the content keeps the contrast
+    the kit's styles promise on the page, which art under it would change (a layout's own art is placed for its other
+    areas, which are read on it). Text is checked by its contrast (`_over_shapes`): its box is its area's width, not
+    its words', so a short title beside art would count as under it.
 
     Returns:
         The problems, in the slides' order.
@@ -1648,10 +1649,13 @@ def _under_kit_art(
     problems = []
     for slide, entry, name in zip(laid, slides, names, strict=True):
         for key, art in _slide_art(entry.layout, brand):
-            if not key.startswith("art.slide[") or art.opacity <= most:
+            if art.opacity <= most:
                 continue
             left, top, width, height = art.on(paper)
+            kit = key.startswith("art.slide[")
             for region in slide.regions:
+                if not kit and entry.layout.areas[region.name].takes != BODY:
+                    continue
                 boxes = [box for placed in region.placed for box in _content(placed)]
                 if any(
                     box.x < left + width
@@ -1662,7 +1666,7 @@ def _under_kit_art(
                 ):
                     problems.append(
                         Problem(
-                            "kit art lies under content",
+                            "kit art lies under content" if kit else "layout art lies under the body",
                             f"{name}, area {region.name}",
                             f"{key} at opacity {art.opacity:g} in layout {entry.layout.name!r}, above [art] "
                             f"under-content {most:g}",

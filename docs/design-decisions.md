@@ -165,8 +165,21 @@ page, readable and faint, and nothing flagged it.
 Not held to it, on purpose: the outline and fill of a node, a box, a note, a table's rules, a chart's axis and grid (their
 text and values say what they hold, as WCAG leaves out what is not needed to understand the content); the `ramp-start`
 end of a ramp (the smallest value); `control-off` (an inactive component, WCAG 1.4.11); the leader of a marker (it is
-drawn over a picture of any colour, which the ring is there for); and decoration, the kit's `art`. A diagram's clear
-ground is the page's `background`: a slide layout's own ground is not looked at, as for text.
+drawn over a picture of any colour, which the ring is there for); and decoration, the kit's `art` seen by itself.
+A diagram's clear ground is the page's `background`.
+
+Every other ground is one more ground the same pairs are held on, through `fails_on(brand, ground, mode)` (the text
+pairs of `READABLE` and the graphics of `SEEN` that sit on the page): a coloured art shape of the kit's page art, at its
+opacity; its slide art, and a layout's own art in a layout with a body, at the least of its opacity and `[art]
+under-content` (lint refuses more under a table, a figure or a metric, and now under a body, whatever the kit's
+layouts: `layout art lies under the body`); a page layout's art under its flow, whose box is known on the kit's paper.
+A slide layout's own `background` hosts no graphic the kit draws: a body (the only area that holds a diagram, a chart or
+a table) must sit on the page's `background` (checked when the layout loads), and the other areas' text reads on
+the layout's ground, an area's fill or the art under it at 4.5:1 (`Readable`). Not knowable when the kit loads: the
+colours of a picture an image area shows, which a user gives and which carries its own ground; and where a slide's
+content-tall rows put its body, so a layout's art that does not lie under it for sure is checked when a deck is laid
+out (`lint()`), not as the kit loads. Body prose over art stronger than `under-content` is not checked either: its extent is its words', not its area's (as for a title beside art), and no geometry says whether art lies under
+them.
 
 A derived series colour keeps its hue and saturation and takes the HLS lightness toward the ink it needs to reach 3:1
 (mixing it toward the ink would grey it, and pastel greys close up: ΔE under `series-distance`). The primary is the first

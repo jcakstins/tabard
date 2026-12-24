@@ -37,7 +37,7 @@ from xml.sax.saxutils import escape
 
 from . import engine, formats, layouts
 from .errors import BrandError, FontError, InvalidError, unknown
-from .layouts import FLOW, REGULAR, TITLES, VARIANTS, Art, Layout, Names, Problems
+from .layouts import BODY, FLOW, REGULAR, TITLES, VARIANTS, Art, Layout, Names, Problems
 
 __all__ = [
     "Brand",
@@ -2479,6 +2479,28 @@ def _pages_fit(kit: _Kit, brand: Brand, layout: Layout) -> None:
             )
     if layout.flows:
         _flows_agree(kit, brand, layout, brand.pages[layout.next or layout.name], where)
+        _under_flow(kit, brand, layout, where)
+
+
+def _under_flow(kit: _Kit, brand: Brand, layout: Layout, where: str) -> None:
+    """Each piece of a page layout's own art in a colour that lies under its flow, on the kit's paper, is a ground the
+    report's text and graphics are seen on, in each mode: they keep their contrast on it (`fails_on`)."""
+    left, top, width, height = _flow(brand, layout)
+    paper = formats.size(brand.page.paper)
+    for index, piece in enumerate(layout.art):
+        if piece.color is None:  # an SVG's colours are the kit's choice
+            continue
+        x, y, across, down = piece.on(paper, layout.scale(paper))
+        if x >= left + width or left >= x + across or y >= top + height or top >= y + down:
+            continue
+        for mode in brand.modes:
+            background = brand.color("background", mode)
+            ground = mix(background, _resolve(brand, piece.color, mode), piece.opacity)
+            for element, key, color, ratio, least in fails_on(brand, ground, mode):
+                kit.problems.append(
+                    f"{where}: art[{index}] {piece.color} at {piece.opacity:g} under the flow leaves {element}.{key} "
+                    f"{color} at contrast {ratio:.2f}:1 in the {mode} mode, below {least:g}:1"
+                )
 
 
 def _flow(brand: Brand, layout: Layout) -> tuple[float, float, float, float]:
@@ -2632,8 +2654,10 @@ def _text_past_view(drawn: engine.SvgTexts, root: ElementTree.Element, brand: Br
 
 def _kit_art_fits(kit: _Kit, brand: Brand) -> None:
     """What the kit's own art needs: the variant of each ground it sits on (under every layout that draws it, behind a
-    report's pages or its cover, in each mode), each missing one named once; a report's text readable on its page art's
-    shapes, each drawn at its opacity over the page; and the variant of a placed logo a cover's ground needs."""
+    report's pages or its cover, in each mode), each missing one named once; the text and graphics of the kit's styles
+    seen on each coloured shape that may lie under content (a page's, at its opacity over the page; a slide's, and a
+    layout's own under its body, at the least of its opacity and `[art] under-content`: lint refuses more under a
+    table, a figure or a metric), `fails_on`; and the variant of a placed logo a cover's ground needs."""
     slides: dict[str, str] = {}
     for layout in brand.layouts.values():
         if layout.kit_art:
@@ -2645,20 +2669,23 @@ def _kit_art_fits(kit: _Kit, brand: Brand) -> None:
     for mode in brand.modes:
         background = brand.color("background", mode)
         pages.setdefault(variant(background), f"a report's page in the {mode} mode")
-        for index, piece in enumerate(brand.art["page"]):
-            if piece.color is None:  # an SVG's colours are the kit's choice
-                continue
-            ground = mix(background, _resolve(brand, piece.color, mode), piece.opacity)
-            for element in STYLES:
-                style = brand.style(element, mode)
-                for text in (text for text, on in style.READABLE if on == "@background"):
-                    ratio = contrast(getattr(style, text), ground)
-                    if ratio < MIN_TEXT_CONTRAST:
-                        kit.problems.append(
-                            f"art.page[{index}] {piece.color} at {piece.opacity:g} over background {background} "
-                            f"leaves {element}.{text} {getattr(style, text)} at contrast {ratio:.2f}:1 in the {mode} "
-                            f"mode, below {MIN_TEXT_CONTRAST}:1"
-                        )
+        arts = [("art.page", brand.art["page"], 1.0), ("art.slide", brand.art["slide"], brand.art_under_content)]
+        arts += [
+            (f"{one.file}: art", one.art, brand.art_under_content)
+            for one in brand.layouts.values()
+            if BODY in one.areas
+        ]
+        for key, pieces, strongest in arts:
+            for index, piece in enumerate(pieces):
+                if piece.color is None:  # an SVG's colours are the kit's choice
+                    continue
+                opacity = min(piece.opacity, strongest)  # a slide's art may lie under content only up to the kit's own
+                ground = mix(background, _resolve(brand, piece.color, mode), opacity)
+                for element, name, color, ratio, least in fails_on(brand, ground, mode):
+                    kit.problems.append(
+                        f"{key}[{index}] {piece.color} at {opacity:g} over background {background} leaves "
+                        f"{element}.{name} {color} at contrast {ratio:.2f}:1 in the {mode} mode, below {least:g}:1"
+                    )
     _variants(kit, "art.page", brand.art["page"], pages)
     covers = {mode: brand.style("cover", mode).background for mode in brand.modes}  # a cover page's ground
     needs: dict[str, str] = {}
@@ -2793,6 +2820,31 @@ def _seen(kit: _Kit, brand: Brand, element: str, mode: str) -> None:
                 f"{element}.{graphic.replace('_', '-')} {color} on {ground.lstrip('@').replace('_', '-')} "
                 f"{on} has contrast {ratio:.2f}:1 in the {mode} mode, below {MIN_MARK_CONTRAST:g}:1"
             )
+
+
+def fails_on(brand: Brand, ground: str, mode: str) -> list[tuple[str, str, str, float, float]]:
+    """What a page-ground element cannot be seen on if its ground is `ground` (`#RRGGBB`) in `mode`: each text colour
+    of the kit's styles that `READABLE` sets on the page itself (`@background`, or a clear ground) below
+    `MIN_TEXT_CONTRAST` on it, each graphic of `SEEN` on the page below `MIN_MARK_CONTRAST`. Art drawn under content
+    makes such a ground.
+
+    Returns:
+        A (element, key, colour, ratio, least) for each failing colour, in the styles' order.
+    """
+    found = []
+    for element in STYLES:
+        style = brand.style(element, mode)
+        for pairs, least in ((style.READABLE, MIN_TEXT_CONTRAST), (SEEN.get(element, ()), MIN_MARK_CONTRAST)):
+            for front, on in pairs:
+                color = getattr(style, front)
+                if color is None or not (
+                    on == "@background" or (not on.startswith("@") and getattr(style, on) is None)
+                ):
+                    continue
+                ratio = contrast(color, ground)
+                if ratio < least:
+                    found.append((element, front.replace("_", "-"), color, ratio, least))
+    return found
 
 
 # --- a new kit's file -------------------------------------------------------------------------------------------------

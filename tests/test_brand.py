@@ -230,6 +230,42 @@ def test_a_kit_whose_graphics_miss_their_contrast_cannot_load(good, bad, pair, t
         Brand.load(write_kit(tmp_path / "bad", bad))
 
 
+def art(kind: str, opacity: float, limit: str = "") -> str:
+    """The kit's tabard.toml with a rectangle of the text colour over the whole of its `kind` (page or slide) art, at
+    `opacity`, and `limit` in its `[art]`: a ground under what a page or a slide holds."""
+    piece = f'[[art.{kind}]]\nshape = "rect"\ncolor = "text"\nbox = [0, 0, 1, 1]\nopacity = {opacity}\n'
+    return with_table(f"[art]\n{limit}\n{piece}")
+
+
+# Art under content is a ground its text and graphics are seen on (a page's at its own opacity, a slide's up to the
+# kit's `[art] under-content`, the most it lets lie under a slide's content): faint, the kit's styles keep their
+# contrast on it; strong, one does not (`diagram.link` is text-muted: 4.5:1 on the paper, below 3:1 on a dark ground).
+ART_GROUNDS = {
+    "a page's art under the content": (
+        art("page", 0.1),
+        art("page", 0.8),
+        r"art\.page\[0\] text at 0\.8 over background #FFFFFF leaves diagram\.link #\w{6} at contrast",
+    ),
+    "a slide's art, as strong as the kit lets it be under content": (
+        art("slide", 0.1, "under-content = 0.1"),
+        art("slide", 0.8, "under-content = 0.8"),
+        r"art\.slide\[0\] text at 0\.8 over background #FFFFFF leaves diagram\.link #\w{6} at contrast",
+    ),
+    "a slide's art the kit keeps from lying under content": (
+        art("slide", 0.8, "under-content = 0"),
+        art("slide", 0.8, "under-content = 0.8"),
+        r"art\.slide\[0\] text at 0\.8",
+    ),
+}
+
+
+@pytest.mark.parametrize(("good", "bad", "pair"), ART_GROUNDS.values(), ids=ART_GROUNDS.keys())
+def test_a_kit_whose_art_under_content_changes_the_contrast_of_its_styles_cannot_load(good, bad, pair, tmp_path):
+    Brand.load(write_kit(tmp_path / "good", good))
+    with pytest.raises(BrandError, match=pair):
+        Brand.load(write_kit(tmp_path / "bad", bad))
+
+
 # Graphics the standard does not ask for: no ring is drawn, a control that does nothing (WCAG 1.4.11 leaves inactive
 # components out), a ramp's smallest value, a node's outline and a chart's axis and grid beside the text and the
 # values that say what they hold.

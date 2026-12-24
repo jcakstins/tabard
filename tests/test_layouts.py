@@ -1076,6 +1076,45 @@ def test_a_metric_value_starts_level_with_words_set_beside_it(light_only_kit, tm
     assert value == pytest.approx(words, abs=0.5), "two areas set at the top of one row start on one line"
 
 
+BACKED = """\
+format = 1
+description = "A title, the body under it, a coloured band of the layout's own behind {where}."
+grid = ["title", "body"]
+rows = ["auto", 1]
+number = false
+
+[areas.title]
+
+[areas.body]
+
+[[art]]
+shape = "rect"
+color = "text"
+box = {box}
+opacity = {opacity}
+"""
+TOP, WHOLE = "[0, 0, 1, 0.1]", "[0, 0, 1, 1]"
+UNDER_THE_BODY = {
+    "a band behind the body": (WHOLE, 0.8, "", 1),
+    "a band the kit lets lie under content": (WHOLE, 0.04, "[art]\nunder-content = 0.05\n", 0),
+    "a band behind the title only": (TOP, 0.8, "", 0),
+}
+
+
+@pytest.mark.parametrize(("box", "opacity", "more", "problems"), UNDER_THE_BODY.values(), ids=UNDER_THE_BODY.keys())
+def test_a_layouts_own_art_under_the_slides_body_is_a_problem_unless_the_kit_allows_it(
+    box, opacity, more, problems, light_only_kit, tmp_path
+):
+    layout = BACKED.format(where="the body", box=box, opacity=opacity)
+    deck = tb.Deck("Backed", brand=a_kit(light_only_kit, tmp_path / "kit", {"backed": layout}, more))
+    deck.slide("Counts", tb.table([{"Bird": "Wren", "Count": 4}]), layout="backed")
+    found = [problem for problem in deck.lint() if problem.what == "layout art lies under the body"]
+    assert [problem.where for problem in found] == ["slide 1 'Counts', area body"] * problems
+    for problem in found:
+        assert "art[0]" in problem.why
+        assert "layout 'backed'" in problem.why
+
+
 # --- page layouts: text placed anywhere on a report's pages -----------------------------------------------------------
 
 MEMO = """\
@@ -1118,6 +1157,31 @@ box = [20, 30, -20, -20]
 def a_memo_kit(light_only_kit, folder: Path, memo: str = MEMO) -> Path:
     """A made-up kit with the memo page layouts: `memo` (a variant of `MEMO`) and `MEMO_NEXT`."""
     return a_kit(light_only_kit, folder, {"memo": memo, "memo-next": MEMO_NEXT})
+
+
+def a_backed_memo(box: str, opacity: float) -> str:
+    """`MEMO` with a rectangle of the text colour at `box` (millimetres) behind it, at `opacity`."""
+    piece = f'\n[[art]]\nshape = "rect"\ncolor = "text"\nbox = {box}\nopacity = {opacity}\n'
+    return MEMO + piece
+
+
+UNDER_THE_FLOW = {
+    "a faint band under the flow": ("[0, 50, 210, 240]", 0.1, ""),
+    "a strong band beside the flow, in the foot margin": ("[0, 280, 210, 17]", 0.8, ""),
+    "a strong band under the flow": ("[0, 50, 210, 240]", 0.8, r"art\[0\] text at 0\.8 under the flow leaves"),
+}
+
+
+@pytest.mark.parametrize(("box", "opacity", "refused"), UNDER_THE_FLOW.values(), ids=UNDER_THE_FLOW.keys())
+def test_a_page_layouts_art_under_its_flow_is_a_ground_the_kits_styles_must_hold_on(
+    box, opacity, refused, light_only_kit, tmp_path
+):
+    folder = a_memo_kit(light_only_kit, tmp_path / "kit", a_backed_memo(box, opacity))
+    if refused:
+        with pytest.raises(tb.BrandError, match=refused):
+            tb.Brand.load(folder)
+    else:
+        tb.Brand.load(folder)
 
 
 NOTICE = """\
