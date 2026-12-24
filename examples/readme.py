@@ -79,7 +79,7 @@ PICTURES = {  # a file the samples or the showcase scripts save (the latter in `
     "showcase/badge-1.png": "print-badge.png",
     "showcase/certificate-1.png": "print-certificate.png",
 }
-COPIED = {"showcase/book-returns.gif": "book-returns.gif"}  # saved as it is: a GIF is written once, frames and all
+COPIED = {"showcase/desk-return.gif": "desk-return.gif"}  # saved as it is: a GIF is written once, frames and all
 EDGE = (255, 255, 255, 64)  # faint white: a frame only a dark page shows
 SHOWN = 400  # the README shows a picture about this many pixels wide: its frame is one of them
 TOML_PATH = re.compile(r"# (\S+\.toml)\b")

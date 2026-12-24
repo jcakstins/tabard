@@ -9,7 +9,7 @@ under the table says what is missing), ❌ not. Tools change: check the source b
 |---|---|---|---|---|
 | **Journal templates** | ⚠️ ([IEEE Transactions](../examples/showcase/journal-paper.py)) | ✅ [1] | ✅ [2] | ✅ [3] |
 | **One source for PDF, HTML, Word, PowerPoint** | ✅ ([paper](../examples/showcase/research-paper.py), [office](../examples/showcase/office.py)) | ⚠️ [4] | ⚠️ [5], [6] | ⚠️ [7] |
-| **Animated diagram GIFs** | ✅ ([diagram](../examples/showcase/animated-diagram.py)) | ⚠️ [8] | ⚠️ [9] | ⚠️ [10] |
+| **Animated diagram GIFs** | ✅ ([diagram](../examples/showcase/animated-sequence.py)) | ⚠️ [8] | ⚠️ [9] | ⚠️ [10] |
 | **Charts from Python** | ✅ ([paper](../examples/showcase/research-paper.py)) | ⚠️ [11] | ⚠️ [12] | ⚠️ [13] |
 | **Equations in Word** | ⚠️ ([paper](../examples/showcase/research-paper.py)) | ❌ [4] | ⚠️ [5] | ✅ [14] |
 | **Citations from BibTeX** | ✅ ([paper](../examples/showcase/research-paper.py)) | ⚠️ [15] | ✅ [16] | ⚠️ [17] |
