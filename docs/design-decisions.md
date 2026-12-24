@@ -144,7 +144,7 @@ configuration; stopping at the repository keeps a stray file elsewhere on the di
 
 ## Colour arithmetic: WCAG 2.x contrast, CIE76 distance, sRGB mixing
 
-Chosen: text contrast is the WCAG 2.x ratio (4.5:1, success criterion 1.4.3; 3:1 for status colours, 1.4.11), not
+Chosen: text contrast is the WCAG 2.x ratio (4.5:1, success criterion 1.4.3; 3:1 for status colours and graphics, 1.4.11), not
 APCA: it is the standard accessibility audits check against, with published reference pairs to test with. Series
 colours are told apart by CIE76 ΔE*ab in CIELAB (D65): a few lines of stdlib maths, with a threshold of 20 under the
 closest pair of Tableau 10 (25.9), Okabe-Ito (26.4) and matplotlib's tab10 (27.7), measured with colour-science; the
@@ -152,13 +152,39 @@ built-in dark series' closest pair is 20.7. Derived colours mix in sRGB and turn
 dependency. Cost: ΔE76 overstates differences among saturated blues and greens compared with CIEDE2000; colour-vision
 deficiency is not checked.
 
+## Graphics are held to 3:1 where a reader needs them (owner, 2026-12-24)
+
+Chosen: at load, in each mode, `SEEN` in `brand.py` lists per element style the (graphic, ground) pairs that reach 3:1
+(WCAG 2.2 success criterion 1.4.11, non-text contrast), beside `READABLE`'s text pairs at 4.5:1, and checked in the same
+place; each `series` colour, given or derived, is checked on `background` with the status colours. Held to 3:1:
+a diagram's `link` (on the ground and on a box), `icon` (on its tile), `highlight` (on the ground, a box and a tile),
+`focus` (on the ground, a live band, the focus tint); a chart's `ramp-end`; a marker's `ring` against its circle (`fill`);
+every series colour. Why: a built-in theme's diagram in the dark mode drew its links in `border-strong`, 2:1 on the
+page, readable and faint, and nothing flagged it.
+
+Not held to it, on purpose: the outline and fill of a node, a box, a note, a table's rules, a chart's axis and grid (their
+text and values say what they hold, as WCAG leaves out what is not needed to understand the content); the `ramp-start`
+end of a ramp (the smallest value); `control-off` (an inactive component, WCAG 1.4.11); the leader of a marker (it is
+drawn over a picture of any colour, which the ring is there for); and decoration, the kit's `art`. A diagram's clear
+ground is the page's `background`: a slide layout's own ground is not looked at, as for text.
+
+A derived series colour keeps its hue and saturation and takes the HLS lightness toward the ink it needs to reach 3:1
+(mixing it toward the ink would grey it, and pastel greys close up: ΔE under `series-distance`). The primary is the first
+series colour, an icon and a ring, so a primary too close to the paper is refused, naming what it draws. A mid-tone
+paper (a teal, a slate) may leave no room for five colours told apart and 3:1 on it: the refusal says so, and the kit
+gives its `series`. A kit that gives a primary and the built-in papers (white, `#121212`) loads whenever its primary does.
+Visible change: the built-in theme's links are `text-muted`, not `border-strong`; its light series colours 2, 3 and 5 are a little darker;
+larchmere's, altmatt's and journal-ieee's greys and golds the same, and sunmoth's orange (its light primary) a little
+deeper.
+
 ## Derived colours move toward their target, never past it
 
 A derived ground or text colour starts at its share (`[derive]`) and, if that would fail a contrast check, steps the
 share down (`step`) until it holds; a derived status colour steps toward the ink until it reaches 4.5:1. Why: with
 fixed shares a valid background (a mid grey) could fail because of tabard's own tint. Black or white text reaches
-4.5:1 on any background, so a kit giving only a primary and a background always loads, and a failure always involves
-a colour the kit gave; the message says which.
+4.5:1 on any background, so a kit giving only a primary and a background loads, and a failure involves a colour the
+kit gave (a primary too faint where it is drawn, a mid-tone background that leaves no room for a derived series: see
+"Graphics are held to 3:1"); the message says which.
 
 ## A kit name resolves through entry points
 

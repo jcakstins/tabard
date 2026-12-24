@@ -146,8 +146,9 @@ MIN_TEXT_CONTRAST = 4.5
 """The least contrast text needs on what it sits on: WCAG 2.x success criterion 1.4.3 (contrast, level AA) for body
 text. Applies to `text` and `text-muted` on every ground, and to `on-primary` on `primary`."""
 MIN_MARK_CONTRAST = 3.0
-"""The least contrast `positive`, `caution`, `info` and `negative` need on `background`: WCAG 2.x success criterion
-1.4.11 (non-text contrast), as they mark things (icons, bars, changes)."""
+"""The least contrast a graphic needs on what it sits on: WCAG 2.x success criterion 1.4.11 (non-text contrast), for
+what a reader needs to understand the content. Applies to `positive`, `caution`, `info` and `negative` on `background`
+(they mark things: icons, bars, changes), to each `series` colour on `background`, and to the pairs of `SEEN`."""
 
 
 HEX = re.compile(r"#[0-9A-Fa-f]{6}")
@@ -613,11 +614,12 @@ class DiagramStyle:
     detail: str = field(metadata=ROLE)  # noqa: V107  (read by the diagram through Brand.style)
     """The colour of a node's detail line."""
     icon: str = field(metadata=ROLE)  # noqa: V107  (read by the diagram through Brand.style)
-    """The colour of an icon."""
+    """The colour of an icon: at least 3:1 on its tile (`icon-fill`), as a graphic (WCAG 1.4.11)."""
     icon_fill: str = field(metadata=ROLE)  # noqa: V107  (read by the diagram through Brand.style)
     """The fill of the square tile behind an icon."""
     highlight: str = field(metadata=ROLE)  # noqa: V107  (read by the diagram through Brand.style)
-    """The colour of a highlighted node's outline and icon, and of a highlighted link."""
+    """The colour of a highlighted node's outline and icon, and of a highlighted link: at least 3:1 on the ground, a
+    box and an icon's tile (WCAG 1.4.11)."""
     highlight_fill: str = field(metadata=ROLE)  # noqa: V107  (read by the diagram through Brand.style)
     """The fill of a highlighted node."""
     box: str = field(metadata=ROLE)  # noqa: V107  (read by the diagram through Brand.style)
@@ -627,7 +629,7 @@ class DiagramStyle:
     box_label: str = field(metadata=ROLE)  # noqa: V107  (read by the diagram through Brand.style)
     """The colour of a box's title."""
     link: str = field(metadata=ROLE)  # noqa: V107  (read by the diagram through Brand.style)
-    """The colour of a link and its arrow."""
+    """The colour of a link and its arrow: at least 3:1 on the ground and on a box (WCAG 1.4.11)."""
     link_label: str = field(metadata=ROLE)  # noqa: V107  (read by the diagram through Brand.style)
     """The colour of a link's label."""
     tooltip: str = field(metadata=ROLE)  # noqa: V107  (read by the diagram through Brand.style)
@@ -641,7 +643,8 @@ class DiagramStyle:
     control, so no contrast is asked of it (WCAG 1.4.3)."""
     focus: str = field(metadata=ROLE)  # noqa: V107  (read by the diagram through Brand.style)
     """The ring round what has the keyboard's focus in HTML (a node, a button, the drawing): at least 3:1 against what
-    is round it (WCAG 1.4.11), thin and rounded."""
+    is round it, the ground, a live band and the focus tint (WCAG 1.4.11, checked when the kit loads), thin and
+    rounded."""
     focus_ground: str = field(metadata=ROLE)  # noqa: V107  (read by the diagram through Brand.style)
     """The soft tint a drawing takes while the keyboard has focus on it, behind its ring."""
     live_ground: str | None = field(metadata=GROUND)  # noqa: V107  (read by the diagram through Brand.style)
@@ -771,7 +774,7 @@ class ChartStyle:
     ramp_start: str = field(metadata=ROLE)  # noqa: V107  (read by the chart through Brand.style)
     """The colour of the smallest value where colour shows a quantity (a heat map, a colour scale)."""
     ramp_end: str = field(metadata=ROLE)  # noqa: V107  (read by the chart through Brand.style)
-    """The colour of the largest value where colour shows a quantity."""
+    """The colour of the largest value where colour shows a quantity: at least 3:1 on the page (WCAG 1.4.11)."""
     size: float = field(metadata=SIZE)
     """The size of axis and legend labels and titles; every length below is in ems of it."""
     title_size: float = field(metadata=SIZE)  # noqa: V107  (read by the chart through Brand.style)
@@ -827,7 +830,8 @@ class MarkerStyle:
     """The width of the ring and of the leader line, and the least gap between two circles' rings: circles that would
     be nearer are drawn smaller."""
     ring: str | None = field(metadata=GROUND)  # noqa: V107  (read by writers through Brand.style)
-    """The colour of the ring round the circle, which keeps it apart from the picture; none: no ring."""
+    """The colour of the ring round the circle, which keeps it apart from the picture; at least 3:1 against the circle
+    (WCAG 1.4.11); none: no ring."""
     leader: str | None = field(metadata=GROUND)  # noqa: V107  (read by writers through Brand.style)
     """The colour of the leader line to a marker's target, and of the dot that ends it; none: a marker with a target
     shows no line."""
@@ -916,6 +920,28 @@ STYLES: Mapping[str, type[Style]] = MappingProxyType(
 )
 """Each element's style, by the name of its section in tabard.toml. `READABLE` lists the (text, ground) pairs that must
 reach `MIN_TEXT_CONTRAST`; `@role` is a ground outside the element."""
+SEEN: Mapping[str, tuple[tuple[str, str], ...]] = MappingProxyType(
+    {
+        "diagram": (
+            ("link", "background"),
+            ("link", "box"),
+            ("highlight", "background"),
+            ("highlight", "box"),
+            ("highlight", "icon_fill"),
+            ("icon", "icon_fill"),
+            ("focus", "background"),
+            ("focus", "live_ground"),
+            ("focus", "focus_ground"),
+        ),
+        "chart": (("ramp_end", "@background"),),
+        "marker": (("ring", "fill"),),
+    }
+)
+"""The graphics of an element's style: its (graphic, ground) pairs, in the notation of `READABLE`, that must reach
+`MIN_MARK_CONTRAST`. A graphic the reader needs to follow the content: a link, an icon, a highlighted outline, the
+focus ring, the strongest colour of a ramp, a marker's ring against its circle. Not checked: what text or a fill
+beside it already says (the outline and fill of a node, a box, a note, a table's rules, a chart's axis and grid), the
+`ramp_start` end of a ramp (the smallest value), the inactive `control_off`, and decoration (`art`)."""
 
 
 @dataclass(frozen=True)
@@ -956,7 +982,8 @@ class Derivation:
     series_length: int = field(metadata=COUNT)
     """How many colours a derived `series` has: `primary`, then hues evenly spaced round the wheel from it."""
     series_lightness: float = field(metadata=SHARE)
-    """The HLS lightness of the derived series colours after `primary` on a light page (1 minus it on a dark one)."""
+    """The HLS lightness a derived series colour after `primary` starts from, on a light page (1 minus it on a dark
+    one); it then moves toward the ink until it reaches 3:1 on `background`."""
     series_saturation: float = field(metadata=SHARE)
     """The HLS saturation of the derived series colours after `primary`."""
     series_distance: float = field(metadata=AMOUNT)
@@ -1699,6 +1726,8 @@ def _build(folder: Path, given: Mapping[str, Any], *, plain: bool = False) -> Br
     for mode in brand.modes:  # the element styles' own text on their grounds, once every value is known
         for element in STYLES:
             _readable(kit, brand, element, mode)
+        for element in SEEN:
+            _seen(kit, brand, element, mode)
         if brand.style("cover", mode).background == brand.color("background", mode):  # any report may ask for a band
             kit.problems.append(
                 f"cover.background is the paper's colour in the {mode} mode, so a report's title band would not show: "
@@ -1824,36 +1853,51 @@ def _colors(
                 f"colors.{mode}.{role} {colors[role]} on {on} {colors[on]} has contrast {ratio:.2f}:1, below "
                 f"{least}:1 ({origins})"
             )
-    series = _series(kit, mode, given.get("series"), primary, dark=dark, rules=rules)
+    series = _series(kit, mode, given.get("series"), primary, background=background, ink=ink, rules=rules)
     return {role: colors[role] for role in ROLES if role != "series"}, series
 
 
-def _series(kit: _Kit, mode: str, given: object, primary: str, *, dark: bool, rules: Derivation) -> tuple[str, ...]:
-    """The data palette: the kit's own, or `primary` and `series_length - 1` hues evenly spaced from it; any two at
-    least `series_distance` apart.
+def _series(
+    kit: _Kit, mode: str, given: object, primary: str, *, background: str, ink: str, rules: Derivation
+) -> tuple[str, ...]:
+    """The data palette: the kit's own, or `primary` and `series_length - 1` hues evenly spaced from it, each as light
+    or dark (toward the `ink`: its lightness, not its saturation) as it needs to reach `MIN_MARK_CONTRAST` on
+    `background`; any two at least `series_distance` apart, and each reaching `MIN_MARK_CONTRAST` on `background` (a
+    mark a reader tells by its colour).
 
     Returns:
         The palette's colours.
     """
     key = f"colors.{mode}.series"
     if given is None:
-        lightness = 1 - rules.series_lightness if dark else rules.series_lightness
-        series = tuple(
-            _hls(primary, turn=step / rules.series_length, lightness=lightness, saturation=rules.series_saturation)
-            if step
-            else primary
-            for step in range(rules.series_length)
-        )
+        start = 1 - rules.series_lightness if ink == WHITE else rules.series_lightness
+
+        def derived(step: int) -> str:
+            """The colour `step` hues round from `primary`, its lightness moved toward the ink until it holds."""
+            turned = [
+                _hls(primary, turn=step / rules.series_length, lightness=lightness, saturation=rules.series_saturation)
+                for lightness in _steps(start, 1.0 if ink == WHITE else 0.0, rules.step)
+            ]
+            return next((c for c in turned if contrast(c, background) >= MIN_MARK_CONTRAST), turned[-1])
+
+        series = tuple(derived(step) if step else primary for step in range(rules.series_length))
     elif isinstance(given, list) and given:
         series = tuple(kit.color(f"{key}[{index}]", value) for index, value in enumerate(given))
     else:
         raise kit.fail(f"{key} must be a non-empty list of colours, not {given!r}")
+    origin = "given" if given is not None else f"derived, each held at {MIN_MARK_CONTRAST:g}:1 on that background"
     for index, first in enumerate(series):
+        ratio = contrast(first, background)
+        if ratio < MIN_MARK_CONTRAST:
+            kit.problems.append(
+                f"{key}[{index}] {first} on background {background} has contrast {ratio:.2f}:1, below "
+                f"{MIN_MARK_CONTRAST:g}:1 ({'given' if given is not None or not index else origin})"
+            )
         for second in series[index + 1 :]:
             if _distance(first, second) < rules.series_distance:
                 kit.problems.append(
                     f"{key} {first} and {second} are too alike to tell apart: ΔE {_distance(first, second):.1f}, below "
-                    f"{rules.series_distance:g} ({'given' if given is not None else 'derived'})"
+                    f"{rules.series_distance:g} ({origin})"
                 )
     return series
 
@@ -2708,17 +2752,24 @@ def _value(kit: _Kit, key: str, value: object, kind: str) -> object:
     return kit.number(key, value, least=bounds[0], most=bounds[1])
 
 
+def _ground_of(brand: Brand, style: Style, ground: str, mode: str) -> str:
+    """The colour of a ground named in `READABLE` or `SEEN`: one of the style's colours (a fill's fill colour; a clear
+    ground is the page's), or `@role`, a colour outside the element.
+
+    Returns:
+        The ground, `#RRGGBB`.
+    """
+    if ground.startswith("@"):
+        return brand.color(cast(ColorRole, ground[1:]), mode)
+    value = getattr(style, ground)
+    return value[1] if isinstance(value, tuple) else brand.color("background", mode) if value is None else value
+
+
 def _readable(kit: _Kit, brand: Brand, element: str, mode: str) -> None:
-    """Each (text, ground) pair of the element's style reaches `MIN_TEXT_CONTRAST` in `mode`: a ground is one of the
-    style's colours (a fill's fill colour), or `@role`, a colour outside the element."""
+    """Each (text, ground) pair of the element's style reaches `MIN_TEXT_CONTRAST` in `mode`."""
     style = brand.style(element, mode)
     for text, ground in style.READABLE:
-        if ground.startswith("@"):
-            on = brand.color(cast(ColorRole, ground[1:]), mode)
-        else:
-            value = getattr(style, ground)
-            # a fill is (colour, fill); a clear ground is the page's
-            on = value[1] if isinstance(value, tuple) else brand.color("background", mode) if value is None else value
+        on = _ground_of(brand, style, ground, mode)
         ratio = contrast(getattr(style, text), on)
         if ratio < MIN_TEXT_CONTRAST:
             kit.problems.append(
@@ -2727,12 +2778,30 @@ def _readable(kit: _Kit, brand: Brand, element: str, mode: str) -> None:
             )
 
 
+def _seen(kit: _Kit, brand: Brand, element: str, mode: str) -> None:
+    """Each (graphic, ground) pair of `SEEN` for the element reaches `MIN_MARK_CONTRAST` in `mode`; a graphic the kit
+    sets to none is not drawn, so not checked."""
+    style = brand.style(element, mode)
+    for graphic, ground in SEEN[element]:
+        color = getattr(style, graphic)
+        if color is None:
+            continue
+        on = _ground_of(brand, style, ground, mode)
+        ratio = contrast(color, on)
+        if ratio < MIN_MARK_CONTRAST:
+            kit.problems.append(
+                f"{element}.{graphic.replace('_', '-')} {color} on {ground.lstrip('@').replace('_', '-')} "
+                f"{on} has contrast {ratio:.2f}:1 in the {mode} mode, below {MIN_MARK_CONTRAST:g}:1"
+            )
+
+
 # --- a new kit's file -------------------------------------------------------------------------------------------------
 
 NOTES: Mapping[str, str] = MappingProxyType(
     {
         "colors": f"[colors.light]: colours as '#RRGGBB' by role: {', '.join(ROLES[:-1])}, and series (a list: the "
-        "data palette). A role left out is derived from those given, by the rules of [derive].",
+        "data palette, each colour 3:1 on the background). A role left out is derived from those given, by the rules "
+        "of [derive].",
         "colors.dark": "[colors.dark]: the same roles for a dark mode, primary required; without it the kit has a "
         "light mode only.",
         "fonts": f"[fonts]: {', '.join(FONT_ROLES)}: a font file in this folder or a list of files of one family "

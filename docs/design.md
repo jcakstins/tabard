@@ -737,9 +737,12 @@ for each problem, the key, the value, the allowed values and the closest one:
 - Fonts readable, one family per role; logos and art are SVG that parses, or PNG, JPEG or WebP whose signature matches
   its suffix; every file of `assets/` is one of those or a PDF.
 - Per mode: `text` and `text-muted` reach WCAG 2.x contrast 4.5:1 on `background`, `surface`, `sunken` and every soft
-  fill; `on-primary` 4.5:1 on `primary`; the status colours 3:1 on `background` (non-text contrast: they mark things);
-  any two `series` colours at least `series-distance` apart (CIE76 ΔE). Each element style's text reaches 4.5:1 on its
-  own ground. The message says which colours of a failing pair the kit gave and which were derived.
+  fill; `on-primary` 4.5:1 on `primary`; the status colours and each `series` colour 3:1 on `background` (non-text
+  contrast, WCAG 1.4.11: they mark things); any two `series` colours at least `series-distance` apart (CIE76 ΔE). Each
+  element style's text reaches 4.5:1 on its own ground, and each graphic a reader needs 3:1 on its own (`SEEN` in
+  `brand.py`: a diagram's links, icons, highlight and focus ring, a chart ramp's strongest colour, a marker's ring
+  against its circle); decoration is exempt. The message says which colours of a failing pair the kit gave and which
+  were derived.
 - Every type element on every medium is at least that medium's `minimum`; spaces are not negative.
 - `[page]` options are known values; a placed logo needs a logo, in the variant of each ground it sits on.
 - `[art]`: each piece as a layout's (below), in the variant of each ground it sits on (named once); a page's shape, at

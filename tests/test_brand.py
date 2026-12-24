@@ -162,13 +162,99 @@ def test_a_kit_whose_colours_miss_their_contrast_cannot_load(good, bad, pair, tm
     assert "below" in message
 
 
+# --- graphics ---------------------------------------------------------------------------------------------------------
+
+DARK_LINK = """
+[colors.light]
+primary = "#7B2D8E"
+border-strong = "#6B6B6B"
+
+[colors.dark]
+primary = "#A99DFF"
+border-strong = "{strong}"
+
+[diagram]
+link = "border-strong"
+"""
+
+# What a reader needs to follow the content reaches 3:1 (WCAG 1.4.11) on what it is drawn on: a kit that just passes,
+# one that just fails (ratios from the WebAIM checker: #949494 3.03:1 on white, #959595 2.99:1), and the failing line.
+GRAPHIC_PAIRS = {
+    "a series colour on the page": (
+        with_colors('series = ["#7B2D8E", "#949494"]'),
+        with_colors('series = ["#7B2D8E", "#959595"]'),
+        r"colors.light.series\[1\] #959595 on background #FFFFFF has contrast",
+    ),
+    "a diagram's link in the dark mode, the light mode holding": (
+        KIT.replace(KIT[KIT.index("[colors.light]") : KIT.index("[fonts]")], DARK_LINK.format(strong="#7B7B7B")),
+        KIT.replace(KIT[KIT.index("[colors.light]") : KIT.index("[fonts]")], DARK_LINK.format(strong="#2A2A2A")),
+        "diagram.link #2A2A2A on background #121212 has contrast .* in the dark mode, below 3:1",
+    ),
+    "a diagram's link on a box": (
+        with_colors('sunken = "#F2F2F2"', 'border-strong = "#8A8A8A"') + '\n[diagram]\nlink = "border-strong"\n',
+        with_colors('sunken = "#C2C2C2"', 'border-strong = "#8A8A8A"') + '\n[diagram]\nlink = "border-strong"\n',
+        "diagram.link #8A8A8A on box #C2C2C2 has contrast .* in the light mode, below 3:1",
+    ),
+    "a diagram's icon on its tile": (
+        with_table('[diagram]\nicon = "text-muted"\nicon-fill = "sunken"\n'),
+        with_table('[diagram]\nicon = "border"\nicon-fill = "sunken"\n'),
+        "diagram.icon #.* on icon-fill #.* has contrast .* in the light mode, below 3:1",
+    ),
+    "a diagram's highlight on the page": (
+        with_colors('secondary = "#8A8A8A"'),
+        with_colors('secondary = "#959595"'),
+        "diagram.highlight #959595 on background #FFFFFF has contrast",
+    ),
+    "the focus ring on the page": (
+        with_table('[diagram]\nfocus = "text"\n'),
+        with_table('[diagram]\nfocus = "sunken"\n'),
+        "diagram.focus #.* on background #FFFFFF has contrast .* in the light mode, below 3:1",
+    ),
+    "a chart's ramp reaches a colour that shows": (
+        with_table('[chart]\nramp-end = "primary"\n'),
+        with_table('[chart]\nramp-end = "sunken"\n'),
+        "chart.ramp-end #.* on background #FFFFFF has contrast .* in the light mode, below 3:1",
+    ),
+    "a marker's ring against its circle": (
+        with_table('[marker]\nring = "background"\n'),
+        with_table('[marker]\nring = "primary"\n'),
+        "marker.ring #7B2D8E on fill #7B2D8E has contrast 1.00:1 in the light mode, below 3:1",
+    ),
+}
+
+
+@pytest.mark.parametrize(("good", "bad", "pair"), GRAPHIC_PAIRS.values(), ids=GRAPHIC_PAIRS.keys())
+def test_a_kit_whose_graphics_miss_their_contrast_cannot_load(good, bad, pair, tmp_path):
+    Brand.load(write_kit(tmp_path / "good", good))
+    with pytest.raises(BrandError, match=pair):
+        Brand.load(write_kit(tmp_path / "bad", bad))
+
+
+# Graphics the standard does not ask for: no ring is drawn, a control that does nothing (WCAG 1.4.11 leaves inactive
+# components out), a ramp's smallest value, a node's outline and a chart's axis and grid beside the text and the
+# values that say what they hold.
+EXEMPT = {
+    "a marker without a ring": '[marker]\nring = "none"\n',
+    "a control that does nothing": '[diagram]\ncontrol-off = "background"\n',
+    "the smallest value of a ramp": '[chart]\nramp-start = "background"\n',
+    "the outlines of a node and a box": '[diagram]\nnode-border = "background"\nbox-border = "background"\n',
+    "a chart's axis and grid": '[chart]\naxis = "background"\ngrid = "background"\n',
+}
+
+
+@pytest.mark.parametrize("table", EXEMPT.values(), ids=EXEMPT.keys())
+def test_a_graphic_the_standard_leaves_out_is_not_held_to_3_to_1(table, tmp_path):
+    Brand.load(write_kit(tmp_path, with_table(table)))
+
+
 # --- series -----------------------------------------------------------------------------------------------------------
 
-# CIE76 distances (colour-science): #777777-#ABABAB 19.95, #777777-#ACACAC 20.32, #FF0000-#0000FF 176.3
+# CIE76 distances (colour-science): #777777-#474747 19.87, #777777-#464646 20.31, #FF0000-#0000FF 176.3 (each colour
+# holds 3:1 on the white paper)
 SERIES = {
-    "two greys just far enough apart": (["#777777", "#ACACAC"], None),
-    "two greys just too close": (["#777777", "#ABABAB"], "#777777 and #ABABAB"),
-    "the close pair is found among others": (["#777777", "#FF0000", "#ABABAB"], "#777777 and #ABABAB"),
+    "two greys just far enough apart": (["#777777", "#464646"], None),
+    "two greys just too close": (["#777777", "#474747"], "#777777 and #474747"),
+    "the close pair is found among others": (["#777777", "#FF0000", "#474747"], "#777777 and #474747"),
     "red and blue": (["#FF0000", "#0000FF"], None),
 }
 
@@ -755,14 +841,14 @@ def test_derived_status_colours_read_as_green_amber_blue_and_red(tmp_path):
 
 def test_the_text_on_the_primary_is_white_on_a_dark_one_and_black_on_a_light_one(tmp_path):
     dark = Brand.load(write_kit(tmp_path / "dark"))
-    light = Brand.load(write_kit(tmp_path / "light", KIT.replace("#7B2D8E", "#F5D547")))
+    light = Brand.load(write_kit(tmp_path / "light", KIT.replace("#7B2D8E", "#CC5500")))
     assert (dark.color("on-primary"), light.color("on-primary")) == ("#FFFFFF", "#000000")
 
 
 def test_on_a_dark_page_derived_data_and_status_colours_are_lighter(tmp_path):
     light = Brand.load(write_kit(tmp_path / "light"))
     dark = Brand.load(
-        write_kit(tmp_path / "dark", KIT.replace('primary = "#7B2D8E"', 'primary = "#7B2D8E"\nbackground = "#121212"'))
+        write_kit(tmp_path / "dark", KIT.replace('primary = "#7B2D8E"', 'primary = "#9B59B6"\nbackground = "#121212"'))
     )
     pairs = [(dark.color(role), light.color(role)) for role in ("positive", "caution", "info", "negative")]
     pairs += list(zip(dark.color("series")[1:], light.color("series")[1:], strict=True))
@@ -783,29 +869,54 @@ GROUNDS: list[ColorRole] = [
 
 
 def readable(brand: Brand, mode: str = "light") -> bool:
-    """Every text role reaches 4.5:1 on every ground, the text on the primary too, and status colours 3:1."""
+    """Every text role reaches 4.5:1 on every ground, the text on the primary too, and status colours and every series
+    colour 3:1 on the background."""
     statuses: list[ColorRole] = ["positive", "caution", "info", "negative"]
     pairs: list[tuple[ColorRole, ColorRole, float]] = [
         *((text, ground, 4.5) for text in ("text", "text-muted") for ground in GROUNDS),
         ("on-primary", "primary", 4.5),
         *((status, "background", 3.0) for status in statuses),
     ]
-    return all(contrast(brand.color(role, mode), brand.color(on, mode)) >= least for role, on, least in pairs)
+    series = all(contrast(color, brand.color("background", mode)) >= 3.0 for color in brand.color("series", mode))
+    return series and all(
+        contrast(brand.color(role, mode), brand.color(on, mode)) >= least for role, on, least in pairs
+    )
 
 
 @given(primary=HEX, background=st.none() | HEX, mode=st.sampled_from(["light", "dark"]))
 def test_any_primary_on_any_background_gives_a_readable_kit(primary, background, mode):
     """Black or white text reaches 4.5:1 on any background, so a kit giving only these two always loads (but a
-    primary that is the paper's colour: the report's band, in the brand colour, would not show)."""
+    primary that is the paper's colour: the report's band, in the brand colour, would not show; a primary too close
+    to the paper to be seen, where it is drawn: an icon, a ring, a first series colour, is refused for those graphics
+    alone, each naming it; and a mid-tone paper may leave no room for five series colours that are told apart and 3:1
+    on it: the refusal says so)."""
     lines = [f'primary = "{primary}"'] + ([f'background = "{background}"'] if background else [])
     toml = with_colors(*lines, mode="dark") if mode == "dark" else KIT.replace('primary = "#7B2D8E"', "\n".join(lines))
     with tempfile.TemporaryDirectory() as folder:
         # the paper is the given background, else what the kit derives: ask a kit of the same background
-        paper = background or Brand.load(write_kit(Path(folder) / "paper", toml.replace(primary, "#7B2D8E"))).color(
+        stand_in = "#C9B6FF" if mode == "dark" else "#7B2D8E"  # a primary every derived colour holds
+        paper = background or Brand.load(write_kit(Path(folder) / "paper", toml.replace(primary, stand_in))).color(
             "background", mode
         )
         assume(primary.casefold() not in (paper.casefold(), "#ffffff"))  # white: the plain look's paper
-        brand = Brand.load(write_kit(Path(folder), toml))
+        refusal = ""
+        try:
+            brand = Brand.load(write_kit(Path(folder), toml))
+        except BrandError as error:
+            refusal = str(error)
+    if refusal:
+        event("refused")
+        problems = refusal.split("\n")[1:] if "problems:" in refusal else [refusal]
+        graphic = rf"(diagram|chart|marker)\.[\w-]+ {primary}|colors\.{mode}\.series\[0\] {primary}"
+        alike = (
+            r"colors\.\w+\.series #\w{6} and #\w{6} are too alike .* \(derived, each held at 3:1 on that background\)"
+        )
+        assert all(
+            re.search(graphic, problem, re.IGNORECASE) for problem in problems if not re.search(alike, problem)
+        ), refusal
+        assert background or not re.search(alike, refusal), refusal  # the built-in papers leave room for a palette
+        return
+    event("loaded")
     assert readable(brand, mode)
     assert len(brand.color("series", mode)) == 5
 
@@ -816,7 +927,8 @@ def test_any_primary_on_any_background_gives_a_readable_kit(primary, background,
 )
 def test_any_colours_give_a_readable_kit_or_name_a_pair_the_kit_gave(primary, others):
     """A refusal always names a failing pair that holds a colour the kit gave; the pairs derived from it (a muted text
-    on a tint of a background that is the text's own colour) fail with it."""
+    on a tint of a background that is the text's own colour) fail with it. A graphic (an icon, a link, the first series
+    colour) too faint on its ground is named too, and no derived series colour but the primary is among them."""
     toml = with_colors(*(f'{role} = "{value}"' for role, value in others.items())).replace("#7B2D8E", primary)
     brand: Brand | None = None
     refusal = ""
@@ -834,8 +946,16 @@ def test_any_colours_give_a_readable_kit_or_name_a_pair_the_kit_gave(primary, ot
         if "cover.background is the paper's colour" in refusal:  # the band is the primary: the kit made it the paper's
             assert primary == others.get("background", primary), refusal  # given, else derived from the primary
             return
-        assert pairs, refusal
-        assert any(set(pair) & set(others) for pair in pairs), refusal
+        graphic = (
+            r"(?:(?:diagram|chart|marker)\.[\w-]+|colors\.light\.series\[\d\]) #\w{6} on [\w-]+ #\w{6} has contrast"
+        )
+        graphics = re.findall(graphic, refusal)
+        alike = (
+            "background" in others and "(derived, each held at 3:1 on that background)" in refusal
+        )  # a mid-tone paper
+        assert pairs or graphics or alike, refusal
+        assert any(set(pair) & set(others) for pair in pairs) or graphics or alike, refusal
+        assert not re.search(r"series\[[1-9]\] #\w{6} on background #\w{6} has contrast.*\(derived\)", refusal), refusal
 
 
 def test_loading_a_kit_twice_gives_equal_brands(tmp_path):

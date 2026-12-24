@@ -95,7 +95,10 @@ for kit in ("fernhill", "tidewater"):
   ([Reports](reports.md)).
 
 A kit that fails a check (a colour pair below WCAG contrast, an unknown key, a missing font) doesn't load, and the
-error names every problem at once. `tabard brand check` draws a specimen of it.
+error names every problem at once. Contrast is checked in each mode: text at 4.5:1 on what it sits on, and what a
+reader needs to follow a drawing at 3:1 (WCAG 1.4.11) on its ground: each series colour, a diagram's links, icons,
+highlight and focus ring, a chart ramp's strongest colour, a marker's ring against its circle. Outlines, grid lines and
+decoration are left out. `tabard brand check` draws a specimen of it.
 
 ## The logos as images
 

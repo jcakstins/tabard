@@ -25,7 +25,7 @@ positive-soft = "#E6F3EC"  # light tints of each status hue: a mix with the dark
 caution-soft = "#FBF1DC"
 info-soft = "#E7EEFA"
 negative-soft = "#FDECEC"
-series = ["#2976D4", "#1BAF7A", "#EDA100", "#6250D6", "#E87BA4"]  # each holds a label at 4.5:1 in white or text
+series = ["#2976D4", "#189E6E", "#BD8000", "#6250D6", "#E35D8F"]  # each 3:1 on the page, and holds a label at 4.5:1 in white or text
 
 [colors.dark]
 background = "#0D1015"
@@ -300,7 +300,7 @@ highlight-fill = "surface"
 box = "sunken"
 box-border = "border"
 box-label = "text-muted"
-link = "border-strong"
+link = "text-muted"       # a line the reader follows: 3:1 on the ground and on a box (WCAG 1.4.11), as quiet as text can be
 link-label = "text-muted"
 tooltip = "surface"      # a node's or a link's tooltip, in HTML
 control = "text-muted"   # the icons of the zoom and fit buttons, in HTML (on `node`, outlined in `node-border`)

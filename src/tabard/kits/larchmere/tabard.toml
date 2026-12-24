@@ -15,7 +15,7 @@ text = "#2A2120"
 text-muted = "#6A5B57"
 primary = "#7A2C24"
 secondary = "#7A2C24"
-series = ["#7A2C24", "#B58A3C", "#5F7352", "#4E6A82", "#8E6C8C"]
+series = ["#7A2C24", "#AA8138", "#5F7352", "#4E6A82", "#8E6C8C"]
 
 [fonts]
 heading = ["fonts/Spectral-Regular.ttf", "fonts/Spectral-Italic.ttf", "fonts/Spectral-SemiBold.ttf"]

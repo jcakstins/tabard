@@ -22,7 +22,7 @@ text = "#000000"
 text-muted = "#404040"
 primary = "#000000"
 secondary = "#000000"
-series = ["#000000", "#555555", "#999999", "#1F5FB8"]
+series = ["#000000", "#555555", "#8C8C8C", "#1F5FB8"]
 
 [fonts]
 heading = [

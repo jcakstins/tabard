@@ -15,7 +15,7 @@ text = "#111111"
 text-muted = "#595959"
 primary = "#E5361A"
 secondary = "#E5361A"
-series = ["#E5361A", "#111111", "#9A9A9A", "#2F5BD3"]
+series = ["#E5361A", "#111111", "#8C8C8C", "#2F5BD3"]
 
 [fonts]
 heading = ["fonts/Chivo-Regular.ttf", "fonts/Chivo-Bold.ttf"]
