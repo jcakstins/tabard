@@ -8,7 +8,9 @@ a PDF's text, zipfile and python-pptx the Office files.
 """
 
 import io
+import math
 import re
+import xml.etree.ElementTree as ElementTree
 import zipfile
 from pathlib import Path
 
@@ -235,3 +237,237 @@ def test_a_marker_on_a_picture_an_area_covers_keeps_its_place_on_the_picture_and
     assert found is not None
     assert (found[0] + found[2]) / 2 == pytest.approx(x, abs=diameter / 4)
     assert (found[1] + found[3]) / 2 == pytest.approx(y, abs=diameter / 4)
+
+
+# --- markers that fit the box the picture is drawn in -----------------------------------------------------------------
+
+STRIP = """\
+format = 1
+description = "A short strip of picture over the slide's point."
+grid = ["strip", "title", "rest"]
+rows = [1, "auto", 5]
+number = false
+kit-art = false
+
+[areas.title]
+size = "heading"
+
+[areas.strip]
+takes = "image"
+
+[areas.rest]
+takes = "text"
+optional = true
+"""
+SIDE = """\
+format = 1
+description = "A narrow tall picture beside the slide's point."
+grid = ["title strip"]
+columns = [3, 1]
+number = false
+kit-art = false
+
+[areas.title]
+size = "heading"
+
+[areas.strip]
+takes = "image"
+"""
+LABEL = """\
+format = 1
+medium = "page"
+description = "A small strip of picture on a card."
+paper = "business-card"
+
+[areas.strip]
+takes = "image"
+box = [5, 5, 60, 10]
+"""
+FILL = "#7b2d8e"  # the made-up kit's primary, as an SVG writes it
+NO_RING = '[marker]\nring = "none"\n'
+Circle = tuple[float, float, float]  # the middle and radius, in points
+
+
+def five(step: float) -> list:
+    """Five markers in a row, `step` of the picture's width apart, labelled by digits with no hole in them (the pixel
+    oracle counts the circles' colour: the hole of a 4 would count again)."""
+    return [tb.marker(x=0.3 + n * step, y=0.5, label=label, note=f"Part {label}") for n, label in enumerate("12357")]
+
+
+def deck_of(kit: Path, picture: Path, pins: list, layout: str = "strip") -> tb.Deck:
+    """A one-slide deck of the made-up kit with the picture, marked, in its layout's image area."""
+    deck = tb.Deck("Strip", brand=kit)
+    deck.slide("Where the parts sit", layout=layout, strip=tb.image(picture, alt="A flat strip", markers=pins))
+    return deck
+
+
+def card_of(kit: Path, picture: Path, pins: list) -> tb.Document:
+    """A one-page document of the made-up kit with the picture, marked, in its layout's image area."""
+    document = tb.Document("Card", brand=kit)
+    document.page(layout="label", strip=tb.image(picture, alt="A flat strip", markers=pins))
+    return document
+
+
+def circles_in(path: Path, fill: str) -> list[Circle]:
+    """The circles of the picture with markers a .pptx holds (the one SVG with a picture in it), in points: the middle
+    and radius of each shape of colour `fill` (`#rrggbb`), from the points of its outline and the scale PowerPoint's
+    SVG is drawn at (the rewritten SVG has circles as paths in a scaled group)."""
+    with zipfile.ZipFile(path) as package:
+        found = [
+            package.read(name).decode()
+            for name in package.namelist()
+            if name.endswith(".svg") and b"<image" in package.read(name)
+        ]
+    assert len(found) == 1
+    ns = "{http://www.w3.org/2000/svg}"
+    root = ElementTree.fromstring(found[0])  # noqa: S314  (our own output)
+    group = root.find(f"{ns}g")
+    assert group is not None
+    scale = float(group.attrib["transform"].removeprefix("matrix(").split()[0])  # a unit of the picture, in SVG pixels
+    points = scale * 72 / 96  # in points (CSS: 96 pixels to 72 points)
+    circles = []
+    for shape in root.iter(f"{ns}path"):
+        if shape.attrib.get("fill") != fill:
+            continue
+        numbers = [float(number) for number in re.findall(r"-?\d+(?:\.\d+)?", shape.attrib["d"])]
+        xs, ys = numbers[0::2], numbers[1::2]
+        circles.append(
+            ((min(xs) + max(xs)) / 2 * points, (min(ys) + max(ys)) / 2 * points, (max(xs) - min(xs)) / 2 * points)
+        )
+    return circles
+
+
+def blobs(page: PILImage.Image, color: tuple[int, int, int]) -> int:
+    """How many separate shapes of `color` the page holds (4-connected pixels within a few levels of it)."""
+    shown = np.abs(np.asarray(page, dtype=int) - color).max(axis=2) <= 8
+    seen = np.zeros_like(shown)
+    count = 0
+    for start in zip(*np.nonzero(shown), strict=True):
+        if seen[start]:
+            continue
+        count += 1
+        pending = [start]
+        seen[start] = True
+        while pending:
+            y, x = pending.pop()
+            for near in ((y + 1, x), (y - 1, x), (y, x + 1), (y, x - 1)):
+                if 0 <= near[0] < shown.shape[0] and 0 <= near[1] < shown.shape[1] and shown[near] and not seen[near]:
+                    seen[near] = True
+                    pending.append(near)
+    return count
+
+
+def touching(circles: list[Circle]) -> list[tuple[int, int]]:
+    """The pairs of circles (by position in `circles`) that touch or overlap: their middles nearer than their radii."""
+    return [
+        (one, other)
+        for one in range(len(circles))
+        for other in range(one + 1, len(circles))
+        if math.dist(circles[one][:2], circles[other][:2]) <= circles[one][2] + circles[other][2]
+    ]
+
+
+SCENES = [
+    pytest.param("strip", (1600, 120), 0.034, 0.02, id="a slide's short wide image area"),
+    pytest.param("label", (1700, 280), 0.1, 0.05, id="a small image area of a card"),
+]
+"""Where five markers go: the layout, the picture's size in pixels (of the area's shape), the step between markers that
+the kit's circles overlap at but smaller ones keep apart, and a step no allowed size keeps apart."""
+
+
+def build(scene: str, kit: Path, picture: Path, pins: list) -> tb.Deck | tb.Document:
+    """The scene's document."""
+    return card_of(kit, picture, pins) if scene == "label" else deck_of(kit, picture, pins)
+
+
+@pytest.fixture
+def crowd_kit(tmp_path, light_only_kit) -> Path:
+    """A made-up kit with the layouts of `SCENES` and `SIDE`, its markers drawn without a ring."""
+    layouts = {"strip": STRIP, "side": SIDE, "label": LABEL}
+    return light_only_kit(
+        tmp_path / "kit", NO_RING, **{f".tabard/layouts/{name}.toml": text for name, text in layouts.items()}
+    )
+
+
+def flat(path: Path, size: tuple[int, int]) -> Path:
+    """A picture of one flat colour, written to `path`."""
+    PILImage.new("RGB", size, PICTURE).save(path)
+    return path
+
+
+@pytest.mark.parametrize(("scene", "size", "step", "_"), SCENES)
+def test_markers_that_would_overlap_are_drawn_smaller_until_they_keep_apart_in_every_output(
+    scene, size, step, _, crowd_kit, tmp_path
+):
+    document = build(scene, crowd_kit, flat(tmp_path / "strip.png", size), five(step))
+    assert document.save(tmp_path / "out.png", ppi=PPI) == []
+    assert document.save(tmp_path / "out.pptx") == []
+    brand = tb.Brand.load(crowd_kit)
+    page = PILImage.open(tmp_path / "out-1.png").convert("RGB")
+    assert blobs(page, rgb(brand.color("primary", "light"))) == 5  # five circles, none run into another
+    circles = circles_in(tmp_path / "out.pptx", FILL)
+    assert len(circles) == 5
+    assert touching(circles) == []
+    style = brand.style("marker", "light", "page" if scene == "label" else "slide")
+    assert all(radius * 2 < style.diameter * style.size for _, _, radius in circles)  # smaller than the kit's
+
+
+@pytest.mark.parametrize(("scene", "size", "_", "step"), SCENES)
+def test_markers_no_allowed_size_keeps_apart_are_a_problem_that_names_them_and_are_all_drawn(
+    scene, size, _, step, crowd_kit, tmp_path
+):
+    document = build(scene, crowd_kit, flat(tmp_path / "strip.png", size), five(step))
+    for suffix in ("png", "pptx"):
+        problems = [str(problem) for problem in document.save(tmp_path / f"out.{suffix}", ppi=PPI)]
+        for pair in ("'1' and '2'", "'2' and '3'", "'3' and '5'", "'5' and '7'"):
+            assert any(f"markers {pair}" in problem for problem in problems), (suffix, pair)
+        assert not any("'1' and '3'" in problem for problem in problems), suffix  # two steps apart: room enough
+    circles = circles_in(tmp_path / "out.pptx", FILL)
+    assert len(circles) == 5  # none dropped
+    brand = tb.Brand.load(crowd_kit)
+    style = brand.style("marker", "light", "page" if scene == "label" else "slide")
+    smallest = brand.size("minimum", "page" if scene == "label" else "slide") / style.size
+    assert [radius * 2 for _, _, radius in circles] == pytest.approx(
+        [style.diameter * style.size * smallest] * 5, rel=0.02
+    )
+
+
+def test_the_circles_of_an_image_area_are_the_kits_size_whatever_box_the_picture_covers(crowd_kit, tmp_path):
+    # a 2:1 picture in a narrow tall area: it is covered by height, drawn much larger than its width alone says
+    wide = flat(tmp_path / "wide.png", (1000, 500))
+    pins = [tb.marker(x=0.5 + n * 0.04, y=0.5, label=str(n + 1), note="Part") for n in range(2)]
+    deck = deck_of(crowd_kit, wide, pins, layout="side")
+    assert deck.save(tmp_path / "side.png", ppi=PPI) == []
+    assert deck.save(tmp_path / "side.pptx") == []
+    brand = tb.Brand.load(crowd_kit)
+    style = brand.style("marker", "light", "slide")
+    kit_diameter = style.diameter * style.size
+    page = PILImage.open(tmp_path / "side-1.png").convert("RGB")
+    found = where(page, rgb(brand.color("primary", "light")))
+    assert found is not None
+    assert (found[3] - found[1]) * 72 / PPI == pytest.approx(kit_diameter, rel=0.1)  # Typst draws the kit's size
+    assert [radius * 2 for _, _, radius in circles_in(tmp_path / "side.pptx", FILL)] == pytest.approx(
+        [kit_diameter] * 2, rel=0.02
+    )
+
+
+def test_a_marker_the_crop_cuts_off_does_not_shrink_the_markers_in_view(crowd_kit, tmp_path):
+    # a 1000 by 280 picture covers the 170 by 28 pt area by its width: the area shows the middle 59% of its height
+    picture = flat(tmp_path / "strip.png", (1000, 280))
+    pins = [
+        tb.marker(x=0.3, y=0.5, label="1", note="In view"),
+        tb.marker(x=0.3, y=0.15, label="2", note="Cut off"),  # 17 pt above the first: nearer than a circle needs
+    ]
+    document = card_of(crowd_kit, picture, pins)
+    problems = document.save(tmp_path / "card.pptx")
+    assert ["marker '2'" in str(problem) for problem in problems] == [True]
+    style = tb.Brand.load(crowd_kit).style("marker", "light", "page")
+    drawn = circles_in(tmp_path / "card.pptx", FILL)
+    assert [radius * 2 for _, _, radius in drawn] == pytest.approx([style.diameter * style.size] * 2, rel=0.02)
+
+
+def test_crowded_markers_on_a_reports_image_are_a_problem_that_names_them(scan, tmp_path):
+    report = tb.Report("Scan", title_block="plain")
+    report.add(tb.image(scan, alt="A flat scan", markers=five(0.004)))  # 1.6 pt apart on a page's width
+    problems = [str(problem) for problem in report.save(tmp_path / "scan.pdf")]
+    assert any("markers '1' and '2'" in problem for problem in problems)

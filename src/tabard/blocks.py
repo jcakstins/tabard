@@ -918,7 +918,9 @@ def image(
     readers who cannot see it; it is required. A `label="fig:quay"` numbers it as `figure` does; `wide=True`
     spans every column of a report set in columns. `markers` (from `marker`) draw numbered circles on it in the kit's
     `[marker]` look, with a legend of their labels and notes under the caption; an HTML page shows each note as a
-    tooltip. In an image area of a slide or a page the markers show without a legend (an area has no caption). Text in
+    tooltip. In an image area of a slide or a page the markers show without a legend (an area has no caption). Markers
+    that would overlap at the size the picture is drawn are drawn smaller, down to the brand's `minimum` type size;
+    markers that still touch there are a problem `lint()` and `save()` report, naming them. Text in
     an SVG is set in the brand's fonts (a browser shows it in them too); text in another family is a problem `lint()`
     and `save()` report.
 

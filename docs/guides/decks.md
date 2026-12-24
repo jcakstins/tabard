@@ -33,7 +33,7 @@ d.save("sundays.png")
 d.save("sundays.pptx")  # PowerPoint: editable text, tables and layouts
 ```
 
-An image takes numbered callout markers (`tb.image(..., markers=[tb.marker(...)])`, [Reports](reports.md#numbered-markers-on-an-image)): in the body, the legend sits under the caption on the slide and in PowerPoint; in an image area the markers cover the cropped picture, with no legend.
+An image takes numbered callout markers (`tb.image(..., markers=[tb.marker(...)])`, [Reports](reports.md#numbered-markers-on-an-image)): in the body, the legend sits under the caption on the slide and in PowerPoint; in an image area the markers cover the cropped picture, with no legend. Markers that crowd each other are drawn smaller, down to the brand's `minimum` type size, and reported past that.
 
 A slide places its items: one fills the body; a figure or an image with only Markdown beside it sits side by side with
 the text; anything else stacks. A slide whose content does not fit is a problem `save()` and `lint()` report.

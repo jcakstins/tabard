@@ -812,13 +812,14 @@ class MarkerStyle:
     text: str = field(metadata=ROLE)
     """The colour of the label in the circle."""
     size: float = field(metadata=SIZE)
-    """The size of the label."""
+    """The size of the label; a crowded image draws it smaller, never below the brand's `minimum` type size."""
     weight: int = field(metadata=WEIGHT)  # noqa: V107  (read by writers through Brand.style)
     """The weight of the label."""
     diameter: float = field(metadata=EMS)  # noqa: V107  (read by writers through Brand.style)
     """The width of the circle."""
     line: float = field(metadata=EMS)  # noqa: V107  (read by writers through Brand.style)
-    """The width of the ring and of the leader line."""
+    """The width of the ring and of the leader line, and the least gap between two circles' rings: circles that would
+    be nearer are drawn smaller."""
     ring: str | None = field(metadata=GROUND)  # noqa: V107  (read by writers through Brand.style)
     """The colour of the ring round the circle, which keeps it apart from the picture; none: no ring."""
     leader: str | None = field(metadata=GROUND)  # noqa: V107  (read by writers through Brand.style)

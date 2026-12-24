@@ -845,6 +845,7 @@ def lay_out_deck(
     stacked = _stacked(slides, build, paper, rooms)
     if stacked != slides:
         slides, rooms = stacked, _rooms(build, front, stacked, paper, footer)
+    build.pictures = _pictures(build, front, slides, paper, rooms, footer)
     entries = []
     for number, (entry, name) in enumerate(zip(slides, names, strict=True), start=1):
         build.place = name
@@ -1134,6 +1135,9 @@ class _Build:
     """Each block laid out, by its `box` number in the data."""
     svgs: dict[int, str] = field(default_factory=dict)
     """Each figure's SVG as drawn, by its block's `box` number."""
+    pictures: dict[tuple[int, str], tuple[float, float]] = field(default_factory=dict)
+    """The width and height in points of the box each slide's image area with markers draws its picture in, by slide
+    number and area name: measured by laying the slides out once (`_pictures`)."""
 
     def draw(self, figure: FigureBlock, width: float, height: float | None) -> Drawing:
         """`figure` drawn `width` points wide and at most `height` tall in the brand's mode, on the medium."""
@@ -1200,6 +1204,51 @@ def _rooms(
         rooms[number] = float(found["room"])
         build.captions.update(zip(filled[number], found["captions"], strict=True))
     return rooms
+
+
+def _pictures(
+    build: _Build,
+    front: Front,
+    slides: Sequence[Slide],
+    paper: tuple[float, float],
+    rooms: Mapping[int, float],
+    footer: str | None,
+) -> dict[tuple[int, str], tuple[float, float]]:
+    """The box each image area holding an image with markers draws its picture in (its size, the bleed in it), measured
+    by laying out the slides that have one: an area's height is known only once its rows are laid out, and the
+    markers are sized by the picture as drawn.
+
+    Returns:
+        The width and height in points, by slide number and area name.
+    """
+    marked = [
+        (number, entry)
+        for number, entry in enumerate(slides, start=1)
+        if any(
+            isinstance(block, Image) and block.markers
+            for name, block in entry.areas.items()
+            if entry.layout.areas[name].takes == "image"
+        )
+    ]
+    if not marked:
+        return {}
+    scratch = _Build(build.brand, build.mode, build.medium, build.headings, labels=False, boxes=True)
+    entries = [_slide(entry, number, scratch, paper, rooms.get(number), footer=footer) for number, entry in marked]
+    data = {
+        "brand": _brand(scratch, paper),
+        "front": asdict(front),
+        "slides": entries,
+        "layered": False,
+        "rooms": False,
+    }
+    found = _Found(scratch, _typeset(scratch, "deck.typ", data))
+    sizes: dict[tuple[int, str], tuple[float, float]] = {}
+    for entry in entries:
+        for area in cast(list[dict[str, Any]], entry["areas"]):
+            if area["takes"] == "image":
+                box = found.boxes[area["box"], "block"]
+                sizes[cast(int, entry["number"]), area["name"]] = (box.width, box.height)
+    return sizes
 
 
 def _stacked(
@@ -1377,7 +1426,7 @@ def _slide(
         else:
             data["piece"] = next(pieces)
         if area.takes == "image":
-            data |= _block(cast(Image, entry.areas[name]), build, width)
+            data |= _image(cast(Image, entry.areas[name]), build, *build.pictures.get((number, name), (width, None)))
             data |= {
                 "crop": area.crop,
                 "overlay": None if area.overlay is None else _color(area.overlay, brand, mode),
@@ -1889,8 +1938,17 @@ def _draw_figure(build: _Build, mark: int, drawing: Drawing) -> None:
 
 @_block.register
 def _(block: Image, build: _Build, width: float, room: float | None = None) -> dict[str, object]:
+    return _image(block, build, width)
+
+
+def _image(block: Image, build: _Build, width: float, height: float | None = None) -> dict[str, object]:
+    """`block`'s data and files, drawn `width` points wide; `height`, where it is an image area's, the box it covers.
+
+    Returns:
+        The block's data for the template.
+    """
     mark, name = build.mark("image", block.caption)
-    data = _place_image(block, build, width, mark, name)
+    data = _place_image(block, build, width, mark, name, height)
     build.resizable[mark] = (_ResizableMarkedImage if block.markers else _ResizableImage)(build, mark)
     return data
 
@@ -1911,12 +1969,7 @@ def _place_image(
     file = f"images/{mark}{suffix}"
     box = build.locate(block)
     if block.markers:
-        drawing = markers.draw(block, build.brand, build.mode, build.medium, width, height)
-        build.files[file] = by_font(drawing.svg, build.brand).encode()
-        build.svgs[box] = drawing.svg
-        build.problems += [
-            (mark, Problem(problem.what, f"{name}, {problem.where}", problem.why)) for problem in drawing.problems
-        ]
+        _draw_markers(build, mark, name, block, width, height, file, box)
     else:
         build.files[file] = block.path.read_bytes()
     smallest = None
@@ -1944,6 +1997,20 @@ def _place_image(
     build.images[mark] = (name, data, smallest)
     _check_image_text(build, mark)
     return data
+
+
+def _draw_markers(
+    build: _Build, mark: int, name: str, block: Image, width: float, height: float | None, file: str, box: int
+) -> None:
+    """Draw `block`, the image `mark` called `name` in a problem, with its markers (`markers.draw`) as the file `file`
+    and the figure `box`, and report what the drawing finds: the problems of a marked image are all its drawing's, so
+    a drawing again replaces them."""
+    drawing = markers.draw(block, build.brand, build.mode, build.medium, width, height)
+    build.files[file] = by_font(drawing.svg, build.brand).encode()
+    build.svgs[box] = drawing.svg
+    build.problems = [(at, problem) for at, problem in build.problems if at != mark] + [
+        (mark, Problem(problem.what, f"{name}, {problem.where}", problem.why)) for problem in drawing.problems
+    ]
 
 
 def _check_image_text(build: _Build, mark: int) -> None:
@@ -2115,21 +2182,27 @@ def _shrink_figures(document: engine.Typeset, build: _Build, foot: float, whole:
 
 @dataclass(frozen=True)
 class _ResizableMarkedImage:
-    """An image with markers drawn again, narrower: the picture shrinks and each marker keeps its size in points."""
+    """An image with markers drawn again, narrower: the picture shrinks, each marker keeps its size in points unless
+    that would crowd them (`markers.draw`), and the problems of the drawing are found again."""
 
     build: _Build
     mark: int
     kind: str = "image"
 
     def resize(self, height: float, current: float, *, cut: bool) -> bool:
-        _, data, _ = self.build.images[self.mark]
+        name, data, _ = self.build.images[self.mark]
         block = self.build.blocks[cast(int, data["box"])]
         scale = cast(float, data["scale"]) * height / current
-        drawing = markers.draw(
-            cast(Image, block), self.build.brand, self.build.mode, self.build.medium, cast(float, data["width"]) * scale
+        _draw_markers(
+            self.build,
+            self.mark,
+            name,
+            cast(Image, block),
+            cast(float, data["width"]) * scale,
+            None,
+            cast(str, data["file"]),
+            cast(int, data["box"]),
         )
-        self.build.files[cast(str, data["file"])] = by_font(drawing.svg, self.build.brand).encode()
-        self.build.svgs[cast(int, data["box"])] = drawing.svg
         data["scale"] = scale
         return True
 

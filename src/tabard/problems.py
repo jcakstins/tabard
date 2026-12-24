@@ -9,6 +9,7 @@ from dataclasses import dataclass
 
 __all__ = [
     "BELOW_MINIMUM",
+    "CROWDED",
     "CUT_OFF",
     "EDGE",
     "FALLBACK",
@@ -40,6 +41,10 @@ box, as no other font stands in."""
 OFF_IMAGE = "a marker outside the part of its image that shows"
 """What a document says of an image area (a slide's, a page's) that covers its box and cuts off the place of a marker or
 its target."""
+
+CROWDED = "markers too close to keep apart"
+"""What a document says of an image whose markers, drawn at the smallest size their label may have (the brand's
+`minimum` type size), still overlap: each pair is named."""
 
 GAP = "part of a page left empty"
 """What a report says of a page whose figure or image moved whole to the next page and left more than `[page] empty` of

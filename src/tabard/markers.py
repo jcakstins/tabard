@@ -6,6 +6,8 @@ Dependency direction: the describe layer, beside `diagram`. It imports `blocks` 
 """
 
 import base64
+import itertools
+import math
 import re
 import xml.etree.ElementTree as ElementTree
 from html import escape
@@ -15,7 +17,7 @@ from .blocks import Image, Marker, points
 from .brand import Brand, pixels
 from .drawing import Drawing
 from .errors import InvalidError
-from .problems import OFF_IMAGE, Problem
+from .problems import CROWDED, OFF_IMAGE, Problem
 
 __all__ = ["draw", "natural_size"]
 
@@ -77,9 +79,14 @@ def draw(
     """`image` and its markers as one SVG, the whole picture `width` points wide (`height`: None) with the markers on
     it as the brand's `[marker]` styles them in `mode` on `medium`. Given a `height`, for an image area that covers a
     box `width` by `height` (cropping the picture, as `fit: "cover"` does, where the place puts it): the picture
-    is drawn as large as the cover makes it, and the markers keep their places on it and their sizes in the box; a
-    marker or a target the crop cuts off is a problem. With `live`, for an HTML page: colours are the page's own custom
-    properties (one drawing for both modes), and each marker carries its note as `data-tooltip`, for `markers-live.js`.
+    is drawn as large as the cover makes it, and the markers keep their places on it; a marker or a target the crop
+    cuts off is a problem. With `live`, for an HTML page: colours are the page's own custom properties (one drawing for
+    both modes), and each marker carries its note as `data-tooltip`, for `markers-live.js`.
+
+    The circles are the kit's size in points, drawn smaller (all alike, label and ring with them) as far as the
+    markers in view need to stay apart at the size the picture is drawn: the largest that keeps every pair from
+    touching, and never a label below the brand's `minimum` type size. Markers that still touch there are a problem
+    each pair, and are drawn.
 
     Returns:
         The drawing, its view box the picture's own size.
@@ -90,17 +97,36 @@ def draw(
     paint: dict[str, str | None] = (
         LIVE if live else {"fill": style.fill, "text": style.text, "ring": style.ring, "leader": style.leader}
     )
-    unit = style.size / scale
-    diameter, line = style.diameter * unit, style.line * unit
     problems: list[Problem] = []
-    if height is not None:
-        shown = ((across - width / scale) / 2, (down - height / scale) / 2)  # what the cover cuts off, each side
-        for item in image.markers:
-            for part, (x, y) in (("marker", (item.x, item.y)), ("target", item.target or (item.x, item.y))):
-                inside = shown[0] <= x * across <= across - shown[0] and shown[1] <= y * down <= down - shown[1]
-                if not inside:
-                    why = f"its {part} is in the part of the image the box cuts off ({width:.0f} by {height:.0f} pt)"
-                    problems.append(Problem(OFF_IMAGE, f"marker {item.label!r}", why))
+    shown = ((across - width / scale) / 2, (down - height / scale) / 2) if height is not None else (0.0, 0.0)  # cut off
+    off = set()
+    for item in image.markers:
+        parts = [("marker", (item.x, item.y))] + ([] if item.target is None else [("target", item.target)])
+        for part, (x, y) in parts:
+            if not (shown[0] <= x * across <= across - shown[0] and shown[1] <= y * down <= down - shown[1]):
+                off.add(item.label)
+                why = f"its {part} is in the part of the image the box cuts off ({width:.0f} by {height:.0f} pt)"
+                problems.append(Problem(OFF_IMAGE, f"marker {item.label!r}", why))
+    apart = [
+        (one.label, other.label, math.hypot((one.x - other.x) * across * scale, (one.y - other.y) * down * scale))
+        for one, other in itertools.combinations(image.markers, 2)
+        if not {one.label, other.label} & off
+    ]
+    reach = style.size * (style.diameter + 2 * style.line)  # between centres, at the kit's size: a ring's width clear
+    least = min(1.0, brand.size("minimum", medium) / style.size)  # the label at the brand's smallest type size
+    drawn = max(least, min(1.0, min((gap for _, _, gap in apart), default=math.inf) / reach))  # share of the kit's size
+    problems += [
+        Problem(
+            CROWDED,
+            f"markers {one!r} and {other!r}",
+            f"{gap:.0f} pt apart; at the smallest size, labels of {least * style.size:g} pt, their circles need "
+            f"{least * reach:.0f} pt: move them apart, or draw the image larger",
+        )
+        for one, other, gap in apart
+        if gap < least * reach
+    ]
+    unit = drawn * style.size / scale  # a point of the label, in the picture's units
+    diameter, line = style.diameter * unit, style.line * unit
     leaders, circles = [], []
     family = brand.font("body").family
     for item in image.markers:

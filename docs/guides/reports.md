@@ -300,13 +300,20 @@ The look is the kit's `[marker]` section: `fill`, `text` (the label's colour, wh
 element), `weight`, `diameter` and `line` (ems of `size`), `ring` (an outline that keeps the circle apart from a busy
 picture; `none` for no ring) and `leader`. The legend repeats each circle as a badge beside its note.
 
+Circles are the kit's size in points, but never drawn on one another. Where two would be nearer than a ring's width (`line`)
+at the size the picture is drawn, every circle on the image is drawn smaller, label and ring with it, as much as that
+needs: the same rule in every output. Below the smallest size, a label at the brand's `minimum` type size, circles that
+still touch are drawn there and reported: one problem a pair, naming the two markers. Move them apart on the picture,
+or draw it larger (a bigger area, a wider column).
+
 - PDF, PNG, SVG: the circles are drawn over the picture, the legend is text under the caption.
 - HTML: the markers take the page's colours in both modes, and pointing at one shows its note as a tooltip in the page's
   look. The legend is a list under the caption, which a keyboard and a screen reader read.
 - Word: the picture carries the circles; the legend is one Caption paragraph a marker (its label strong, then the note).
 - PowerPoint: the picture carries the circles; the legend is a text box under the caption.
 - In an image area of a slide or a page (`Deck.slide(photo=...)`, `Document.page(...)`) the picture is cropped to cover
-  its area: the markers keep their places on the picture, and one the crop cuts off is a problem. An area has no caption,
+  its area: the markers keep their places on the picture and are sized by the box it covers, and one the crop cuts off
+  is a problem. An area has no caption,
   so it shows no legend. A slideshow and a proof page are drawn like the PDF: no tooltips.
 
 ## Emoji and other characters the kit's fonts lack

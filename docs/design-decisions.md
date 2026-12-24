@@ -1160,9 +1160,18 @@ A paper needs equations, a bibliography and "see Eq. (1)". Decided:
   the file and the circles, its view box the picture's own size, so a marker's `x` and `y` are shares of the picture
   with no arithmetic anywhere else. Typst, Word and PowerPoint place that SVG as they place a figure; none of them draws
   a circle of its own. Where an area covers its box (`fit: "cover"`), the crop cuts the whole drawing, so the markers
-  stay on the picture by construction; the box's size is used only to size the circles and to name a marker the crop
-  cuts off. A slide's image area does not know its height when the layout is laid out (rows are measured later), so
-  Typst sizes its circles by the area's width; PowerPoint, which knows the box, sizes them by it.
+  stay on the picture by construction; the box's size is used to size the circles and to name a marker the crop
+  cuts off. A slide's image area does not know its height until its rows are laid out, so a deck is laid out once
+  first with the picture drawn by its width (`_pictures`), only to measure each such area's box, and then drawn from
+  it: Typst, Word and PowerPoint size the circles from the same box.
+- **Circles shrink before they overlap, and a crowd is a problem.** The circles are the kit's size in points. A
+  picture drawn small, or markers placed close, would draw them on one another, and an area cannot grow, so the
+  circles are drawn smaller instead, all alike (label and ring in step), as much as the nearest two need to keep a
+  ring's width between their rings. The floor is the brand's `minimum` type size for the label: below it the text is
+  unreadable. Markers that still touch at the floor are drawn there and reported, one problem a pair naming both
+  (`CROWDED`): dropping a marker would lose what the author meant to show, and one number a kit cannot override
+  would be a hidden tunable. The rule reads only the markers' places and the drawn size, so every output gives the
+  same answer. A marker the crop cuts off does not count: it is reported already and is not on the picture.
 - **HTML draws it live, not through the Typst pages.** A report's HTML takes the same drawing with the page's custom
   properties (`--marker-fill`, ...) for colours, so one drawing serves light and dark with the picture once in the
   file, and a small script (`js/markers-live.js`) shows a marker's `data-tooltip` in the page's look. A slideshow and a
