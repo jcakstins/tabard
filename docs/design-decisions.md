@@ -258,6 +258,12 @@ SVG. `[art]` holds the kit's own art, read like a layout's.
   the writers replace it with the drawing itself, ids prefixed per figure, layer and mode, scripts and outside links
   dropped. A slide's frame is `aria-hidden`; its visually hidden text copy (figures as their caption and text) is what
   screen readers and search read.
+- **The control bar is icons, and the overview is the deck itself.** Words made the bar wide and loud; Lucide's icons
+  (already vendored for diagrams, so `icons` is the one place that reads them) are inline SVG, named by `aria-label`
+  and a tooltip with the key. Each button's key is its `aria-keyshortcuts`, which the script binds: a key is written
+  once, in `Control` (`outputs/slideshow.py`), and what the tooltip says is what the key does. "All slides" shows every
+  slide in a grid by CSS alone (`:root[data-overview]`), each slide with a button over it, not copies of the slides:
+  a copy would repeat every id its drawing references.
 - **A deck's file carries each thing once.** Typst names each glyph outline for its shape and writes it into every page
   that uses it: one per slide, layer and mode, most of the file. The slideshow moves them into one hidden `<svg>` the
   pages share (1.95 MB to 0.66 MB for the example deck). A font file travels only for text the page shows: the body's

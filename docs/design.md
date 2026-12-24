@@ -26,7 +26,7 @@ text set too small is a defect.
 - Agents check their own output: `lint()` returns problems (a slide that overflows, a table wider than the page,
   overlapping diagram nodes and labels, text that would fall below the brand's minimum size) with the page, slide or
   node; PNG pages to look at; `tabard check` names what overlaps, is cut or fails axe-core in saved HTML, in every state of
-  its live diagrams.
+  its live diagrams and, in a deck, with the notes and with the overview of all slides shown.
 
 ## Non-goals (first version)
 
@@ -181,8 +181,11 @@ every font a PDF uses (a test reads each built-in theme's PDF).
 - **A deck** is one file to present from: each slide drawn as vector SVG from the same layout as its PDF page, in
   layers (its ground, then each area of its layout, a body item by item) that fade in and rise a little, one after
   another, when it opens (`[motion]`; with `prefers-reduced-motion` set, nothing moves). A visually hidden text copy of each slide serves screen
-  readers and search. Keys: → ↓ Space Enter PageDown next, ← ↑ Backspace PageUp back, Home, End, N notes, F full
-  screen, D light or dark; buttons do the same; `#3` in the address opens slide 3.
+  readers and search. A quiet bar of icon buttons (Lucide, inline; each has an `aria-label` and a tooltip with its key)
+  sits under the slide: first slide, previous, "3 / 9", next, all slides; then speaker notes, light or dark, full
+  screen. Keys: → ↓ Space Enter PageDown next, ← ↑ Backspace PageUp back, Home first, End last, O all slides (an
+  overview of every slide, small: click one, or move with the arrows and press Enter, to go there; Escape closes), N
+  notes, F full screen, D light or dark; `#3` in the address opens slide 3.
 - **Modes:** `save(path)` carries every mode the brand has and a switch, opening in the reader's
   `prefers-color-scheme`; `save(path, mode="dark")` carries the dark mode only, with no switch.
 - Scripts and stylesheets ship as package files (`outputs/*.css`, `*.js`) and are inlined when a page is written;
@@ -1067,6 +1070,7 @@ in the change when you reach for it.
 | style | `layouts` (below `brand`) | Slide and page layouts: the file format, read and checked alone | `Layout`, `Area`; reading a folder's files against the names a kit allows; each layout's (text, ground) pairs; a page layout's boxes on a paper (`Area.on`, `Layout.scale`, `.off`, `.crowding`) | The TOML format and its versions, grid areas as rectangles, the built-in layout files |
 | native | `engine` | The only door to the native and JavaScript engines | see "The engine interface" | The `_native` binding, the Typst compiler, mini-racer, elkjs, Vega, Mermaid and its DOM, pulldown-cmark |
 | shared | `formats` | Paper and slide sizes by name, and how a size is written | `FORMATS`, `size(value)` (millimetres), `points(value)` | The catalogue and its sources, the string a format is written as |
+| shared | `icons` | The Lucide icons by name | `lucide()` (each icon's SVG shapes), `GRID`, `STROKE` | The vendored set, how it is read |
 | shared | `problems`, `errors` | Values every layer passes up: what went wrong where | `Problem(what, where, why)`, `shared(box, box)` (the one overlap rule, print and browser); `TabardError` and its subclasses; `unknown()`, the one did-you-mean message | — |
 
 Writers dispatch with `functools.singledispatch` on the block type, one function per block per output module.

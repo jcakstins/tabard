@@ -28,7 +28,7 @@ d.slide(
 )
 d.slide("We decide in June.")  # nothing but a title: it shows large
 d.save("sundays.pdf")
-d.save("sundays.html")  # one file to present from: arrow keys, N for notes, D for dark
+d.save("sundays.html")  # one file to present from: arrow keys, O for all slides, N for notes, D for dark
 d.save("sundays.png")
 d.save("sundays.pptx")  # PowerPoint: editable text, tables and layouts
 ```
@@ -52,6 +52,22 @@ left, in the running text's look, on every layout, beside the slide number. A ki
 and each slide, so a slide added there has it. The line takes the width the number and the logo leave and wraps in it;
 keep it to one line (the foot holds two at most): `lint()` names the slide where it runs into the number, the logo or a
 slide's content (a cover's subtitle), or off the slide.
+
+## Presenting the HTML file
+
+The file shows one slide at a time, with a small bar of icon buttons under it (hover one for its name and key):
+
+| Button | Key | Does |
+|---|---|---|
+| First slide | `Home` | goes to the first slide |
+| Previous / next slide | `←` / `→` | also `↑` `Backspace` `PageUp` / `↓` `Space` `Enter` `PageDown` |
+| All slides | `O` | shows every slide small; click one, or move with the arrows and press `Enter`, to go there; `Escape` closes |
+| Speaker notes | `N` | shows the current slide's `notes=` under it |
+| Dark mode | `D` | switches light and dark (only where the kit has both) |
+| Full screen | `F` | enters and leaves full screen |
+
+`End` goes to the last slide. The number in the bar ("3 / 9") is the slide's; `#3` at the end of the address opens
+slide 3.
 
 ## Citations and numbered figures
 

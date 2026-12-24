@@ -84,7 +84,7 @@ card.save("card.png")
 | `.pdf` | vector pages, real text, the brand's fonts inside |
 | `.png` | one picture per page or slide, always numbered, even a single page: `post.png` is saved as `post-1.png` (`name-1.png`, ...; from 10 pages `name-01.png`, ..., so they sort): previews to look at; 144 pixels per inch, or 72 for a format in `px` (`social-story`: exactly 1080 by 1920 pixels) |
 | `.svg` | one vector picture per page or slide |
-| `.html` | a report: one page that reflows; a deck: one file to present from (arrow keys, N for notes, D for dark) |
+| `.html` | a report: one page that reflows; a deck: one file to present from (arrow keys, O for all slides, N for notes, D for dark) |
 
 Each output comes in the brand's light or dark mode: `save(path, mode="dark")`. HTML saved without a mode carries
 both, with a switch, and opens in the reader's setting.
