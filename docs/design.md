@@ -872,7 +872,9 @@ color = "#FFFFFF"
 
 **Areas.** `title` shows the slide's title; `body` takes the slide's items. Every other area takes, by keyword, `text`
 (Markdown), `image` (`tb.image`, filling the area), `metrics` (`tb.metric` or `tb.metrics`), or shows `deck` facts (the
-deck fills them, not the call). Area keys: `size`, `color`, `font` (text); `align` (every area; its vertical middle is
+deck fills them, not the call). Area keys: `size`, `color`, `font`, `weight` (text; `weight` is a number from 100 to 900, default the kit's `[text] heading-weight` in
+the heading font, else 400, as in a page layout's areas; a `body` takes `size` alone, the size of its text items, headings
+in their share of it); `align` (every area; its vertical middle is
 the theme's optical middle, `[slide] body-position`); `fill` (a role or colour behind the area, its content inset by
 `band`); `rule` and `rule-length`; `bleed` (images and filled areas); `crop`, `overlay` and `overlay-opacity` (images: a veil over the photo
 for text set on it); `over = "<image area>"` (an area outside the grid, drawn in an image area's box, on top);

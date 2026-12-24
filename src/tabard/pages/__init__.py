@@ -74,7 +74,7 @@ from ..brand import (
 )
 from ..drawing import Drawing, by_font
 from ..errors import InvalidError, unknown
-from ..layouts import BODY, FLOW, TITLE, WORDED, Area, Art, Layout
+from ..layouts import BODY, FLOW, REGULAR, TITLE, WORDED, Area, Art, Layout
 from ..problems import BELOW_MINIMUM, EDGE, GAP, TOO_TALL, UNCOVERED, Problem, shared, too_small
 
 __all__ = [
@@ -102,8 +102,6 @@ HEADING_LABEL = "heading:"
 """What a heading's `{#id}` becomes as a label: prefixed, so it never meets the template's own (`<tabard-mark>`)."""
 type _Shaped = tuple[str, str, float, int]
 """Text to measure, as `engine.measure` takes it: (text, family, size in points, weight)."""
-REGULAR = 400
-"""The weight of table cells: regular (CSS Fonts and OpenType's usWeightClass name 400 so)."""
 SVG = "http://www.w3.org/2000/svg"
 PX = SVG_UNITS["px"]
 """Points per SVG user unit: a user unit is a px."""
@@ -993,7 +991,7 @@ def _laid(entry: Mapping[str, Any], marked: Mapping[tuple[int, str], Mapping[str
         else:
             placed = (Placed(found.build.blocks[data["box"]], found.boxes[data["box"], "block"]),)
         voice = None
-        if data["takes"] in WORDED:
+        if data["takes"] in WORDED or data["takes"] == BODY:
             keys = ("role", "size", "color", "weight", "leading", "label", "label_size")
             voice = Voice(*(data[key] for key in keys))
         regions.append(Region(data["name"], Box(page, x, top, width, height), placed, align, fill, line, voice=voice))
@@ -1287,8 +1285,7 @@ def _slide(
             ],
             "over": [],
         }
-        if area.takes in WORDED:
-            heading = area.font == "heading"
+        if area.takes in WORDED or area.takes == BODY:
             text = brand.style("text", mode, "slide")
             data |= {
                 "size": brand.size(area.size, "slide"),
@@ -1297,7 +1294,7 @@ def _slide(
                 "label_size": brand.style("metric", mode, "slide").label_size,
                 "font": brand.font(area.font).family,
                 "role": area.font,
-                "weight": text.heading_weight if heading else REGULAR,
+                "weight": area.weight,
                 "leading": text.heading_line_spacing if area.size in DISPLAY else text.line_spacing,
             }
         width = _width(area, layout, brand, paper)

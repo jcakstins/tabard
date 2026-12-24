@@ -279,9 +279,16 @@ class _Deck:
             return f'<a:solidFill><a:srgbClr val="{color[1:].upper()}">{alpha}</a:srgbClr></a:solidFill>'
         return f'<a:solidFill><a:schemeClr val="{slot}">{alpha}</a:schemeClr></a:solidFill>'
 
-    def body(self, align: str = "left") -> _Style:
-        """How a slide's body text looks."""
-        return _Style("body", self.text.size, self.text.color, REGULAR, self.text.line_spacing, align=align)
+    def body(self, align: str = "left", size: float | None = None) -> _Style:
+        """How a slide's body text looks: at the kit's text size, or at `size` points."""
+        return _Style(
+            "body",
+            self.text.size if size is None else size,
+            self.text.color,
+            REGULAR,
+            self.text.line_spacing,
+            align=align,
+        )
 
     def voice(self, voice: Voice, align: str) -> _Style:
         """How an area's words look."""
@@ -975,14 +982,15 @@ class _Tree:
                 self.number(f"{region.name} {index}", placed, voice, region.align[0])
         elif takes == BODY:
             lead = next((item for item in region.placed if isinstance(item.block, Text)), None)
+            size = cast(Voice, region.voice).size  # the area's `size`: its text items' size
             for item in region.placed:
                 if item is lead and ph is not None:
-                    words = deck.prose(cast(Text, item.block).content, deck.body(), self.part)
+                    words = deck.prose(cast(Text, item.block).content, deck.body(size=size), self.part)
                     self.placeholder(
-                        region.name, ph, self.lines(cast(Box, item.box), deck.body()), deck.text_body(words)
+                        region.name, ph, self.lines(cast(Box, item.box), deck.body(size=size)), deck.text_body(words)
                     )
                 else:
-                    self.block(item)
+                    self.block(item, size)
         else:
             said = region.placed[0]
             style = deck.voice(cast(Voice, region.voice), region.align[0])
@@ -1019,15 +1027,16 @@ class _Tree:
             body=deck.text_body(deck.paragraph(words, label, before=0)),
         )
 
-    def block(self, placed: Placed) -> None:
-        """A block of a slide's body as a shape of its own, at its box: a row's items each at theirs."""
+    def block(self, placed: Placed, size: float | None = None) -> None:
+        """A block of a slide's body as a shape of its own, at its box: a row's items each at theirs; its text at
+        `size` points, else the kit's text size."""
         deck, block = self.deck, placed.block
         match block:
             case Columns() | Metrics():
                 for part in placed.parts:
-                    self.block(part)
+                    self.block(part, size)
             case Text(content):
-                words = deck.prose(content, deck.body(), self.part)
+                words = deck.prose(content, deck.body(size=size), self.part)
                 self.shape("text", cast(Box, placed.box), body=deck.text_body(words))
             case Note():
                 self.note(placed, block)

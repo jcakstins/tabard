@@ -60,8 +60,13 @@
   )
 }
 
-// A body item; a display equation is the slide's focus, in its own size (`[slide] equation-size`).
-#let item-block(b) = if b.kind == "equation" { set text(size: pt(style.slide.equation_size)); render(b) } else { render(b) }
+// A body item; a display equation is the slide's focus, in its own size (`[slide] equation-size`); text is set at the
+// area's size, its headings in their share of it.
+#let item-block(a, b) = if b.kind == "equation" { set text(size: pt(style.slide.equation_size)); render(b) } else if b.kind == "text" {
+  set text(size: pt(a.size))
+  show: headed.with(a.size)
+  render(b)
+} else { render(b) }
 
 // What an area holds, its hairline over it; each piece shown in its own layer.
 #let held(s, a, layer) = {
@@ -72,7 +77,7 @@
       // caption
       rule
       for item in a.items {
-        if item.block.kind != "room" { item-block(item.block) } else {
+        if item.block.kind != "room" { item-block(a, item.block) } else {
           block(height: 1fr, width: 100%, layout(size => {
             let captions = s.slots.map(f => {
               measure(block(width: pt(f.width), figure-block((mark: none, box: none, file: none, width: f.width, caption: f.caption)))).height.pt()
@@ -83,7 +88,7 @@
       }
     } else {
       shown(layer, a.piece, rule)
-      for item in a.items { shown(layer, item.piece, item-block(item.block)) }
+      for item in a.items { shown(layer, item.piece, item-block(a, item.block)) }
     }
   } else {
     shown(layer, a.piece, {

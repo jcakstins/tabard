@@ -22,6 +22,7 @@ from pypdf import PdfReader
 import tabard as tb
 from tabard.blocks import Image, markdown
 from tabard.deck import sample
+from tabard.engine import measure
 
 MM = 72 / 25.4  # points per millimetre
 SLIDE = (960, 540)  # points: 16:9, 13.333 by 7.5 inches
@@ -237,6 +238,21 @@ BAD = {  # the layout file, the files the kit needs beside it, what the problem 
         GOOD.replace('size = "heading"', 'size = "huge"'),
         {},
         "areas.point.size 'huge' is not one of",
+    ),
+    "a slide area's weight is a font weight": (
+        GOOD.replace('size = "heading"', "weight = 1000"),
+        {},
+        r"areas\.point\.weight 1000 must be a font weight",
+    ),
+    "a body's size is a type element": (
+        'format = 1\ndescription = "Items."\ngrid = ["body"]\n\n[areas.body]\nsize = "huge"\n',
+        {},
+        "areas.body.size 'huge' is not one of",
+    ),
+    "a picture has no weight": (
+        GOOD.replace("bleed = true", "weight = 300"),
+        {},
+        "areas.photo key 'weight' is not one of",
     ),
     "the format is given": (GOOD.replace("format = 1\n", ""), {}, "format is missing: write format = 1"),
     "a newer format asks for a newer tabard": (
@@ -2049,3 +2065,90 @@ def test_a_heading_in_a_text_area_scales_with_the_areas_size(light_only_kit, tmp
     assert size_of(tmp_path / "memo.pdf", "Body") == pytest.approx(24, abs=0.1)
     assert size_of(tmp_path / "memo.pdf", "Abstract") == pytest.approx(24 * ratio, abs=0.2)
     assert size_of(tmp_path / "memo.pdf", "Method") == pytest.approx(24 * 1.25, abs=0.2)
+
+
+VOICE = """\
+format = 1
+description = "One area, set in a weight and a size of its own."
+grid = ["{name}"]
+number = false
+logo = "none"
+
+[areas.{name}]
+{takes}font = "heading"
+{keys}
+"""
+
+
+def ink_width(deck: tb.Deck, tmp_path: Path, name: str) -> float:
+    """The width in points of what the deck's one slide draws on its ground, as its pixels show."""
+    deck.save(tmp_path / f"{name}.png", ppi=144)
+    with PILImage.open(tmp_path / f"{name}-1.png") as page:
+        drawn = page.convert("RGB")
+        ground = PILImage.new("RGB", drawn.size, cast(tuple[int, int, int], drawn.getpixel((0, 0))))
+        found = ImageChops.difference(drawn, ground).convert("L").point(lambda value: 255 if value > 8 else 0).getbbox()
+    assert found is not None
+    return (found[2] - found[0]) / 2  # 144 ppi: two pixels to a point
+
+
+@pytest.mark.parametrize(
+    ("name", "takes"), [("title", ""), ("point", 'takes = "text"\n')], ids=["title area", "text area"]
+)
+def test_a_slide_areas_weight_sets_its_text_and_falls_back_to_the_headings(name, takes, light_only_kit, tmp_path):
+    layouts = {
+        "unset": VOICE.format(name=name, takes=takes, keys=""),
+        "light": VOICE.format(name=name, takes=takes, keys="weight = 300"),
+        "black": VOICE.format(name=name, takes=takes, keys="weight = 800"),
+    }
+    brand = tb.Brand.load(a_kit(light_only_kit, tmp_path / "kit", layouts))
+    heading = brand.style("text", "light", "slide").heading_weight
+    family, size = brand.font("heading").family, brand.size("title" if name == "title" else "body", "slide")
+    words = "Waffles and Wombats and Wagons"
+    widths = {}
+    for layout in layouts:
+        deck = tb.Deck("Weights", brand=brand)
+        deck.slide(words, layout=layout, **({} if name == "title" else {name: words}))
+        widths[layout] = ink_width(deck, tmp_path, layout)
+    for layout, weight in (("light", 300), ("black", 800)):
+        [(have, _), (was, _)] = measure(
+            [(words, family, size, weight), (words, family, size, heading)], brand.font_files
+        )
+        assert widths[layout] / widths["unset"] == pytest.approx(have / was, rel=0.01), layout
+        assert abs(have / was - 1) > 0.02, "the weights differ enough to tell apart"
+
+
+def test_a_slides_body_sets_its_text_in_the_size_it_names(light_only_kit, tmp_path):
+    layouts = {
+        "plain": VOICE.format(name="body", takes="", keys="").replace('font = "heading"\n', ""),
+        "small": VOICE.format(name="body", takes="", keys='size = "caption"').replace('font = "heading"\n', ""),
+    }
+    brand = tb.Brand.load(a_kit(light_only_kit, tmp_path / "kit", layouts))
+    words = "Waffles and Wombats and Wagons"
+    widths = {}
+    for layout in layouts:
+        deck = tb.Deck("Sizes", brand=brand)
+        deck.slide("Sizes", words, layout=layout)
+        widths[layout] = ink_width(deck, tmp_path, layout)
+    family = brand.font("body").family
+    [(small, _), (plain, _)] = measure(
+        [(words, family, brand.size("caption", "slide"), 400), (words, family, brand.size("body", "slide"), 400)],
+        brand.font_files,
+    )
+    assert widths["small"] / widths["plain"] == pytest.approx(small / plain, rel=0.01)
+    assert small / plain < 0.9, "the sizes differ enough to tell apart"
+
+
+def test_a_slides_body_size_reaches_the_powerpoint_file(light_only_kit, tmp_path):
+    layouts = {
+        "both": 'format = 1\ndescription = "Both."\ngrid = ["title", "body"]\nrows = [1, 4]\n\n'
+        '[areas.title]\n\n[areas.body]\nsize = "caption"\n'
+    }
+    brand = tb.Brand.load(a_kit(light_only_kit, tmp_path / "kit", layouts))
+    deck = tb.Deck("Office", brand=brand)
+    deck.slide("Heading words", "Body words", layout="both")
+    assert deck.save(tmp_path / "office.pptx") == []
+    with zipfile.ZipFile(tmp_path / "office.pptx") as package:
+        slide = package.read("ppt/slides/slide1.xml").decode("utf-8")
+    run = re.search(r'<a:rPr[^>]*\bsz="(\d+)"[^>]*>(?:(?!</a:r>).)*?<a:t>Body words</a:t>', slide, re.DOTALL)
+    assert run is not None, slide
+    assert int(run[1]) / 100 == pytest.approx(brand.size("caption", "slide"), abs=0.01)

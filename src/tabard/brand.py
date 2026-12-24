@@ -37,7 +37,7 @@ from xml.sax.saxutils import escape
 
 from . import engine, formats, layouts
 from .errors import BrandError, FontError, InvalidError, unknown
-from .layouts import FLOW, TITLES, VARIANTS, Art, Layout, Names, Problems
+from .layouts import FLOW, REGULAR, TITLES, VARIANTS, Art, Layout, Names, Problems
 
 __all__ = [
     "Brand",
@@ -148,9 +148,6 @@ MIN_MARK_CONTRAST = 3.0
 """The least contrast `positive`, `caution`, `info` and `negative` need on `background`: WCAG 2.x success criterion
 1.4.11 (non-text contrast), as they mark things (icons, bars, changes)."""
 
-REGULAR = 400
-"""The regular weight (CSS Fonts, OpenType usWeightClass). Typst draws text in an SVG image that asks for it with a
-variable font's default instance, so a variable font's default must be this weight."""
 
 HEX = re.compile(r"#[0-9A-Fa-f]{6}")
 SVG_ROOT = "{http://www.w3.org/2000/svg}svg"

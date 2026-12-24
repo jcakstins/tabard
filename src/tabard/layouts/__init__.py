@@ -97,6 +97,10 @@ PAGE_KINDS = ("text", "image", "logo", "report", "flow")
 """What an area of a page layout takes: Markdown or an image by keyword, the kit's first logo, the report's facts, or
 the report's flow of content (one area)."""
 FLOW = "flow"
+REGULAR = 400
+"""The regular weight (CSS Fonts, OpenType usWeightClass): an area's text outside the heading font, a table's cells.
+Typst draws text in an SVG image that asks for it with a variable font's default instance, so a variable font's
+default must be this weight."""
 REPORT_FACTS = ("title", "subtitle", "author", "date", "page")
 """What a page's `report` area may show: the report's title block's parts, and the page's number."""
 TITLES = ("plain", "band", "cover")
@@ -148,12 +152,12 @@ PAGE_KEYS: Mapping[str, tuple[str, ...]] = MappingProxyType(
     }
 )
 """The keys an area of each kind of a page layout takes."""
-WORDS = ("size", "color", "font", "fill", "bleed", "over")
+WORDS = ("size", "color", "font", "weight", "fill", "bleed", "over")
 RULE = ("rule", "rule-length")
 KEYS: Mapping[str, tuple[str, ...]] = MappingProxyType(
     {
         TITLE: ("align", "prompt", *RULE, *WORDS),
-        BODY: ("align", "prompt", *RULE, "optional"),
+        BODY: ("align", "prompt", *RULE, "optional", "size"),
         "text": ("takes", "align", "prompt", *RULE, "optional", *WORDS),
         "metrics": ("takes", "align", "prompt", *RULE, "optional", *WORDS),
         "deck": ("takes", "align", "prompt", *RULE, "show", *WORDS),
@@ -214,7 +218,8 @@ class Area:
     align: str
     """Where its content sits in its box (`ALIGNS`)."""
     size: str
-    """The type element of its text; for a metric, of the value (its label and change are captions)."""
+    """The type element of its text; for a metric, of the value (its label and change are captions); for a body, of
+    its text items (a heading in one keeps its share of it)."""
     color: str
     """The colour of its text."""
     label: str
@@ -246,7 +251,7 @@ class Area:
     """A page area's left, top, width and height in millimetres from the paper's top-left corner, as its file gives
     them (`on` places them on a paper). None on a slide, whose areas are in its grid."""
     weight: int = 400
-    """A page area's text weight: the kit's heading weight in the heading font, else regular, unless it names one."""
+    """The text weight: the kit's heading weight in the heading font, else regular, unless the area names one."""
     text: str | None = None
     """A page text area's own Markdown, shown when the report places none: a kit's address or legal line."""
     lines: int | None = None
@@ -833,7 +838,6 @@ class _Reader:
         aligns, place = (LINE, "left") if edge is not None else (ALIGNS, "top-left")
         own = self.check(self.text, f"{key}.text", given["text"], otherwise=None) if "text" in given else None
         font = self.check(self.choice, f"{key}.font", given.get("font", font), self.names.fonts, otherwise=font)
-        weight = self.names.heading_weight if font == "heading" else 400
         optional = self.check(self.flag, f"{key}.optional", given.get("optional", False), otherwise=False)
         named = given.get("size", size)
         numbered = isinstance(named, int | float) and not isinstance(named, bool)  # the kit's own size, in points
@@ -862,7 +866,7 @@ class _Reader:
             box=self.check(self.box, f"{key}.box", given["box"], otherwise=(0.0, 0.0, 1.0, 1.0))
             if "box" in given
             else None,
-            weight=self.check(self.weight, f"{key}.weight", given.get("weight", weight), otherwise=weight),
+            weight=self.voice_weight(key, given, font),
             text=own,
             lines=self.check(self.count, f"{key}.lines", given["lines"], otherwise=None) if "lines" in given else None,
             edge=edge,
@@ -903,6 +907,16 @@ class _Reader:
         if isinstance(value, bool) or not isinstance(value, int) or not 100 <= value <= 900:
             raise self.fail(f"{key} {value!r} must be a font weight, a whole number from 100 to 900 (400 regular)")
         return value
+
+    def voice_weight(self, key: str, given: Mapping[str, Any], font: str) -> int:
+        """An area's text weight: its `weight`, else the kit's heading weight in the heading font and regular in any
+        other.
+
+        Returns:
+            The weight, 100 to 900.
+        """
+        fallback = self.names.heading_weight if font == "heading" else REGULAR
+        return self.check(self.weight, f"{key}.weight", given.get("weight", fallback), otherwise=fallback)
 
     def count(self, key: str, value: object) -> int:
         if isinstance(value, bool) or not isinstance(value, int) or value < 1:
@@ -1101,7 +1115,10 @@ class _Reader:
             size=self.check(self.choice, f"{key}.size", given.get("size", size), names.sizes, otherwise=size),
             color=own or color,
             label=own or names.label,
-            font=self.check(self.choice, f"{key}.font", given.get("font", font), names.fonts, otherwise=font),
+            font=(
+                voice := self.check(self.choice, f"{key}.font", given.get("font", font), names.fonts, otherwise=font)
+            ),
+            weight=self.voice_weight(key, given, voice),
             fill=fill,
             rule=self.check(self.color, f"{key}.rule", given["rule"], otherwise=None) if "rule" in given else None,
             rule_length=self.check(
