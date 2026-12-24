@@ -136,8 +136,8 @@ class Report:
             bibliography: A BibTeX or BibLaTeX file of the works the text cites (`[@key]`, `[@a; @b, p. 4]`), listed
                 by `references()`.
             citation_style: How they are set: a name of a bundled CSL style (`ieee`, `apa`, `chicago-author-date`,
-                `elsevier-harvard`, `elsevier-with-titles`, ...; `engine.citation_styles()` lists them all) or the
-                path of a `.csl` file. Without one: `ieee`.
+                `elsevier-harvard`, `elsevier-with-titles`, `vancouver`, `ama`, ...;
+                `engine.citation_styles()` lists them all) or the path of a `.csl` file. Without one: `ieee`.
             section_numbers: Number the headings, as a paper's sections: "1", "1.1", counted from the top heading
                 level, and let `@sec:method` (a heading written `## Method {#sec:method}`) read "Section 2". The
                 numbers are written for you: do not type them in the headings. A heading starting "Appendix", and every

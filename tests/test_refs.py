@@ -149,6 +149,8 @@ def test_a_label_says_what_it_names(make, label):
     [
         pytest.param("ieee", "A [1] and B [1], [2].", id="numbered by first citation, a group sorted by number"),
         pytest.param("apa", "A (Smith et al., 2010) and B (Adams, 2005; Smith et al., 2010).", id="author-date"),
+        pytest.param("vancouver", "A (1) and B (1,2).", id="numbers in parentheses (Citing Medicine)"),
+        pytest.param("ama", "A 1 and B 1,2.", id="raised numbers (AMA Manual), read without the raising"),
     ],
 )
 def test_a_citation_in_text_reads_as_its_style_sets_it(bib, style, read_as):

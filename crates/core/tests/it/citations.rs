@@ -1,7 +1,7 @@
 //! `tabard::cite` through the public API. The oracles are the reference guides of each style (IEEE Reference Guide, APA 7,
 //! The Chicago Manual of Style 18 (three authors or more: first author and "et al."), Elsevier's guide for authors), applied by hand to the entries below.
 
-use tabard::{Cite, Cited, Csl, Error, MAX_CITATION_BYTES, Piece, bibliography_keys, citation_styles, cite};
+use tabard::{Cite, Cited, Csl, Error, MAX_CITATION_BYTES, Piece, Script, bibliography_keys, citation_styles, cite};
 
 /// Elsevier's own example article (their guide for authors), with its authors' names made plain, and a second entry that
 /// sorts before it by author and is cited after it.
@@ -487,4 +487,96 @@ fn author_year_citations_of_several_works_are_joined_by_a_semicolon() {
     // APA 7: two works in one parenthesis are joined by ";" (Elsevier's Harvard says the same: hayagriva keeps a comma)
     let said = plain(&paper("apa", &[&["lemaitre1990", "rabotnov1969"]]).citations[0]);
     assert_eq!(said, "(Lemaitre & Chaboche, 1990; Rabotnov, 1969)");
+}
+
+/// A three-author article with a full date and a seven-author article with a year only, their journal as the medical
+/// styles want it written (the NLM abbreviation, no stops: the style prints the title as the file gives it).
+const MEDICINE: &str = r"
+@article{a,
+  author = {Smith, John A. J. and Doe, Jane and Lupton, Rob A.},
+  title = {The art of writing a scientific article},
+  journaltitle = {J Sci Commun},
+  volume = {163}, number = {2}, pages = {51--59}, date = {2010-07-15},
+}
+@article{b,
+  author = {A1, A and A2, B and A3, C and A4, D and A5, E and A6, F and A7, G},
+  title = {Many authors},
+  journaltitle = {J Sci Commun},
+  volume = {1}, pages = {100--109}, date = {2011},
+}
+@article{c, author = {C, C}, title = {Third}, journaltitle = {J Sci Commun}, volume = {3}, date = {2012}}
+";
+
+fn medical(style: &str, groups: &[&[&str]]) -> Cited {
+    let groups: Vec<Vec<Cite>> = groups.iter().map(|keys| cites(keys)).collect();
+    cite(MEDICINE, Csl::Named(style), &groups).unwrap_or_else(|error| unreachable!("{style}: {error}"))
+}
+
+fn entries(cited: &Cited) -> Vec<String> {
+    cited.references.iter().map(|entry| format!("{}{}", plain(&entry.label), plain(&entry.body))).collect()
+}
+
+/// Citing Medicine, 2nd edition (NLM), "Journal articles" and "Authors": `Smith JAJ, Doe J, Lupton RA. Title. Journal.
+/// Year Mon Day;Volume(Issue):Pages.`, pages with their repeated digits dropped (`51-9`, set with an en dash), all
+/// authors up to six, else the first six and "et al." The in-text number is in parentheses, or raised.
+/// The AMA Manual of Style, 11th edition, 3.2 and 3.11: `Smith JAJ, Doe J, Lupton RA. Title. Journal. Year;Volume(Issue):Pages.`,
+/// all authors up to six, else the first three and "et al."; the number is raised.
+const MEDICAL: [(&str, &str, Script, &str, &str); 4] = [
+    (
+        "vancouver",
+        "(1)",
+        Script::Normal,
+        "1.Smith JAJ, Doe J, Lupton RA. The art of writing a scientific article. J Sci Commun. 2010 Jul 15;163(2):51–9.",
+        "2.A1 A, A2 B, A3 C, A4 D, A5 E, A6 F, et al. Many authors. J Sci Commun. 2011;1:100–9.",
+    ),
+    (
+        "vancouver-superscript",
+        "1",
+        Script::Super,
+        "1.Smith JAJ, Doe J, Lupton RA. The art of writing a scientific article. J Sci Commun. 2010 Jul 15;163(2):51–9.",
+        "2.A1 A, A2 B, A3 C, A4 D, A5 E, A6 F, et al. Many authors. J Sci Commun. 2011;1:100–9.",
+    ),
+    (
+        "american-medical-association",
+        "1",
+        Script::Super,
+        "1.Smith JAJ, Doe J, Lupton RA. The art of writing a scientific article. J Sci Commun. 2010;163(2):51-59.",
+        "2.A1 A, A2 B, A3 C, et al. Many authors. J Sci Commun. 2011;1:100-109.",
+    ),
+    (
+        "ama",
+        "1",
+        Script::Super,
+        "1.Smith JAJ, Doe J, Lupton RA. The art of writing a scientific article. J Sci Commun. 2010;163(2):51-59.",
+        "2.A1 A, A2 B, A3 C, et al. Many authors. J Sci Commun. 2011;1:100-109.",
+    ),
+];
+
+#[test]
+fn the_medical_styles_set_a_citation_and_its_reference_as_their_guides_do() {
+    for (style, number, script, first, second) in MEDICAL {
+        let cited = medical(style, &[&["a"], &["b"]]);
+        assert_eq!(plain(&cited.citations[0]), number, "{style}: citation");
+        assert!(cited.citations[0].iter().all(|piece| piece.script == script), "{style}: script");
+        assert_eq!(entries(&cited), [first, second], "{style}: references");
+    }
+}
+
+#[test]
+fn ama_is_the_american_medical_association_style() {
+    let groups = [&["a", "b"][..], &["b"]];
+    assert_eq!(medical("ama", &groups), medical("american-medical-association", &groups));
+    assert!(citation_styles().iter().any(|name| name == "ama"));
+}
+
+#[test]
+fn consecutive_numbers_are_a_range_in_the_medical_styles() {
+    // Citing Medicine, "In-text citations", and the AMA Manual of Style, 3.11: a run of consecutive numbers is
+    // first-last ("1-3"; the styles' CSL files set the hyphen as an en dash), the others are separated by a comma
+    // without a space.
+    for (style, three, apart) in [("vancouver", "(1–3)", "(1,3)"), ("ama", "1–3", "1,3")] {
+        let cited = medical(style, &[&["a", "b", "c"], &["a", "c"]]);
+        assert_eq!(plain(&cited.citations[0]), three, "{style}: three in a row");
+        assert_eq!(plain(&cited.citations[1]), apart, "{style}: two apart");
+    }
 }

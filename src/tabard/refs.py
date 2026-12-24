@@ -75,7 +75,8 @@ class Bibliography:
     @classmethod
     def load(cls, file: str | Path, style: str = DEFAULT_STYLE) -> "Bibliography":
         """The BibLaTeX file `file` and the style `style`: a name of a bundled CSL style (`ieee`, `apa`,
-        `chicago-author-date`, `elsevier-harvard`, `elsevier-with-titles`, ...) or the path of a `.csl` file.
+        `chicago-author-date`, `elsevier-harvard`, `elsevier-with-titles`, `vancouver`, `ama`, ...) or the path of a
+        `.csl` file.
 
         Returns:
             The bibliography, checked: the file reads as BibLaTeX and the style exists.

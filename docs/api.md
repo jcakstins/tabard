@@ -39,8 +39,8 @@ problems = r.save("review.pdf")  # a Problems list, empty here
 `Report(title, *, subtitle=None, author=None, date=None, brand=None, plain=True, title_block=None, layout=None,
 format=None, columns=None, bibliography=None, citation_style=None, section_numbers=False)`: pages that flow, in a
 brand's look. `title_block` is `"plain"`, `"band"` or `"cover"`; `format` is a name of `FORMATS` or a size such as
-`"6x9 in"`; `bibliography` is a BibTeX or BibLaTeX file, `citation_style` a bundled CSL name (`ieee` by default) or a
-`.csl` path.
+`"6x9 in"`; `bibliography` is a BibTeX or BibLaTeX file, `citation_style` a bundled CSL name (`ieee` by default; `vancouver` and
+`ama` among the numbered medical ones) or a `.csl` path.
 
 | Member | Takes | Returns | Raises |
 |---|---|---|---|

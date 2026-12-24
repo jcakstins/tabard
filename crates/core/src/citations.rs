@@ -96,12 +96,32 @@ pub enum Csl<'a> {
     Xml(&'a str),
 }
 
+/// A bundled style under a shorter name: `ama` is the American Medical Association's.
+const ALIASES: [(&str, &str); 1] = [("ama", "american-medical-association")];
+
+/// Styles hayagriva's archive holds in a form it cannot draw as the style's guide says, as the CSL file with the two
+/// small changes that fix it (see the comment at the head of each file): Citing Medicine's authors and a year-only
+/// date. Each is the archive's name, the style's id and its text, and takes the archive's place.
+const REPAIRED: [(&str, &str, &str); 2] = [
+    (
+        "vancouver",
+        "http://www.zotero.org/styles/nlm-citation-sequence",
+        include_str!("../styles/nlm-citation-sequence.csl"),
+    ),
+    (
+        "vancouver-superscript",
+        "http://www.zotero.org/styles/nlm-citation-sequence-superscript",
+        include_str!("../styles/nlm-citation-sequence-superscript.csl"),
+    ),
+];
+
 /// The names of the bundled CSL styles, sorted.
 #[must_use]
 pub fn citation_styles() -> Vec<String> {
     let mut names: Vec<String> = ArchivedStyle::all()
         .iter()
         .flat_map(|style| style.names().iter().map(|name| (*name).to_owned()))
+        .chain(ALIASES.iter().map(|(alias, _)| (*alias).to_owned()))
         .collect();
     names.sort();
     names
@@ -253,6 +273,10 @@ fn keep_as_written(container: &mut Entry) {
 fn independent(style: Csl<'_>) -> Result<IndependentStyle, Error> {
     match style {
         Csl::Named(name) => {
+            let name = ALIASES.iter().find(|(alias, _)| *alias == name).map_or(name, |(_, style)| *style);
+            if let Some((_, _, xml)) = REPAIRED.iter().find(|(repaired, ..)| *repaired == name) {
+                return parsed(xml);
+            }
             let archived = ArchivedStyle::by_name(name)
                 .ok_or_else(|| Error::Citation(format!("{name:?} is not a bundled citation style")))?;
             guarded("reading the style", || match archived.get() {
@@ -274,6 +298,9 @@ fn independent(style: Csl<'_>) -> Result<IndependentStyle, Error> {
                     Style::Independent(style) => Ok(style),
                     Style::Dependent(dependent) => {
                         let parent = &dependent.parent_link.href;
+                        if let Some((_, _, xml)) = REPAIRED.iter().find(|(_, id, _)| id == parent) {
+                            return parsed(xml);
+                        }
                         match ArchivedStyle::by_id(parent).map(ArchivedStyle::get) {
                             Some(Style::Independent(style)) => Ok(style),
                             _ => Err(Error::Citation(format!(
@@ -285,6 +312,15 @@ fn independent(style: Csl<'_>) -> Result<IndependentStyle, Error> {
             })
         }
     }
+}
+
+/// The independent style in the CSL text `xml` of a style bundled in this crate.
+fn parsed(xml: &str) -> Result<IndependentStyle, Error> {
+    guarded("reading the style", || match Style::from_xml(xml) {
+        Ok(Style::Independent(style)) => Ok(style),
+        Ok(Style::Dependent(_)) => Err(Error::Citation("a bundled style is dependent".to_owned())),
+        Err(error) => Err(Error::Citation(format!("a bundled style is not valid: {error}"))),
+    })
 }
 
 fn render(library: &Library, style: &IndependentStyle, citations: &[Vec<Cite>]) -> Result<Cited, Error> {

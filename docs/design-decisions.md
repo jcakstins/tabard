@@ -1090,7 +1090,10 @@ A paper needs equations, a bibliography and "see Eq. (1)". Decided:
   for now. Cross-references are plain text, not links, in this change.
 - **Citations: hayagriva in the core.** `[@a; @b, p. 4]` and `@eq:name` are parsed Python-side over text runs (code spans
   stay literal); other `@words` stay text. The bundled styles are `ieee`, `apa`, `chicago-author-date`, `elsevier-harvard`,
-  `elsevier-with-titles`, or a `.csl` path. hayagriva's bundled CSL files are CC-BY-SA and compile into the extension with it. Tests compare each style's in-text citation and entry with strings written by hand
+  `elsevier-with-titles`, or a `.csl` path. hayagriva's bundled CSL files are CC-BY-SA and compile into the extension with it. `vancouver` and
+  `vancouver-superscript` are the exception: hayagriva draws the archive's NLM file with no authors and a stray space
+  after a year-only date, so the core carries its own copy in place of the archive's (`crates/core/styles`, CC-BY-SA like
+  the original, the two changes noted at the head of each file); `ama` is a name for `american-medical-association`. Tests compare each style's in-text citation and entry with strings written by hand
   from the style's guide over a hand-built `.bib`; the CSL display options (hanging indent, margin) are ignored.
 - **MathML in HTML, SVG where MathML cannot say it.** Typst 0.15 exports MathML; it leaves out `overline`, `underline`,
   `cancel` and skewed fractions with a warning, and the core then compiles each equation alone to find which has none:

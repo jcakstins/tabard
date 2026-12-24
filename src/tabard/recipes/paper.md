@@ -60,8 +60,8 @@ print(paper.save("paper.pdf", "paper.png", "paper.html", "paper.docx") or "no pr
   equations` (inline, display, matrix, cases and aligned maths, with `@eq:` references).
 - A fraction takes one term each side of `/`: a numerator or denominator of more than one term needs brackets,
   `(sigma_i (0)) / E_i`. `sigma_i (0) / E_i` divides only the `(0)`, and `sigma_i(0) / E_i` puts `(0)` in the subscript.
-- `citation_style=` is `ieee` (the default), `apa`, `chicago-author-date`, `elsevier-harvard`, `elsevier-with-titles`, or the
-  path of a `.csl` file. An unknown key, label or style raises at once and names the allowed values.
+- `citation_style=` is `ieee` (the default), `apa`, `chicago-author-date`, `elsevier-harvard`, `elsevier-with-titles`, `vancouver`, `vancouver-superscript`, `ama`
+  (or `american-medical-association`), or the path of a `.csl` file. An unknown key, label or style raises at once and names the allowed values.
 - A label starts with its kind: `eq:` (`tb.equation`), `fig:` (`tb.figure`, `tb.image`), `tbl:` (`tb.table`). No label, no
   number. Numbers count per kind in document order; a captioned figure or table reads "Figure 1. ..." and "Table 1. ...".
 - Equations are pictures in Word and PowerPoint (the source is the alt text), MathML in HTML. Inline maths in a `.pptx` is shown
