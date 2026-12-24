@@ -68,7 +68,9 @@ report, over the kit, in the same words, the same in either look:
 
 - `"cover"`: a page of its own in `[cover]`'s colours (the kit's `primary` with `on-primary` text, unless the kit sets
   `[cover] background`), with the kit's cover art; the summary on the next page, the
-  report from the one after. The polished choice for a report to share.
+  report from the one after. A cover whose art keeps it dark (or light) in both modes names its ground, title and
+  text as colours, `[cover] background = "#0B1320"`, `title = "#FFFFFF"`, `text = "#EEEEEE"`: a colour is the same in
+  both modes, and the logo and the art come in the variant it needs; a role (the default) follows the mode. The polished choice for a report to share.
 - `"band"`: the title, subtitle, author and date in a band across the first page in `[cover]`'s colours, then the
   summary and the report on the same page.
 - `"plain"`: the same on the paper, in the text's colours, as a paper opens: title, byline, abstract, body. No ink.

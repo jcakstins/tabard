@@ -492,6 +492,21 @@ BROKEN = {
         {},
         r"cover.background is the paper's colour in the light mode, so a report's title band would not show",
     ),
+    "a cover ground that is written out is a colour": (
+        with_table('[cover]\nbackground = "#0B132"\n'),
+        {},
+        r"cover.background '#0B132' is not a colour; write it as '#RRGGBB'",
+    ),
+    "a cover colour that is not written out is a role": (
+        with_table('[cover]\ntitle = "prmary"\n'),
+        {},
+        r"cover.title 'prmary' is not one of .*did you mean 'primary'",
+    ),
+    "a cover's text reads on a ground written out": (
+        with_table('[cover]\nbackground = "#0B1320"\ntitle = "#FFFFFF"\ntext = "#101010"\n'),
+        {},
+        r"cover.text #101010 on background #0B1320 has contrast 1.\d\d:1 in the light mode, below",
+    ),
     "the plain look sets no title colours": (
         with_table('[plain.cover]\nbackground = "background"\n'),
         {},
@@ -607,6 +622,20 @@ def test_a_size_may_name_a_heading_level(tmp_path):
     cover = brand.style("cover")
     # h1 is the top heading level, 12 x 1.5 x 1.5; h2 one step smaller
     assert (cover.title_size, cover.subtitle_size, brand.size("h3", "page")) == (27.0, 18.0, 12.0)
+
+
+def test_a_cover_written_in_colours_is_the_same_in_both_modes(tmp_path):
+    cover = '\n[cover]\nbackground = "#0b1320"\ntitle = "#FFFFFF"\ntext = "#EEEEEE"\n'
+    brand = Brand.load(write_kit(tmp_path, with_colors('primary = "#E0E8F0"', mode="dark") + cover))
+    shown = [brand.style("cover", mode) for mode in ("light", "dark")]
+    assert [(one.background, one.title, one.text) for one in shown] == [("#0B1320", "#FFFFFF", "#EEEEEE")] * 2
+
+
+def test_a_cover_ground_written_out_leaves_the_roles_text_unread_in_the_mode_it_does_not_fit(tmp_path):
+    cover = '\n[cover]\nbackground = "#0B1320"\n'  # title and text stay on-primary: dark in the dark mode
+    toml = with_colors('primary = "#E0E8F0"', mode="dark") + cover
+    with pytest.raises(BrandError, match=r"cover.title #\w{6} on background #0B1320 has contrast .* in the dark mode"):
+        Brand.load(write_kit(tmp_path, toml))
 
 
 # --- modes ------------------------------------------------------------------------------------------------------------

@@ -268,6 +268,8 @@ size = "body"
 
 [cover]                  # a report's title block: its sizes, its rule, its colours when [page] title is band or cover
 background = "primary"   # the brand colour, as everywhere it fills; the text on it is on-primary, which the kit pairs with it
+                         # (background, title and text: a role, which follows the mode, or "#RRGGBB", the same in both: for
+                         # cover art that stays dark in the dark mode, name all three, and the logo takes that ground's variant)
 title = "on-primary"
 text = "on-primary"
 rule = "secondary"       # the short red hairline over the title, as on the deck's cover (a role, or none)

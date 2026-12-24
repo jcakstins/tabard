@@ -935,6 +935,33 @@ def test_a_web_cover_carries_the_logo_in_its_grounds_variant(tmp_path, light_onl
     assert (ON_DARK in cover, ON_LIGHT in cover) == (True, False)
 
 
+DARK_COVER = f"""
+[colors.dark]
+primary = "#E0E8F0"
+
+[logos]
+mark = {VARIANTS}
+
+[page]
+title = "cover"
+logo = "bottom-left"
+
+[[art.cover]]
+asset = {VARIANTS}
+box = [0, 0, 1, 1]
+
+[cover]
+background = "#0B1320"
+title = "#FFFFFF"
+text = "#EEEEEE"
+"""  # a dark mode whose primary is light, and a cover that stays dark in both modes
+
+
+def test_a_web_cover_on_a_colour_draws_that_grounds_logo_and_art_in_both_modes(tmp_path, light_only_kit):
+    cover, _ = web_cover(tmp_path, light_only_kit(tmp_path / "kit", DARK_COVER, **MARKS))
+    assert (ON_DARK in cover, ON_LIGHT in cover) == (True, False)
+
+
 INK_PAGE = '\n[[art.page]]\nshape = "rect"\ncolor = "text"\nbox = [0, 0, 1, 1]\nopacity = {}\n'  # under all text
 
 

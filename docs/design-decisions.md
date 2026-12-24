@@ -172,6 +172,12 @@ it really has, and no figure is laid out twice.
   cover draws its own art (`[[art.cover]]`) and the logo in the variant its ground needs, never the page art. In Word
   it is a section of its own; its title sits at the foot of a cell the page's height, as LibreOffice ignores a
   section's own bottom alignment. In HTML the art is a sheet of the paper's shape that scrolls with the page.
+- **`[cover]`'s colours may be written out** (`background`, `title`, `text`: a role, or `#RRGGBB`, the same in both
+  modes). A cover's art is a picture, so its ground can stay dark where the mode's `primary` turns light; a role could
+  only follow the mode, and the title and logo then came in the variant of a ground that was not drawn. A written-out
+  ground is what the logo, the art variants and the contrast checks read, so they judge what is drawn. The smaller
+  alternative, a ground declared on the art, still left the title's colour to the role. Only `[cover]` takes it: any
+  other element sits on the mode's paper, which a role follows.
 - **The built-in theme gives its status fills.** Derived, a `-soft` fill mixes the page with a dark, text-safe status
   colour and turned grey-brown; the theme sets light tints of each hue instead. Kits still derive theirs.
 - **PNG pages at 144 ppi** (`outputs.paged.PNG_PPI`): twice a point's 72, sharp on a high-density screen; PNG is for

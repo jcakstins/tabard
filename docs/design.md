@@ -659,7 +659,7 @@ table.header = "sunken"  # built-in theme's first (white paper, no page art); ne
 ```
 
 ```toml
-# Level 3: one element at a time. Values name roles and type elements, never a hex or a size.
+# Level 3: one element at a time. Values name roles and type elements, never a hex or a size (but [cover]'s colours).
 [table]
 header = "primary"
 header-text = "on-primary"

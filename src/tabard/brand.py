@@ -331,6 +331,7 @@ class Page:
 # Each type's fields are the keys of its section in tabard.toml (`_` written `-`); no field has a default in code, so
 # the built-in theme's file gives every one and fills what a kit leaves out. A field's kind says what its value is:
 ROLE = MappingProxyType({"kind": "role"})  # a colour role; a style resolves it to `#RRGGBB`
+PAINT = MappingProxyType({"kind": "paint"})  # a role, or a colour `#RRGGBB` (one in every mode); a style resolves it
 GROUND = MappingProxyType({"kind": "ground"})  # a role, or none (clear); a style resolves it to `#RRGGBB` or None
 FILL = MappingProxyType({"kind": "fill"})  # a role with a -soft fill (FILLED); a style resolves it to (colour, fill)
 SIZE = MappingProxyType({"kind": "size"})  # a type element or a heading level (SIZES); a style resolves it to points
@@ -551,12 +552,13 @@ class CoverStyle:
     band or a cover (`[page] title`; a plain one is set in `[text]`'s heading and muted colours on the paper). A
     deck's cover is a layout."""
 
-    background: str = field(metadata=ROLE)
-    """The fill of a band, and of a cover page: the kit's `primary` unless it says otherwise."""
-    title: str = field(metadata=ROLE)
-    """The colour of the title on a band or a cover."""
-    text: str = field(metadata=ROLE)
-    """The colour of the subtitle, author and date on a band or a cover."""
+    background: str = field(metadata=PAINT)
+    """The fill of a band, and of a cover page: the kit's `primary` unless it says otherwise. A role changes with the
+    mode; a colour `#RRGGBB` is the same in both, for a cover whose art keeps it dark (or light) in either."""
+    title: str = field(metadata=PAINT)
+    """The colour of the title on a band or a cover: a role, or a colour as `background`."""
+    text: str = field(metadata=PAINT)
+    """The colour of the subtitle, author and date on a band or a cover: a role, or a colour as `background`."""
     rule: str | None = field(metadata=GROUND)  # noqa: V107  (read by writers through Brand.style)
     """The colour of a short hairline over the title, or none."""
     rule_length: float = field(metadata=SHARE)  # noqa: V107  (read by writers through Brand.style)
@@ -1302,6 +1304,8 @@ class Brand:
         kind = part.metadata["kind"]
         if kind == "role":
             return self.color(value, mode)
+        if kind == "paint":
+            return value if value.startswith("#") else self.color(value, mode)
         if kind == "ground":
             return None if value == CLEAR else self.color(value, mode)
         if kind == "fill":
@@ -2644,6 +2648,9 @@ def _value(kit: _Kit, key: str, value: object, kind: str) -> object:
         return value
     if kind == "color":
         return kit.color(key, value)
+    if kind == "paint":  # a colour written out, else a role
+        written = isinstance(value, str) and value.startswith("#")
+        return kit.color(key, value) if written else _value(kit, key, value, "role")
     if kind == "count":
         if isinstance(value, bool) or not isinstance(value, int) or value < 1:
             raise kit.fail(f"{key} {value!r} must be a whole number, 1 or more")

@@ -76,7 +76,7 @@ for kit in ("fernhill", "tidewater"):
 - **Citation numbers:** `[citations] form` sets the in-text numbers of a numbered citation style (IEEE, Vancouver, AMA,
   Elsevier): `style` (the default) leaves each style's own, `superscript` raises them without brackets, `brackets` sets them
   in line. An author-date style ignores it.
-- **Each element's look** (tables, notes, cards, charts, diagrams), by role and type element, never a hex or a size.
+- **Each element's look** (tables, notes, cards, charts, diagrams), by role and type element, never a hex or a size (but a report's `[cover]` ground, title and text, which may be a colour that stays the same in both modes).
 - **Logos and art** behind every slide or page, its boxes free to bleed off the edge (`box = [-0.2, 0, 1.4, 1]`): SVG
   is best, sharp at any size; PNG, JPEG and WebP work too. And **layouts** of its own ([Decks and layouts](decks.md)).
   `[logos]` usually wants a square `mark` beside the full lockup, for small places (`[icons] mark = { logo = "mark" }`
