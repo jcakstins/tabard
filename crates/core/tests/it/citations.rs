@@ -207,7 +207,11 @@ fn a_csl_file_is_a_style_and_a_dependent_one_is_its_bundled_parent() {
 
 /// `CSL` with `count` attributes on its `info` tag, each `attribute(i)`.
 fn with_attributes(count: usize, attribute: impl Fn(usize) -> String) -> String {
-    let attributes: String = (0..count).map(|i| format!(" {}", attribute(i))).collect();
+    let attributes = (0..count).fold(String::new(), |mut all, i| {
+        all.push(' ');
+        all.push_str(&attribute(i));
+        all
+    });
     CSL.replace("<info>", &format!("<info{attributes}>"))
 }
 
@@ -243,7 +247,7 @@ fn a_style_with_a_crowded_tag_is_refused_before_it_is_read() {
     assert!(matches!(refused(&over), Err(Error::Citation(message)) if message.contains("attributes")));
 }
 
-/// hayagriva reads YAML bibliographies with serde_yaml (unsafe-libyaml, RUSTSEC-2024-0449); tabard reads BibLaTeX
+/// hayagriva reads YAML bibliographies with `serde_yaml` (unsafe-libyaml, RUSTSEC-2024-0449); tabard reads BibLaTeX
 /// only, so a YAML file holds no entry.
 #[test]
 fn a_yaml_bibliography_holds_no_entry() {
