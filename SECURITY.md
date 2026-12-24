@@ -22,11 +22,15 @@ tabard is before 1.0: only the latest release receives security fixes.
 
 - **Audited code and dependencies.** ruff's security rules (flake8-bandit) are part of every `poe check`, and
   `uv run poe audit` checks every release pinned in `uv.lock` with pip-audit and every crate in `Cargo.lock` with
-  cargo-deny. Open advisories with no release tabard can take (typst 0.15.1, the latest, pins the crates), each ignored
-  in `deny.toml` with its reason: RUSTSEC-2026-0194 and RUSTSEC-2026-0195 (quick-xml 0.38, read only by typst's
-  bibliographies, which tabard never typesets), and the unmaintained-crate notices RUSTSEC-2025-0141 (bincode),
-  RUSTSEC-2024-0436 (paste), RUSTSEC-2026-0206 (rustybuzz), RUSTSEC-2026-0192 (ttf-parser), RUSTSEC-2024-0449
-  (unsafe-libyaml) and RUSTSEC-2024-0320 (yaml-rust).
+  cargo-deny. Open advisories with no release tabard can take (typst 0.15.1, the latest, pins the crates) are each
+  ignored in `deny.toml` under a condition that `poe check` verifies against the dependency graph and the code
+  (`tools/check_advisory_ignores.py`):
+  RUSTSEC-2026-0194 and RUSTSEC-2026-0195 (quick-xml 0.38, under the CSL reader: a `.csl` file with a tag of thousands of
+  attributes or namespace declarations would take minutes of CPU or much memory; tabard refuses a tag of more than 64
+  attributes before the reader sees it, with a test); the unmaintained-crate notices, none a vulnerability,
+  RUSTSEC-2025-0141 (bincode, syntect's built-in syntax sets), RUSTSEC-2024-0436 (paste, a proc-macro run at build time),
+  RUSTSEC-2026-0206 (rustybuzz), RUSTSEC-2026-0192 (ttf-parser), RUSTSEC-2024-0449 (unsafe-libyaml, YAML tabard never
+  reads) and RUSTSEC-2024-0320 (yaml-rust, syntax files tabard never loads).
   Python: CVE-2026-137940 (pillow 13.0.0, the latest, no fixed release; ImageMath integer division and modulo), ignored
   in `poe audit` with `--ignore-vuln`: tabard never calls `ImageMath`, and pillow reaches it only through matplotlib.
 - **HTML and SVG output run no one else's code.** Text is escaped; an SVG picture drawn into a page keeps only the

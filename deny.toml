@@ -5,16 +5,18 @@
 all-features = true
 
 [advisories]
-# an advisory with no fixed release is ignored here by id, with a reason, and listed in SECURITY.md
+# Every ignore says first the condition it relies on, `kind(crate[ version][; argument, ...]): why`, and
+# `tools/check_advisory_ignores.py` (in `poe check`) fails when the condition stops holding; `poe audit` fails on an
+# ignore whose advisory no longer applies. The kinds, and SECURITY.md lists each ignore.
 ignore = [  # typst 0.15.1, the latest, pins each crate below
-    { id = "RUSTSEC-2026-0194", reason = "quick-xml 0.38: read only by hayagriva's citation styles; tabard typesets no bibliography" },
-    { id = "RUSTSEC-2026-0195", reason = "quick-xml 0.38: read only by hayagriva's citation styles; tabard typesets no bibliography" },
-    { id = "RUSTSEC-2025-0141", reason = "bincode is unmaintained: syntect loads its own built-in syntax sets with it" },
-    { id = "RUSTSEC-2024-0436", reason = "paste is unmaintained: a proc-macro of biblatex, run at build time only" },
-    { id = "RUSTSEC-2026-0206", reason = "rustybuzz is unmaintained: typst's text shaping, no replacement in typst 0.15.1" },
-    { id = "RUSTSEC-2026-0192", reason = "ttf-parser is unmaintained: typst's font reading, no replacement in typst 0.15.1" },
-    { id = "RUSTSEC-2024-0449", reason = "unsafe-libyaml is unmaintained: hayagriva's YAML bibliographies; tabard typesets none" },
-    { id = "RUSTSEC-2024-0320", reason = "yaml-rust is unmaintained: syntect's syntax files; syntect loads its built-in sets" },
+    { id = "RUSTSEC-2026-0194", reason = "guarded(quick-xml 0.38; a_style_with_a_crowded_tag_is_refused_before_it_is_read): hayagriva reads a user's .csl style with it; tabard refuses a tag of more than 64 attributes before it is read; fixed in quick-xml 0.41, which citationberg 0.7.0 does not accept" },
+    { id = "RUSTSEC-2026-0195", reason = "guarded(quick-xml 0.38; a_style_with_a_crowded_tag_is_refused_before_it_is_read): the same tag limit bounds the namespace declarations; fixed in quick-xml 0.41, which citationberg 0.7.0 does not accept" },
+    { id = "RUSTSEC-2025-0141", reason = "unmaintained(bincode): a notice, no vulnerability; syntect decodes the syntax sets typst embeds, never user data" },
+    { id = "RUSTSEC-2024-0436", reason = "build-only(paste): a notice, no vulnerability; a proc-macro of biblatex, run in the compiler only" },
+    { id = "RUSTSEC-2026-0206", reason = "unmaintained(rustybuzz): a notice, no vulnerability; typst's text shaping, no replacement in typst 0.15.1" },
+    { id = "RUSTSEC-2026-0192", reason = "unmaintained(ttf-parser): a notice, no vulnerability; typst's font reading, no replacement in typst 0.15.1" },
+    { id = "RUSTSEC-2024-0449", reason = "unused(unsafe-libyaml; from_yaml_str, serde_yaml): a notice, no vulnerability; only hayagriva's YAML bibliographies and typst's yaml() read YAML, and tabard reads BibLaTeX and typesets no user text as code" },
+    { id = "RUSTSEC-2024-0320", reason = "unused(yaml-rust; sublime-syntax, SyntaxSet, SyntaxDefinition): a notice, no vulnerability; only syntect's loading of syntax files reads YAML, and tabard loads none" },
 ]
 
 [licenses]

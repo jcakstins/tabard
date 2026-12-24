@@ -1173,6 +1173,21 @@ A paper needs equations, a bibliography and "see Eq. (1)". Decided:
   after a year-only date, so the core carries its own copy in place of the archive's (`crates/core/styles`, CC-BY-SA like
   the original, the two changes noted at the head of each file); `ama` is a name for `american-medical-association`. Tests compare each style's in-text citation and entry with strings written by hand
   from the style's guide over a hand-built `.bib`; the CSL display options (hanging indent, margin) are ignored.
+- **A `.csl` file is checked before hayagriva reads it.** hayagriva's CSL reader (citationberg 0.7.0) is on quick-xml 0.38,
+  which takes time quadratic in a tag's attributes (RUSTSEC-2026-0194) and memory in its namespace declarations
+  (RUSTSEC-2026-0195); 0.41 fixes both and no citationberg release accepts it (its `main` does, unreleased). A style file is the
+  one untrusted XML tabard reads, so the core counts each tag's attributes first, with quick-xml 0.42 (the version the tree
+  already builds for plist; it has no such flaw and counts without the comparison), and refuses a tag of more than
+  `MAX_CSL_ATTRIBUTES` (64; the CSL schema's own tags carry a dozen) with a `CitationError`. Measured before the limit: 80 000
+  attributes in one tag took 12 s, 160 000 took 33 s. The two ignores stay in `deny.toml` as `guarded(...)`: the check
+  `tools/check_advisory_ignores.py` fails when quick-xml 0.38 leaves the graph (drop the ignores and `quick-xml` here) or the
+  guard's test is gone. A bibliography is BibLaTeX only, so hayagriva's YAML reader (unsafe-libyaml) is never called.
+- **Every ignored Rust advisory states a condition the gate checks.** A reason that said "tabard typesets no bibliography"
+  stayed in `deny.toml` after tabard began to. An ignore's reason now starts `kind(crate[ version][; argument]): why` with a
+  kind from `tools/check_advisory_ignores.py` (`unmaintained`, `build-only`, `guarded`, `unused`), and `poe check` fails when
+  the condition stops holding; `poe audit` runs `cargo deny -D advisory-not-detected`, which fails on an ignore whose
+  advisory applies to no locked crate. No standard tool ties a reason to the dependency graph: cargo-deny keeps the reason as
+  text.
 - **Citation numbers are the kit's choice.** A journal decides whether numbers are raised, so `[citations] form`
   (`style`, `superscript`, `brackets`) is a kit key, not a `Report` argument. `style` is the default so that each style keeps
   its own look (AMA's raised numbers win over the default; the kit has to say so to change them). The core rewrites the
