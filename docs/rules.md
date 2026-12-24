@@ -171,6 +171,9 @@ for a tag, only if the push changes more than documentation, and not again for a
 (it must have started and ended on a clean working tree; the record, with its tier, is in the git folder, so commit before you run `check`).
 - **Trunk-based:** everything integrates on `main`. Short-lived branch `<type>/<short-description>` (`feat/scale-offset`), merged
   into `main` and deleted when done; no worktrees unless the owner asks; rebase on `main` before reporting. Never push.
+- **The commit subject is the changelog line.** Only the release writes CHANGELOG.md (`tools/check_changelog.py` fails any
+  other commit that changes it: `poe check`, the pre-push hook, CI), from the subjects of `feat`, `fix`, `perf`, `revert`
+  and breaking commits since the last release. A subject says the change for a user, not the work done to make it.
 - **Conventional Commits 1.0:** `type(scope)!: subject`. Types: `feat`, `fix`, `docs`, `style`, `refactor`, `perf`, `test`,
   `build`, `ci`, `chore`, `revert`. Scope optional, lowercase: a module name, `core`, `cli`, `docs`, `deps`. `!` or a
   `BREAKING CHANGE:` footer marks a breaking change.

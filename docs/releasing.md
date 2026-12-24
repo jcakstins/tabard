@@ -49,10 +49,12 @@ files go to PyPI through Trusted Publishing (no token is stored anywhere), with 
 under Added, `fix` under Fixed, `perf` and `revert` under Changed, a subject starting with remove, drop or delete under
 Removed, the scope `security` under Security, and a breaking change (`!` or a `BREAKING CHANGE:` footer) under
 Changed, marked **Breaking**; `docs`, `test`, `style`, `ci`, `build`, `chore` and `refactor` commits are left out. A
-release with none of the others is refused. To write the notes yourself, commit a `## [0.5.0] - Unreleased` section
-before releasing: the release keeps it and dates it. `uv run poe changelog` writes the same list, with each breaking
-change's `BREAKING CHANGE:` footer, as `## [Unreleased]` at the top (run it again to refresh it); a release replaces
-that section.
+release with none of the others is refused. Only a release writes CHANGELOG.md: a commit that changes it, except the
+release's own `chore(release): vX.Y.Z`, fails `poe check`, the pre-push hook and the pull request's `ci-ok`
+(`tools/check_changelog.py`). So the commit subject is the changelog line, and says the change for a user. Many changes
+merged together go into one release, whichever number goes up. `uv run poe changelog` prints the section the next release
+would write, with each breaking change's `BREAKING CHANGE:` footer, and changes no file. A release refuses when the
+changelog has a section for the new version already.
 
 **Recovering.** A run that fails before the push changed nothing: fix what it names and run it again. If the push
 fails, nothing reached GitHub. If a job after the push fails (the build, the GitHub Release, the upload to PyPI), the

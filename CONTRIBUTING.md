@@ -36,7 +36,10 @@ means in practice.
 
 - Work on a short-lived branch named `<type>/<short-description>` and rebase it on `main` before asking for a merge.
 - Messages follow [Conventional Commits](https://www.conventionalcommits.org/): `type(scope): imperative subject`, at
-  most 72 characters, then a body saying why. The `commit-msg` hook checks the format.
+  most 72 characters, then a body saying why. The `commit-msg` hook checks the format. The subject is the changelog line:
+  the release writes CHANGELOG.md from the subjects of `feat`, `fix`, `perf` and breaking commits, so say the change for a
+  user (`fix(report): keep a numbered list's start number`). Never edit CHANGELOG.md in a branch: `poe check` and CI fail
+  it. `uv run poe changelog` prints what the next release would say.
 - One logical change per commit. Never skip a hook (`--no-verify`): fix what it reports.
 
 ## Continuous integration and releasing

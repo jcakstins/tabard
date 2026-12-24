@@ -115,6 +115,9 @@ every project, pushed on all of them, is worked around or restated in each. Reas
 - **Random order, and a failure seen once is rerun with its seed.** A hidden order dependency shows up later and
   elsewhere; `run_capped` keeps the log with the seed so the rerun is possible, and a failure that reproduces is a defect.
 - **Never loosen, skip or `--no-verify`.** A gate that can be bypassed stops being the review.
+- **Only the release writes CHANGELOG.md.** Hand entries repeat what the commit subjects say, drift from them, and were
+  the main source of merge conflicts between parallel branches. The release derives the section from the subjects, so a
+  check fails any other commit that changes the file, and the subject is written for the user who reads it.
 - **Trunk-based, Conventional Commits.** One branch everyone integrates on keeps merges small; the commit type is what the
   changelog reads.
 - **Offline and deterministic, UTF-8 and `pathlib`, no printing library.** The same inputs give the same result on every
