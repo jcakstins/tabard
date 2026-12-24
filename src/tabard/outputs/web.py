@@ -296,7 +296,8 @@ def _logo(name: str, brand: Brand, grounds: Mapping[str, str], *, kind: str = ""
 def _art(pieces: Sequence[Art], brand: Brand, grounds: Mapping[str, str], paper: tuple[float, float]) -> str:
     """Art as a layer behind what holds it, hidden from assistive technology: for each mode of `grounds` (the colour
     the art sits on, by mode), one sheet the paper's size with each piece in its box at its opacity, as a page draws
-    it; an SVG in the variant the ground needs, a shape in its colour. The stylesheet repeats the page's sheet down
+    it; an SVG in the variant the ground needs, carrying the kit's fonts its text is set in (a background cannot
+    reach the page's `@font-face`), a shape in its colour. The stylesheet repeats the page's sheet down
     the page and fits a cover's to the cover, both scrolling with it.
 
     Returns:
@@ -314,7 +315,8 @@ def _art(pieces: Sequence[Art], brand: Brand, grounds: Mapping[str, str], paper:
                 # cropped to cover its box, as a page draws it: Chrome takes the crop from the SVG's own root, the
                 # standard from the image showing it; both say it
                 crop = {"preserveAspectRatio": "xMidYMid slice"}
-                svg = inline_svg(as_svg(brand.folder / art.asset[variant(ground)]), f"a{len(drawn)}-", crop)
+                picture = standalone_svg(as_svg(brand.folder / art.asset[variant(ground)]), brand)  # its fonts inside
+                svg = inline_svg(picture, f"a{len(drawn)}-", crop)
                 drawn.append(
                     f'<image x="{x:g}" y="{y:g}" width="{w:g}" height="{h:g}" opacity="{art.opacity:g}" '
                     f'preserveAspectRatio="xMidYMid slice" href="{data_uri(MEDIA_TYPES[".svg"], svg.encode())}"/>'

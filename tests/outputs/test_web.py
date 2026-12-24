@@ -632,13 +632,18 @@ WORDMARK = (
 )
 
 
-def carried_letters(page_source: str, family: str) -> set[str]:
-    """The letters of the font `family` that the one SVG picture (`<img>`) of the page carries, in its `@font-face`."""
-    [data] = re.findall(r'<img [^>]*src="data:image/svg\+xml;base64,([^"]+)"', page_source)
-    root = ElementTree.fromstring(base64.b64decode(data))  # noqa: S314  (our own output)
+def carried_letters(svg: str, family: str) -> set[str]:
+    """The letters of the font `family` that the SVG picture `svg` carries, in its `@font-face`."""
+    root = ElementTree.fromstring(svg)  # noqa: S314  (our own output)
     [faces] = root.iter(f"{SVG}style")
     [font] = re.findall(rf'font-family: "{family}"; src: url\(data:font/woff2;base64,([^)]+)\)', faces.text or "")
     return set(font_characters(base64.b64decode(font)))
+
+
+def img_picture(page_source: str) -> str:
+    """The one SVG picture (`<img>`) of the page, decoded."""
+    [data] = re.findall(r'<img [^>]*src="data:image/svg\+xml;base64,([^"]+)"', page_source)
+    return base64.b64decode(data).decode()
 
 
 def test_the_text_of_a_logo_svg_carries_the_kit_font_it_is_set_in(tmp_path, page, light_only_kit):
@@ -652,7 +657,7 @@ def test_the_text_of_a_logo_svg_carries_the_kit_font_it_is_set_in(tmp_path, page
     report = tb.Report("Ships", brand=kit)
     report.add("Words of the report.")
     assert report.save(tmp_path / "r.html") == []
-    assert set("Zqxjk") <= carried_letters(page(tmp_path / "r.html").source, "Lexend")
+    assert set("Zqxjk") <= carried_letters(img_picture(page(tmp_path / "r.html").source), "Lexend")
 
 
 def test_the_text_of_an_svg_image_carries_the_kit_font_it_is_set_in(tmp_path, page, light_only_kit):
@@ -662,4 +667,22 @@ def test_the_text_of_an_svg_image_carries_the_kit_font_it_is_set_in(tmp_path, pa
     report = tb.Report("Ships", brand=light_only_kit(tmp_path / "kit"))
     report.add(tb.image(picture, alt="A word", caption="A picture"))
     assert report.save(tmp_path / "r.html") == []
-    assert set("Zqxjk") <= carried_letters(page(tmp_path / "r.html").source, "Lexend")
+    assert set("Zqxjk") <= carried_letters(img_picture(page(tmp_path / "r.html").source), "Lexend")
+
+
+def test_the_text_of_kit_art_carries_the_kit_font_it_is_set_in(tmp_path, page, light_only_kit):
+    """Art is a CSS background, an image too: the sheet holds each SVG piece, which carries the font."""
+    kit = light_only_kit(
+        tmp_path / "kit",
+        '\n[page]\ntitle = "cover"\n\n[[art.cover]]\nasset = "art/word.svg"\nbox = [0, 0, 1, 0.2]\n',
+        **{"art/word.svg": WORDMARK},
+    )
+    report = tb.Report("Ships", brand=kit)
+    report.add("Words of the report.")
+    assert report.save(tmp_path / "r.html") == []
+    [sheet] = re.findall(
+        r'class="art for-light"[^>]*url\(data:image/svg\+xml;base64,([^)]+)\)', page(tmp_path / "r.html").source
+    )
+    [piece] = ElementTree.fromstring(base64.b64decode(sheet)).iter(f"{SVG}image")  # noqa: S314  (our own output)
+    drawn = base64.b64decode((piece.get("href") or "").removeprefix("data:image/svg+xml;base64,")).decode()
+    assert set("Zqxjk") <= carried_letters(drawn, "Lexend")
