@@ -20,6 +20,8 @@ What a report, a slide or a summary takes besides Markdown strings. [Reports](..
 
 ::: tabard.image
 
+::: tabard.marker
+
 ::: tabard.equation
 
 ::: tabard.references
