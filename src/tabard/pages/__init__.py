@@ -466,11 +466,18 @@ def lay_out(
         for found in cast(list[dict[str, Any]], document.query("query(<tabard-wide-maths>).map(m => m.value)"))
         if found["need"] > found["have"] + FIT_SLACK
     ]
+    kinds = ("figure", "image", "table", "equation")  # the blocks that can span the columns, and so float
+    spans = {entry["mark"] for entry in laid_blocks if entry["kind"] in kinds and columns > 1 and entry["wide"]}
     problems += [
         Problem(
             TOO_TALL,
             f"page {pages[found['mark']]}, {build.names[found['mark']]}",
-            f"{found['height']:.0f} pt, a page holds {whole:.0f} pt: leave out `wide=True` to run it in the columns",
+            f"{found['height']:.0f} pt, a page holds {whole:.0f} pt: "
+            + (
+                "leave out `wide=True` to run it in the columns"
+                if found["mark"] in spans
+                else "make it shorter, or leave out `place` to set it in the text"
+            ),
         )
         for found in cast(list[dict[str, Any]], document.query("query(<tabard-span>).map(m => m.value)"))
         if found["height"] > whole + FIT_SLACK
@@ -1807,6 +1814,7 @@ def _(block: FigureBlock, build: _Build, width: float, room: float | None = None
         "file": file,
         "width": width,
         "caption": _caption(block.caption, build),
+        "place": block.place,
     }
     build.figures[mark] = (name, block, data)
     _draw_figure(build, mark, build.draw(block, width, height))

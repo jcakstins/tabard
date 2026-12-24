@@ -754,6 +754,13 @@ def _keys(row: object) -> object:
     return sorted(row) if isinstance(row, Mapping) else row
 
 
+Place = Literal["here", "auto", "top", "bottom"]
+"""Where a paged report puts a figure: `here`, in the text where it is written, moving whole to the next page when it
+misses the foot of its page; `top` or `bottom`, a float at that edge of the page it lands on; `auto`, a float at
+whichever edge is nearer where it is written. A float that does not fit its page moves to the next, and the text after
+it fills the room it left."""
+
+
 @dataclass(frozen=True)
 class FigureBlock:
     """A figure placed in a document, with an optional caption. Make one with `tb.figure`; this type is for
@@ -765,10 +772,17 @@ class FigureBlock:
     """Its label (`fig:mesh`), which numbers it and lets the text refer to it; None: not numbered."""
     wide: bool = False
     """True: it spans every column of a report set in columns."""
+    place: Place = "here"
+    """Where a paged report puts it: in the text (`here`), or as a float (`auto`, `top`, `bottom`)."""
 
 
 def figure(
-    source: "Figure | Chart", *, caption: str | None = None, label: str | None = None, wide: bool = False
+    source: "Figure | Chart",
+    *,
+    caption: str | None = None,
+    label: str | None = None,
+    wide: bool = False,
+    place: Place = "here",
 ) -> FigureBlock:
     """A figure, with an optional caption: a chart (an Altair chart, a Vega-Lite spec as a dict, a matplotlib or
     seaborn figure), a `Diagram`, or anything with `draw(brand, mode, medium, width_pt, height_pt=None)`, which the
@@ -776,7 +790,13 @@ def figure(
     A caption reads `$..$` as inline maths and `@fig:name` as a reference, as a paragraph does (no other Markdown). A
     `label="fig:mesh"` numbers the figure (its caption starts "Figure 1.") and lets the text refer to it as
     `@fig:mesh`. `wide=True` makes it span every column of a report set in columns (`Report(columns=2)`), as a
-    journal's wide figure; in one column it changes nothing.
+    journal's wide figure; in one column it changes nothing. `place` is where a paged report (PDF, PNG, SVG) puts it:
+    `"here"` (the default) in the text where it is written, moved whole to the next page when it misses the foot of
+    its page, drawn shorter to stay where its text allows (the brand's `[page] figure-shrink`); `"top"`, `"bottom"` or
+    `"auto"` (the nearer edge) as a float at that edge of the page it lands on, like a journal's figure: when it does
+    not fit the page it would land on, it moves to the next and the text after it fills the room it left. A float is
+    drawn at its natural height, never shorter. A `wide` figure in columns is always a float, at the edge `place`
+    names, `auto` for `"here"`. HTML and Word output keep every figure in the text.
 
     >>> import altair as alt
     >>> rows = [{"region": "North", "orders": 120}, {"region": "South", "orders": 95}]
@@ -788,9 +808,12 @@ def figure(
 
     Raises:
         TypeError: `source` cannot draw itself.
-        InvalidError: a chart reads its data from a URL; a `label` that is not `fig:` and a name.
+        InvalidError: a chart reads its data from a URL; a `label` that is not `fig:` and a name; a `place` that is
+            none of the four.
         MathError: a `$..$` in the caption that is not maths tabard draws.
     """
+    if place not in get_args(Place):
+        raise InvalidError(unknown("place", place, get_args(Place)))
     drawn = _figure(source, caption)
     if drawn is None:
         raise TypeError(
@@ -798,7 +821,7 @@ def figure(
             "matplotlib figure, a Diagram or anything with draw(brand, mode, medium, width_pt, height_pt=None), not "
             f"{type(source).__name__}; for rows of values use table(rows), for an image file use image(path, alt=...)"
         )
-    return FigureBlock(drawn, captioned(caption), _label(label, "fig"), wide)
+    return FigureBlock(drawn, captioned(caption), _label(label, "fig"), wide, place)
 
 
 def _figure(source: object, caption: str | None = None) -> Figure | None:

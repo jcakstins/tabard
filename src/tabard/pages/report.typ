@@ -185,13 +185,22 @@
 #let left(t) = place([#metadata(t.mark) <tabard-left>])
 #let room-of(b, lead: none) = if b.kind == "figure" { room(b, lead: lead) } else { left(b) }
 
-// A block across the columns: a float at the top or foot of the page it lands on, as a journal's wide figure, set
-// from the left as in the flow (a float centres what it holds).
-// Its height is marked for a problem when it is taller than a page.
-#let spanning(mark, body) = place(auto, scope: "parent", float: true, clearance: gap, block(width: 100%, align(start, {
-  place(context [#metadata((mark: mark, height: measure(block(width: pt(first.flow.at(2)), body)).height.pt())) <tabard-span>])
+// A float: the block `body` at the top or foot of the page it lands on (`side`: top, bottom or auto, the nearer), or on
+// the next when it does not fit there, the text after it filling the room it leaves. It spans the columns (`scope`
+// "parent") or sits in one (the column); set from the left as in the flow (a float centres what it holds).
+// Its height, measured at `width`, is marked for a problem when it is taller than a page.
+#let floated(mark, body, side, scope, width) = place(side, scope: scope, float: true, clearance: gap, block(width: 100%, align(start, {
+  place(context [#metadata((mark: mark, height: measure(block(width: pt(width), body)).height.pt())) <tabard-span>])
   body
 })))
+
+// A block across the columns: a float, as a journal's wide figure.
+#let spanning(mark, body, side) = floated(mark, body, side, "parent", first.flow.at(2))
+
+// Where a figure floats: the edge `place` names, for a wide one `auto` when it says `here`; none: in the text.
+#let side-of(b) = if b.kind == "figure" and b.place != "here" {
+  if b.place == "auto" { auto } else if b.place == "top" { top } else { bottom }
+} else if split and b.wide { auto } else { none }
 
 // In columns, the title block and the summary (the first `doc.summary` blocks, marked where they start and end: `lint`
 // checks they share a page) span the page above them: on the first page, or alone on the page after a cover.
@@ -228,16 +237,19 @@
   }
   let before = doc.blocks.at(i - 1, default: none)
   let next = doc.blocks.at(i + 1, default: none)
+  let side = side-of(b)
   if split and b.wide {
     let lead = carried.map(prose).join()
     carried = ()
-    spanning(b.mark, { lead; render(b) })
+    spanning(b.mark, { lead; render(b) }, side)
+  } else if side != none {
+    floated(b.mark, render(b), side, "column", b.width)
   } else if split and b.kind == "text" and next != none and next.wide {
     let n = b.content.len()
     while n > 0 and b.content.at(n - 1).kind == "heading" { n -= 1 }
     carried = b.content.slice(n)
     render(b + (content: b.content.slice(0, n), keep: b.keep.slice(0, n)))
-  } else if b.kind == "text" and next != none and next.kind in ("figure", "table") and not (split and next.wide) {
+  } else if b.kind == "text" and next != none and next.kind in ("figure", "table") and side-of(next) == none {
     // what leads into a figure or table moves with it: the text's last paragraph when it leads in (`keep`) and is
     // short, and the headings right above; its room is measured above them
     context {

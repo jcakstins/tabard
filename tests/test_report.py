@@ -10,7 +10,7 @@ import re
 import zipfile
 from collections.abc import Callable
 from pathlib import Path
-from typing import Any, cast
+from typing import Any, Literal, cast
 
 import pytest
 from PIL import Image, ImageStat
@@ -580,6 +580,76 @@ def test_the_empty_part_of_a_page_says_how_to_be_rid_of_it():
     assert "move the figure later in the text (after the next paragraph)" in gap.why
     assert "make it shorter" in gap.why
     assert "[page] empty" in gap.why
+
+
+AFTER = "Closing words after the figure."
+
+
+def pages_of_figure_and_after(
+    tmp_path: Path, pdf_text, lines: int, place: Literal["here", "auto", "top", "bottom"]
+) -> tuple[int, int, int]:
+    """The pages of the text's first line, of a 400 pt figure that cannot be drawn shorter and of the text written
+    after it, when `lines` lines of text come before the figure."""
+    report = tb.Report("Figures", title_block="plain")
+    report.add(
+        *(f"Line {n} of the text before the figure." for n in range(lines)),
+        tb.figure(Elastic(scales=True, tall=400), caption="Chart", place=place),
+        AFTER,
+    )
+    problems = report.save(tmp_path / "r.pdf")
+    [drawn] = [problem for problem in problems if problem.what == "drawn"]
+    figure_page = int(drawn.where.split(",")[0].removeprefix("page "))
+    texts = pdf_text(tmp_path / "r.pdf", pages=True)
+    [first] = [n for n, text in enumerate(texts, start=1) if "Line 0 of" in text]
+    [after] = [n for n, text in enumerate(texts, start=1) if AFTER in text]
+    return first, figure_page, after
+
+
+@pytest.mark.parametrize("place", ["auto", "top", "bottom"])
+def test_text_after_a_floated_figure_fills_the_page_the_figure_missed(place, tmp_path, pdf_text):
+    """In one column a figure that does not fit moves to the next page; placed as a float it does too, and the text
+    after it flows up into the room it left."""
+    for lines in range(5, 40, 2):
+        first, figure_page, after_page = pages_of_figure_and_after(tmp_path, pdf_text, lines, "here")
+        if figure_page > first:  # the figure moved whole to the next page and the text after it followed
+            assert after_page == figure_page
+            break
+    else:
+        pytest.fail("no length of text made the figure miss the foot of its page")
+    assert pages_of_figure_and_after(tmp_path, pdf_text, lines, place) == (first, first + 1, first), (place, lines)
+
+
+def test_a_floated_figure_taller_than_its_page_is_a_problem_naming_it_and_the_way_out():
+    report = tb.Report("Figures", title_block="plain")
+    report.add("A line before the figure.", tb.figure(Elastic(tall=2000), caption="Chart", place="top"))
+    [found] = [problem for problem in report.lint() if problem.what == "float taller than a page"]
+    assert "figure 'Chart'" in found.where
+    assert "leave out `place`" in found.why
+
+
+@pytest.mark.parametrize("wide", [False, True])
+@pytest.mark.parametrize("columns", [1, 2])
+@pytest.mark.parametrize("place", ["top", "bottom"])
+def test_a_figure_floats_at_the_edge_it_names(place, columns, wide, tmp_path, pdf_text):
+    """On a page of text, the figure's caption reads before the text for `top` and after it for `bottom`: in one
+    column, in a column, and across the columns (`wide`)."""
+    report = tb.Report("Paper", title_block="plain", columns=columns)
+    report.add("Before. " * 5, tb.figure(Elastic(tall=100), caption="Across", wide=wide, place=place), "After. " * 5)
+    report.save(tmp_path / "r.pdf")
+    words = pdf_text(tmp_path / "r.pdf").split()
+    if place == "top":
+        assert words.index("Across") < words.index("Before.")
+    else:
+        assert words.index("Across") > words.index("After.")
+
+
+def test_a_figure_is_placed_here_unless_it_says_otherwise():
+    assert tb.figure(Elastic(), caption="Chart").place == "here"
+
+
+def test_a_figure_placed_nowhere_known_is_refused():
+    with pytest.raises(tb.InvalidError, match=r"place.*'sideways'"):
+        tb.figure(Elastic(), place="sideways")  # type: ignore[arg-type]  # a caller's wrong word, at runtime
 
 
 @pytest.mark.parametrize("scales", [False, True], ids=["reads shorter", "too small shorter"])
@@ -1779,13 +1849,13 @@ def test_a_kit_can_set_columns_for_every_report_of_its_own_pages(tmp_path):
     ("rows", "problems"),
     [
         pytest.param(5, [], id="a wide table that fits a page"),
-        pytest.param(90, ["block across the columns taller than a page"], id="one that would be cut"),
+        pytest.param(90, ["float taller than a page"], id="one that would be cut"),
     ],
 )
 def test_a_wide_table_taller_than_a_page_is_a_problem_naming_it(rows, problems):
     report = tb.Report("Paper", title_block="plain", columns=2)
     report.add("Before.", tb.table([{"n": n} for n in range(rows)], caption="Tests", wide=True))
-    found = [p for p in report.lint() if p.what.startswith("block across")]
+    found = [p for p in report.lint() if p.what == "float taller than a page"]
     assert [p.what for p in found] == problems
     assert all("table 'Tests'" in p.where and "wide=True" in p.why for p in found)
 

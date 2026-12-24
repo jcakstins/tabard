@@ -248,6 +248,15 @@ page of its own and what `add` adds starts on the next; without one, the report 
 Every value shows as written: format a number as it should read (`f"{units:,}"`). There are no sizes to set: a block
 fits its place, and what doesn't fit is reported.
 
+**Where a figure goes.** `tb.figure(..., place="here")`, the default, sets it in the text where it is written. One that
+misses the foot of its page is drawn shorter to stay when its text allows (the kit's `[page] figure-shrink`), else moves
+whole to the next page, and the text after it moves too. `place="top"`, `"bottom"` or `"auto"` (the edge nearer where it
+is written) makes it a float, as in a journal: it sits at that edge of the page it lands on, or of the next when it does
+not fit, and the text after it fills the room left. A float is drawn at its natural height, never shorter, and one taller
+than a page is a problem (`float taller than a page`). `place` shapes PDF, PNG and SVG pages; HTML and Word keep every
+figure in the text. In columns, a float sits in its column; with `wide=True` it spans them at the edge `place` names (`auto`
+for `"here"`).
+
 A report saves as an editable Word file too: [Office output](office.md).
 
 A bullet list marks its levels with a bullet, an en dash and a middle dot, in turn, in every output: all three are in

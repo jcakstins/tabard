@@ -1164,3 +1164,15 @@ A paper needs equations, a bibliography and "see Eq. (1)". Decided:
   a ring is.
 - **Rejected: markers as HTML elements over an `<img>`.** Responsive and simple in HTML, but a second implementation of
   the circles and their positions beside the one every other output needs.
+
+
+## A figure's place: in the text by default, a float on request (2026-12-24)
+
+`tb.figure(..., place="here" | "auto" | "top" | "bottom")`. `here` is the default and is today's behaviour: a figure
+that misses the foot of its page is drawn shorter or moves whole, and the text after it moves with it. `auto` as the
+default would move every figure of every existing report to the top or foot of a page, so no document would stay as it
+is; a report opts in per figure. A float is Typst's `place(float: true)`, the same mechanism a `wide` figure in columns
+already used: the text after it fills the room it leaves. It is drawn at its natural height: the shrink-to-fit and the
+empty-page problem belong to figures in the text, where the room is known at the figure. A float taller than a page is
+a problem (`float taller than a page`, formerly worded for `wide` blocks only). HTML and Word keep every figure in the
+text: a screen has no page foot, and Word places its own.
