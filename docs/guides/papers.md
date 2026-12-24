@@ -46,7 +46,9 @@ Path("refs.bib").write_text(
     " journaltitle = {Journal of Examples}, volume = {12}, pages = {101--118}, date = {2021}}\n",
     encoding="utf-8",
 )
-paper = tb.Report("A Journal Paper", author="I. Vale", brand="journal-ieee", bibliography="refs.bib", section_numbers=True)
+paper = tb.Report(
+    "A Journal Paper", author="I. Vale", brand="journal-ieee", bibliography="refs.bib", section_numbers=True
+)
 paper.summary("## Abstract", "A power law fits the tests [@vale2021].")
 paper.add("## Introduction", "Creep follows a power law [@vale2021].", tb.references())
 print(paper.save("journal.pdf") or "no problems")
