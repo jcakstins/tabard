@@ -195,7 +195,9 @@ dead-code = { cmd = "vulture src", help = "Find dead code in src (vulture)" }
 api-doc = { cmd = "python tools/check_api_doc.py", help = "Check the API reference ([tool.api-doc] file) against the package's exports" }
 # The project's own gates and the steps only `full` runs: the template ships these two lines as no-ops and never changes
 # them again, so a project replaces each with a sequence of its tasks without a conflict at the next update
-project-gates = { sequence = ["python tools/check_names.py", { ref = "api-types" }, { ref = "docs" }], default_item_type = "cmd", help = "The project's own gates, run last by check and full: the name guard (tools/check_names.py), the public API's types, the documentation site (strict build, its samples run)" }
+project-gates = { sequence = ["python tools/check_names.py", { ref = "check-changelog" }, { ref = "api-types" }, { ref = "docs" }], default_item_type = "cmd", help = "The project's own gates, run last by check and full: the name guard (tools/check_names.py), the changelog rule, the public API's types, the documentation site (strict build, its samples run)" }
+# CHANGELOG.md is written only by the release, from the commit subjects (tools/check_changelog.py): a branch that changes it fails here, in the pre-push hook and in CI
+check-changelog = { cmd = "python tools/check_changelog.py", help = "Check that no commit on this branch changes CHANGELOG.md except the release's own" }
 # The library's public names, as an editor and a type checker see them: every one has a complete type, or the gate fails
 # (basedpyright, which ships its own Node.js, so the gate stays offline). It finds the package through the active
 # environment (`uv run` sets it).
@@ -220,8 +222,8 @@ fast = { sequence = ["ruff format --check .", { ref = "rust-fmt" }, "ruff check 
 check = { cmd = "python tools/pre_push.py check", help = "The gate before you report or push: `check-all`, or only `api-doc` when nothing but documentation differs from main" }
 check-all = { sequence = ["python tools/pre_push.py start", { ref = "gates" }, "python tools/pre_push.py pass check"], default_item_type = "cmd", help = "The gate before a push to main: every gate, without the tests of the tooling (`full` and CI run those); a pass is remembered for that tree" }
 full = { sequence = ["python tools/pre_push.py start", { ref = "gates" }, { ref = "build-check" }, { ref = "gate-tests" }, { ref = "project-full" }, "python tools/pre_push.py pass full"], default_item_type = "cmd", help = "The gate in CI: `check`, the build of the sdist and the wheel, the proofs always, and the project's own full-only steps; a pass is remembered for that tree" }
-# A release is made on GitHub, not here (the Release workflow, docs/releasing.md); this shows what its section would say
-changelog = { cmd = "python tools/release.py --unreleased", help = "Write CHANGELOG.md's Unreleased section afresh: the changes since the last release, from the commits (git-cliff)" }
+# A release is made on GitHub, not here (the Release workflow, docs/releasing.md); this prints what its section would say
+changelog = { cmd = "python tools/release.py --unreleased", help = "Print the changelog section the next release would write: the changes since the last release, from the commit subjects (git-cliff); changes no file" }
 # `default_install_hook_types` in .pre-commit-config.yaml names the three hook types, so a bare `install` covers them
 setup = { sequence = ["pre-commit install --install-hooks", "git config --local commit.template .gitmessage", "python tools/rust_tools.py install"], default_item_type = "cmd", help = "Install the git hooks, the commit-message template and the cargo tools the gate runs (once per clone)" }
 

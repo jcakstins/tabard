@@ -51,3 +51,12 @@ repos:
         pass_filenames: false
         always_run: true
         stages: [pre-push]
+      # CHANGELOG.md is written only by the release (tools/check_changelog.py). The whole gate skips a push that changes
+      # only documentation, which CHANGELOG.md is, so this check runs on every push; CI runs it on every pull request.
+      - id: changelog
+        name: changelog written only by a release (reproduce with `uv run python tools/check_changelog.py`)
+        entry: uv run --no-sync python tools/check_changelog.py
+        language: system
+        pass_filenames: false
+        always_run: true
+        stages: [pre-push]
