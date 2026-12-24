@@ -541,3 +541,13 @@ def test_a_kit_that_sets_no_form_leaves_a_styles_numbers_as_it_sets_them(bib, tm
     html = (tmp_path / "plain.html").read_text(encoding="utf-8")
     assert re.search(r"The law\s*\[1\]\s*holds", html)
     assert "<sup" not in html
+
+
+def test_a_kit_raises_the_numbers_of_a_numbered_style_in_a_deck_too(bib, tmp_path, light_only_kit, pdf_text):
+    kit = light_only_kit(tmp_path / "kit", '\n[citations]\nform = "superscript"\n')
+    deck = tb.Deck("Creep", bibliography=bib, citation_style="ieee", brand=kit)
+    deck.slide("The law", "The law [@smith2010] holds.")
+    deck.save(tmp_path / "raised.pdf")
+    text = pdf_text(tmp_path / "raised.pdf")
+    assert re.search(r"The law\s*1\s*holds", text), text
+    assert "law [1]" not in text
