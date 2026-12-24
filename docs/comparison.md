@@ -33,7 +33,7 @@ What each ⚠️ and ❌ means, one sentence each:
   **Word:** keeps its own list of sources; the page does not mention importing a BibTeX file [17].
 
 tabard does not read LaTeX maths syntax: equations are Typst's (`sigma_(e q)`, `mat(1, 2; 3, 4)`), so a LaTeX formula is
-retyped. An Office file from tabard keeps figures as pictures, not editable charts; Word lays the pages out itself; fonts
+retyped. A journal that takes only a `.tex` file in its own class needs LaTeX, and tabard writes no `.tex` today; a basic export to the standard `article` class plus a `.bib` file, to move into that class, is a direction, not a promise. An Office file from tabard keeps figures as pictures, not editable charts; Word lays the pages out itself; fonts
 are named, not embedded ([Office output](guides/office.md)). tabard has no Python-API row: a fair cell for LaTeX needs a
 source this page does not have.
 

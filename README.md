@@ -93,7 +93,7 @@ What each ⚠️ means:
   does not mention BibTeX.
 
 Two limits, said up front: tabard does not read LaTeX maths syntax (equations are Typst's, `mat(1, 2; 3, 4)`), and it has
-one journal's page, not a library of them. Office files keep figures as pictures, Word lays the pages out itself, and fonts
+one journal's page, not a library of them. A journal that takes only a `.tex` file in its own class needs LaTeX, and tabard writes no `.tex` today; a basic export to the standard `article` class plus a `.bib` file, to move into that class, is a direction, not a promise. Office files keep figures as pictures, Word lays the pages out itself, and fonts
 are named, not embedded ([Office output](docs/guides/office.md)).
 
 ### Why tabard over LaTeX and plain Typst
