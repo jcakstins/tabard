@@ -190,10 +190,10 @@ def preview(pdf: bytes, ppi: float) -> list[bytes]:
 class MdNode:
     """One node of parsed Markdown.
 
-    Kinds, with their `attrs`: `paragraph`, `heading` (`level`; `id` when written `{#id}`), `list` (`ordered`), `item`,
-    `strong`, `emphasis`, `code`, `math` (Typst math source), `code_block` (`lang` when the fence names one), `link`
-    (`url`), `text`, `line_break`, `quote`, `rule`. `text` holds the literal text of `text`, `code`, `math` and
-    `code_block`; containers have `children`.
+    Kinds, with their `attrs`: `paragraph`, `heading` (`level`; `id` when written `{#id}`), `list` (`ordered`; `start`,
+    the number of its first item, when ordered), `item`, `strong`, `emphasis`, `code`, `math` (Typst math source),
+    `code_block` (`lang` when the fence names one), `link` (`url`), `text`, `line_break`, `quote`, `rule`. `text` holds
+    the literal text of `text`, `code`, `math` and `code_block`; containers have `children`.
     """
 
     kind: str

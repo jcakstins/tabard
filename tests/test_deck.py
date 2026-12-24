@@ -1153,3 +1153,11 @@ def cites(folder: Path, *items: Any, bibliography: bool = True) -> None:
 def test_a_mistake_in_citing_or_numbering_a_deck_names_what_is_wrong(build, error, named, tmp_path):
     with pytest.raises(error, match=re.escape(named)):
         build(tmp_path)
+
+
+def test_an_ordered_list_on_a_slide_keeps_the_number_it_starts_at_in_pdf_and_html(tmp_path, pdf_text):
+    deck = tb.Deck("Steps")
+    deck.slide("Cast off", "7. fetch the lines\n8. cast off")
+    assert deck.save(tmp_path / "steps.pdf", tmp_path / "steps.html") == []
+    assert "7. fetch the lines 8. cast off" in pdf_text(tmp_path / "steps.pdf")
+    assert '<ol start="7">' in (tmp_path / "steps.html").read_text(encoding="utf-8")

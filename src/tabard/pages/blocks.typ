@@ -90,7 +90,7 @@
   } else if item.kind == "list" {
     // a block, so a list keeps the space between blocks from the text around it
     let entries = item.items.map(entry => entry.map(part => prose(part, depth: depth + 1)).join())
-    block(if item.ordered { enum(..entries) } else { list(marker: [#brand.markers.at(calc.rem(depth, brand.markers.len()))], ..entries) })
+    block(if item.ordered { enum(start: item.start, ..entries) } else { list(marker: [#brand.markers.at(calc.rem(depth, brand.markers.len()))], ..entries) })
   } else if item.kind == "quote" {
     // `[quote]`: quiet by default; a kit sets it large, in its heading font, ruled down the left: a pull quote
     let q = style.quote

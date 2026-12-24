@@ -249,7 +249,7 @@ fits its place, and what doesn't fit is reported.
 A report saves as an editable Word file too: [Office output](office.md).
 
 A bullet list marks its levels with a bullet, an en dash and a middle dot, in turn, in every output: all three are in
-any Latin font.
+any Latin font. A numbered list counts from the number its first item is written with (`7.` gives 7, 8, ...), in every output.
 
 ## Emoji and other characters the kit's fonts lack
 

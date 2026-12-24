@@ -531,3 +531,12 @@ def test_maths_in_a_caption_is_mathml_in_the_page(kind, page, tmp_path):
     assert [math.find(f"{MATH}msup") is not None for math in caption.iter(f"{MATH}math")] == [True]
     assert "$" not in "".join(caption.itertext())
     assert "".join(caption.itertext()).endswith(" in " + ("Fig. 1." if kind == "figure" else "Table 1."))
+
+
+def test_an_ordered_list_starts_at_its_number_and_one_from_one_has_no_start(tmp_path):
+    report = tb.Report("Steps", layout="report-plain")
+    report.add("7. fetch the lines\n8. cast off\n\nThen:\n\n1. hoist the sail")
+    assert report.save(tmp_path / "steps.html") == []
+    page = (tmp_path / "steps.html").read_text(encoding="utf-8")
+    assert page.count('<ol start="7"><li><p>fetch the lines</p></li><li><p>cast off</p></li></ol>') == 1
+    assert page.count("<ol><li><p>hoist the sail</p></li></ol>") == 1

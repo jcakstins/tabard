@@ -42,6 +42,7 @@ The release workflow writes each release's section from the Conventional Commits
 
 ### Fixed
 
+- markdown: a numbered list keeps its start number (`7.` gives 7, 8, ...) instead of counting from 1, in PDF, PNG, SVG, HTML (`<ol start="7">`), Word and PowerPoint, in a report, a deck and a document
 - report: maths in a figure's, image's or table's caption (`$10^(-4)$`) is set as maths, as in a paragraph, in PDF, PNG, SVG, HTML (MathML), Word (a picture) and PowerPoint (its source, with a problem), instead of printed with its dollar signs; a caption that holds maths tabard cannot draw is a `MathError` where it is given; a caption without maths reads as before
 - docs: `tb.equation`, the papers guide and the `paper` recipe say a fraction takes one term each side of `/` (`(sigma_i (0)) / E_i`), and show the two ways a bracket's missing reads (`sigma_i (0) / E_i`, `sigma_i(0) / E_i`)
 - report: the "part of a page left empty" problem says how to be rid of it: move the figure later in the text (after the next paragraph), make it shorter, or set the kit's `[page] empty` higher

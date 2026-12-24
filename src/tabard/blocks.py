@@ -201,10 +201,12 @@ class Heading:
 
 @dataclass(frozen=True)
 class ListBlock:
-    """A bulleted or numbered list; each item is a sequence of prose (paragraphs, nested lists, ...)."""
+    """A bulleted or numbered list; each item is a sequence of prose (paragraphs, nested lists, ...). A numbered list
+    counts from `start` (`7. a` gives 7, 8, ...); a bulleted one has no use for it."""
 
     ordered: bool  # noqa: V107
     items: "tuple[tuple[Prose, ...], ...]"
+    start: int = 1  # noqa: V107
 
 
 @dataclass(frozen=True)
@@ -326,7 +328,9 @@ def _prose(node: engine.MdNode) -> Prose:
         case "heading":
             return Heading(int(node.attrs["level"]), _runs(node.children), _optional(node, "id"))
         case "list":
-            return ListBlock(bool(node.attrs["ordered"]), tuple(_content(item.children) for item in node.children))
+            ordered = bool(node.attrs["ordered"])
+            items = tuple(_content(item.children) for item in node.children)
+            return ListBlock(ordered, items, int(node.attrs["start"]) if ordered else 1)
         case "quote":
             return Quote(_content(node.children))
         case "code_block":

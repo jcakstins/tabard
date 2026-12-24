@@ -229,8 +229,8 @@ class _Report:
     brand: Brand
     mode: str
     package: Package = field(default_factory=Package)
-    numbered: int = 0
-    """How many numbered lists there are: each counts from 1 (its `numId` is its place from 2; 1 is the bullets)."""
+    numbered: list[tuple[int, int]] = field(default_factory=list)
+    """Each numbered list's level and first number, in order (its `numId` is its place from 2; 1 is the bullets)."""
     drawings: int = 0
     bookmarks: int = 0
     tall: dict[str, float] = field(default_factory=dict)
@@ -656,17 +656,17 @@ class _Report:
         self, block: ListBlock, style: _Style, *, before: float, over: float | None = None, depth: int, name: str
     ) -> str:
         """A list in List Bullet or List Number: each item's first paragraph numbered or bulleted (a numbered list
-        counts from 1), its other parts under its text in the named style `name` (the list's surroundings'), a list
-        in it a level deeper.
+        counts from its `start`), its other parts under its text in the named style `name` (the list's surroundings'),
+        a list in it a level deeper.
 
         Returns:
             The paragraphs.
         """
+        level = min(depth, LEVELS - 1)
         numbering = 1
         if block.ordered:
-            self.numbered += 1
-            numbering = self.numbered + 1
-        level = min(depth, LEVELS - 1)
+            self.numbered.append((level, block.start))
+            numbering = len(self.numbered) + 1
         found = []
         for number, entry in enumerate(block.items, start=1):
             space = before if number == 1 else 0.0  # items are a line apart: `list.spacing` is the leading
@@ -1610,7 +1610,7 @@ class _Report:
 
     def numbering(self) -> str:
         """The lists' numbering: bullets (`blocks.MARKERS` by depth), and a decimal numbering per numbered list, each
-        counting from 1.
+        counting from its list's first number.
 
         Returns:
             The numbering part.
@@ -1629,8 +1629,8 @@ class _Report:
         numbers = levels("decimal", lambda level: f"%{level + 1}.")
         nums = '<w:num w:numId="1"><w:abstractNumId w:val="0"/></w:num>' + "".join(
             f'<w:num w:numId="{number}"><w:abstractNumId w:val="1"/>'
-            '<w:lvlOverride w:ilvl="0"><w:startOverride w:val="1"/></w:lvlOverride></w:num>'
-            for number in range(2, max(self.numbered, 1) + 2)  # 2, List Number's, whether a list uses it or not
+            f'<w:lvlOverride w:ilvl="{level}"><w:startOverride w:val="{start}"/></w:lvlOverride></w:num>'
+            for number, (level, start) in enumerate(self.numbered or [(0, 1)], start=2)  # 2, List Number's, used or not
         )
         return (
             f'<w:numbering {NAMESPACES}><w:abstractNum w:abstractNumId="0">{bullets}</w:abstractNum>'

@@ -6,8 +6,8 @@ use crate::Error;
 
 /// One node of parsed Markdown.
 ///
-/// Kinds: `paragraph`, `heading` (`level`, and `id` when the heading ends in exactly `{#id}`), `list` (`ordered`),
-/// `item`, `strong`, `emphasis`, `code` (its text), `math` (its Typst math source, checked like `check_math`), `code_block` (its text, and `lang` when the fence names one),
+/// Kinds: `paragraph`, `heading` (`level`, and `id` when the heading ends in exactly `{#id}`), `list` (`ordered`, and
+/// `start`, the number its first item carries, when ordered), `item`, `strong`, `emphasis`, `code` (its text), `math` (its Typst math source, checked like `check_math`), `code_block` (its text, and `lang` when the fence names one),
 /// `link` (`url`; an email autolink's starts `mailto:`), `text` (its text), `line_break`, `quote`, `rule`, `footnote`
 /// (a note's mark, holding the paragraphs of its note), and for a pipe table `table` (a `table_head`, then `table_row`s, each of `table_cell`s holding inline nodes). Only `code`,
 /// `math`, `code_block` and `text` have text; only containers have children.
@@ -28,8 +28,8 @@ pub struct Node {
 pub enum Attr {
     /// A heading's `id`, a code block's `lang`, a link's `url`, a footnote's `label` (while parsing only).
     Text(String),
-    /// A heading's `level`, 1 to 6.
-    Int(u8),
+    /// A heading's `level`, 1 to 6; an ordered list's `start`, the number its first item carries.
+    Int(u64),
     /// A list's `ordered`.
     Bool(bool),
 }
@@ -348,13 +348,14 @@ fn opened(tag: Tag<'_>) -> Result<Node, Error> {
         // raw HTML is text: a block of it is a paragraph
         Tag::Paragraph | Tag::HtmlBlock => node("paragraph"),
         Tag::Heading { level, .. } => Node {
-            attrs: vec![("level", Attr::Int(level as u8))],
+            attrs: vec![("level", Attr::Int(level as u64))],
             ..node("heading")
         },
-        Tag::List(start) => Node {
-            attrs: vec![("ordered", Attr::Bool(start.is_some()))],
-            ..node("list")
-        },
+        Tag::List(start) => {
+            let mut attrs = vec![("ordered", Attr::Bool(start.is_some()))];
+            attrs.extend(start.map(|number| ("start", Attr::Int(number))));
+            Node { attrs, ..node("list") }
+        }
         Tag::Item => node("item"),
         Tag::FootnoteDefinition(name) => Node {
             attrs: vec![("label", Attr::Text(name.into_string()))],

@@ -1238,3 +1238,23 @@ def test_maths_in_a_caption_is_a_picture_in_the_caption_paragraph(tmp_path):
     ]
     assert len(list(caption.iter(f"{W}drawing"))) == 2
     assert "$" not in "".join(caption.itertext())
+
+
+def test_a_numbered_list_counts_from_the_number_it_starts_at(tmp_path):
+    report = tb.Report("Steps", layout="report-plain")
+    report.add("7. fetch the lines\n8. cast off\n\nThen:\n\n1. hoist the sail")
+    assert report.save(tmp_path / "steps.docx") == []
+    files = parts(tmp_path / "steps.docx")
+    body = xml(files["word/document.xml"])
+    lists = {
+        "".join(t.text or "" for t in paragraph.iter(f"{W}t")): value(paragraph, f"{W}pPr/{W}numPr/{W}numId")
+        for paragraph in body.iter(f"{W}p")
+        if paragraph.find(f"{W}pPr/{W}numPr") is not None
+    }
+    assert lists["fetch the lines"] == lists["cast off"] != lists["hoist the sail"]
+    starts = {
+        num.attrib[f"{W}numId"]: value(num, f"{W}lvlOverride/{W}startOverride")
+        for num in xml(files["word/numbering.xml"]).iter(f"{W}num")
+        if num.find(f"{W}lvlOverride") is not None  # the bullets' has none
+    }
+    assert (starts[lists["fetch the lines"]], starts[lists["hoist the sail"]]) == ("7", "1")

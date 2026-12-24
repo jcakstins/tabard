@@ -1856,10 +1856,11 @@ def _prose_data(item: Prose, build: _Build) -> dict[str, object]:
             label = None if id is None or not build.labels else HEADING_LABEL + id
             depth = level - build.headings.top
             return {"kind": "heading", "depth": depth, "runs": [_run(run, build) for run in runs], "label": label}
-        case ListBlock(ordered, items):
+        case ListBlock(ordered, items, start):
             return {
                 "kind": "list",
                 "ordered": ordered,
+                "start": start,
                 "items": [[_prose_data(part, build) for part in entry] for entry in items],
             }
         case Quote(content):

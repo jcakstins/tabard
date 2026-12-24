@@ -111,8 +111,17 @@ fn each_block_construct_gives_its_node() {
             "1. first",
             vec![with(
                 "list",
-                vec![("ordered", Attr::Bool(true))],
+                vec![("ordered", Attr::Bool(true)), ("start", Attr::Int(1))],
                 vec![node("item", vec![text("first")])],
+            )],
+        ),
+        (
+            "an ordered list that starts at 7",
+            "7. seventh\n8. eighth",
+            vec![with(
+                "list",
+                vec![("ordered", Attr::Bool(true)), ("start", Attr::Int(7))],
+                vec![node("item", vec![text("seventh")]), node("item", vec![text("eighth")])],
             )],
         ),
         (

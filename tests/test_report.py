@@ -1799,3 +1799,12 @@ def test_a_caption_with_a_price_keeps_its_dollar_signs(tmp_path, pdf_text):
     report.add(captioned_block("table", "Costs $5 and $10 a head."))
     assert report.save(tmp_path / "p.pdf") == []
     assert "Costs $5 and $10 a head." in pdf_text(tmp_path / "p.pdf")
+
+
+def test_an_ordered_list_keeps_the_number_it_starts_at_in_pdf(tmp_path, pdf_text):
+    report = tb.Report("Steps", layout="report-plain")
+    report.add("7. fetch the lines\n8. cast off\n\nThen:\n\n1. hoist the sail")
+    assert report.save(tmp_path / "steps.pdf") == []
+    shown = pdf_text(tmp_path / "steps.pdf")
+    assert "7. fetch the lines 8. cast off" in shown
+    assert "1. hoist the sail" in shown

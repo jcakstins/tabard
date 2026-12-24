@@ -550,10 +550,11 @@ class Markup:
                 tag = f"h{min(6, level + self._shift)}"
                 inner = _runs(runs, self._maths, self._notes)
                 return f"<{tag}{'' if id is None else f' id="{_escape(id)}"'}>{inner}</{tag}>"
-            case ListBlock(ordered, items):
+            case ListBlock(ordered, items, start):
                 tag = "ol" if ordered else "ul"
+                counting = f' start="{start}"' if ordered and start != 1 else ""
                 entries = "".join("<li>" + "".join(self._prose(part) for part in entry) + "</li>" for entry in items)
-                return f"<{tag}>{entries}</{tag}>"
+                return f"<{tag}{counting}>{entries}</{tag}>"
             case Quote(content):
                 return "<blockquote>" + "".join(self._prose(part) for part in content) + "</blockquote>"
             case CodeBlock(code):

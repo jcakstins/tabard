@@ -411,7 +411,8 @@ class _Deck:
         """
         family = self.brand.font(style.role).family
         found = []
-        for number, entry in enumerate(block.items, start=1):
+        for position, entry in enumerate(block.items):
+            number = block.start + position
             marker = f"{number}." if block.ordered else MARKERS[depth % len(MARKERS)]
             hang = _width(self.brand.font_files, marker, family, style.size, style.weight) + style.size / 2
             bullet = (
@@ -419,7 +420,7 @@ class _Deck:
                 if block.ordered
                 else f"<a:buChar char={attribute(marker)}/>"
             )
-            space = before if number == 1 else 0.0  # items are a line apart: `list.spacing` is the leading
+            space = before if position == 0 else 0.0  # items are a line apart: `list.spacing` is the leading
             for index, part_of in enumerate(entry):
                 if index == 0 and isinstance(part_of, Paragraph):
                     runs = "".join(self.run(run, style, part) for run in part_of.runs)
