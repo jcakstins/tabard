@@ -9,7 +9,8 @@ state settles at once and the same file gives the same problems, and every reque
 live diagram is walked level by level, in each of `STATES`, and a level told in scenes in each of `SCENES` too;
 `js/check.js` measures, the rules here judge, with the one overlap rule of `problems`. axe-core (the extra's pinned
 `axe-playwright-python`, for its `axe.min.js`) runs on the page as first shown and on each diagram in each state; what
-it finds of `IMPACTS` is a problem.
+it finds of `IMPACTS` is a problem, and so is text in the colour of its ground (axe files that 1:1 ratio as
+incomplete, not as a violation).
 
 Dependency direction: the entry layer, under `cli`, beside `guide` and `preview`. It imports `errors`, `problems`
 and `webfonts` (a character the page's fonts do not draw).

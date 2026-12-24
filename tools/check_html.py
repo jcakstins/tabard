@@ -847,6 +847,11 @@ PLANTS: dict[str, tuple[str, tuple[str, str], str]] = {
         ("</body>", '<img src="data:image/gif;base64,R0lGODlhAQABAAAAACw=" width="40" height="40"></body>'),
         "axe image-alt",
     ),
+    "text in the colour of its ground, in every mode (a 1:1 ratio, which axe leaves 'incomplete')": (
+        "report",
+        style("html, body, body * { background: #fff !important; color: #fff !important; }"),
+        "axe color-contrast (serious): Element has a 1:1 contrast ratio",
+    ),
     "a slide's diagram pushed up onto the slide's title": (
         "deck",
         style(".slide.current .layer:has(svg[data-live]) { transform: translateY(-100px); }"),
