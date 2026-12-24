@@ -2424,15 +2424,10 @@ def _flows_agree(kit: _Kit, brand: Brand, first: Layout, later: Layout, where: s
 
 SVG_NUMBER = re.compile(r"-?\d+(?:\.\d+)?")
 """A number of an SVG's `viewBox`."""
-SVG_LENGTH = re.compile(r"(-?\d+(?:\.\d+)?)(?:px)?")
-"""A length an SVG text's `x` or `font-size` gives in user units (a `px` is one); another unit is left unmeasured."""
 VIEW_BOX_PARTS = 4
 """The numbers of an SVG's `viewBox`: its left, top, width and height."""
-TEXT_SLACK = 0.05
-"""How far, in ems, a text's advance may pass the viewBox before it is cut: the advance holds the side bearings."""
 GENERIC_FAMILIES = ("serif", "sans-serif", "monospace", "cursive", "fantasy", "system-ui")
 """CSS Fonts 4's generic font families: a name that is no family of any file."""
-FONT_FAMILY = re.compile(r"font-family\s*:\s*([^;]+)")
 
 
 def _svg_text(
@@ -2447,34 +2442,35 @@ def _svg_text(
     for path, key in keys.items():
         if path.suffix.lower() not in ICON_SUFFIXES:
             continue
-        root = ElementTree.parse(path).getroot()  # noqa: S314  (as `_picture`)
         relative = path.relative_to(kit.folder).as_posix() if path.is_relative_to(kit.folder) else str(path)
-        for cut in _text_past_view(root, brand):
+        try:
+            drawn = engine.svg_texts(path.read_text(encoding="utf-8"), brand.font_files)
+        except InvalidError as error:
+            kit.problems.append(f"{key} {relative!r}: {error}")
+            continue
+        root = ElementTree.parse(path).getroot()  # noqa: S314  (as `_picture`)
+        for cut in _text_past_view(drawn, root, brand):
             kit.problems.append(f"{key} {relative!r}: {cut}")
-        for family in foreign_families(root, brand):
+        for family in foreign_families(drawn, brand):
             kit.problems.append(
                 f"{key} {relative!r}: its text is set in {family!r}, a family the kit does not have "
                 f"(its fonts are {named}): set the text in one of them, or outline it in the logo's editor"
             )
 
 
-def foreign_families(root: ElementTree.Element, brand: Brand) -> list[str]:
-    """The family each `font-family` list of the SVG `root` (an attribute, or a declaration in a `style` attribute)
-    names first, for each list that names a family but none the brand has (its three roles): text in it is drawn in a
-    fallback font. A list is met by any of its families the brand has; a list of generic families only names no font.
+def foreign_families(drawn: engine.SvgTexts, brand: Brand) -> list[str]:
+    """The family each `font-family` list of a text of the SVG `drawn` names first, for each list that names a family
+    but none the brand has (its three roles): the text is drawn in a fallback font. A list is met by any of its
+    families the brand has; a list of generic families only names no font. A text naming no family is set in the
+    brand's first font, so it is never one of these.
 
     Returns:
         The families, each once, in alphabetical order.
     """
     have = {brand.font(role).family.casefold() for role in FONT_ROLES}
-    lists: set[str] = set()
-    for element in root.iter():
-        lists.add(element.attrib.get("font-family", ""))
-        lists.update(FONT_FAMILY.findall(element.attrib.get("style", "")))
     found = set()
-    for listed in lists - {""}:
-        names = [name.strip().strip("\"'") for name in listed.split(",")]
-        specific = [name for name in names if name and name.casefold() not in GENERIC_FAMILIES]
+    for names in {span.families for text in drawn.texts for span in text.spans}:
+        specific = [name for name in names if name.casefold() not in GENERIC_FAMILIES]
         if specific and not any(name.casefold() in have for name in specific):
             found.add(specific[0])
     return sorted(found)
@@ -2520,48 +2516,30 @@ def _logo_sheet(brand: Brand) -> str:
     )
 
 
-def _text_past_view(root: ElementTree.Element, brand: Brand) -> list[str]:
-    """What each `<text>` of an SVG whose `font-family` is one of the kit's, set at its own `font-size` from its `x` and
-    `text-anchor`, runs out of the root's `viewBox`: the page clips it, so a tag line is cut there and nowhere else.
-
-    shortcut: only a text's own attributes are read (no inherited size or family, no transform, one line, `tspan`s
-    joined), and a text not so given is left unmeasured; upgrade when a real logo needs more.
+def _text_past_view(drawn: engine.SvgTexts, root: ElementTree.Element, brand: Brand) -> list[str]:
+    """What each text of an SVG, set in one of the kit's families, runs out of its box as the SVG draws it (its size,
+    family, transforms and place as its CSS gives them: `engine.svg_texts`): the page clips it, so a tag line is cut
+    there and nowhere else. The box is the root's `viewBox`, else its width. A text in no family of the kit is not
+    measured: its family is a problem of its own (`_svg_text`), and no font of the page draws it.
 
     Returns:
-        A sentence per text that runs out, with its width and the box's.
+        A sentence per text that runs out, with where it spans and the box's.
     """
     view = SVG_NUMBER.findall(root.attrib.get("viewBox", ""))
-    if len(view) != VIEW_BOX_PARTS:
-        return []
-    left, width = float(view[0]), float(view[2])
-    families = {brand.font(role).family.casefold(): brand.font(role).family for role in FONT_ROLES}
+    boxed = len(view) == VIEW_BOX_PARTS
+    left, width = (float(view[0]), float(view[2])) if boxed else (0.0, drawn.width)
+    units = width / drawn.width  # user units per unit of the drawn SVG
+    ours = {brand.font(role).family.casefold() for role in FONT_ROLES}
     cut = []
-    for element in root.iter():
-        if element.tag.rpartition("}")[2] != "text":
+    for text in drawn.texts:
+        said = " ".join(text.text.split())
+        if not said or not any(name.casefold() in ours for span in text.spans for name in span.families):
             continue
-        listed = element.attrib.get("font-family") or next(
-            iter(FONT_FAMILY.findall(element.attrib.get("style", ""))), ""
-        )
-        ours = [
-            families[name]
-            for name in (n.strip().strip("\"'").casefold() for n in listed.split(","))
-            if name in families
-        ]
-        said = " ".join("".join(element.itertext()).split())
-        sizes, xs = (
-            SVG_LENGTH.fullmatch(element.attrib.get(name, default)) for name, default in (("font-size", ""), ("x", "0"))
-        )
-        if not (ours and said and sizes and xs and float(sizes[1]) > 0):
-            continue
-        size, x = float(sizes[1]), float(xs[1])
-        bold = element.attrib.get("font-weight", "400") in ("bold", "700", "800", "900")
-        [(needs, _)] = engine.measure([(said, ours[0], size, 700 if bold else 400)], brand.font_files)
-        start = x - {"middle": needs / 2, "end": needs}.get(element.attrib.get("text-anchor", "start"), 0)
-        slack = TEXT_SLACK * size
-        if start < left - slack or start + needs > left + width + slack:
+        if text.left < 0 or text.right > drawn.width:
             cut.append(
-                f"its text {said!r} runs past the viewBox (it needs {needs:.0f} wide from x = {start:.0f}, the box is "
-                f"{width:g} wide): widen the viewBox, or outline the text in the logo's editor"
+                f"its text {said!r} runs past the {'viewBox' if boxed else 'width'} (it spans "
+                f"{left + text.left * units:.0f} to {left + text.right * units:.0f}, the box is {left:g} to "
+                f"{left + width:g}): widen the viewBox, or outline the text in the logo's editor"
             )
     return cut
 

@@ -14,6 +14,7 @@ what the extras `charts`, `diagrams` and `mermaid` install).
     inline_maths(text)                    -> ((is_maths, text), ...)
     picture(svg, fonts, ppi)              -> Picture: .svg (its text as outlines), .png (drawn from it)
     ink(svg)                              -> (left, top, right, bottom): where the SVG's ink is, as shares of its size
+    svg_texts(svg, fonts)                 -> SvgTexts: each text the SVG draws, its families, sizes and extent
     gif(frames, delays_ms, fonts, ppi)    -> an animated GIF of SVG frames, looping
     typeset(entry, files, fonts)          -> Typeset: .pages, .warnings, .pdf(), .png(ppi), .svg(), .query(expr)
     measure([(text, family, size_pt, weight), ...], fonts) -> [(width_pt, height_pt), ...]
@@ -60,6 +61,9 @@ __all__ = [
     "Picture",
     "Piece",
     "Rendered",
+    "SvgSpan",
+    "SvgText",
+    "SvgTexts",
     "Typeset",
     "bibliography_keys",
     "chart_scripts",
@@ -80,6 +84,7 @@ __all__ = [
     "parse_markdown",
     "picture",
     "render_chart",
+    "svg_texts",
     "typeset",
     "uncovered",
     "web_font",
@@ -150,6 +155,57 @@ def ink(svg: str) -> tuple[float, float, float, float]:
     """
     left, top, right, bottom = _core.ink(svg)
     return left, top, right, bottom
+
+
+@dataclass(frozen=True)
+class SvgSpan:
+    """A run of one look in a text of an SVG."""
+
+    families: tuple[str, ...]
+    """The `font-family` list, each name as written (a generic family by its CSS name)."""
+    size: float
+    """The size it is drawn at, in the units of the SVG's size: its font size scaled by every transform above it and
+    by the view box."""
+
+
+@dataclass(frozen=True)
+class SvgText:
+    """A text of an SVG as it is drawn."""
+
+    text: str
+    spans: tuple[SvgSpan, ...]
+    left: float
+    """Where its ink starts, from the left of the SVG's size."""
+    right: float
+    """Where its ink ends."""
+
+
+@dataclass(frozen=True)
+class SvgTexts:
+    """The texts of an SVG as it is drawn."""
+
+    width: float
+    """The SVG's width, in the units the texts' sizes and extents are in."""
+    texts: tuple[SvgText, ...]
+
+
+def svg_texts(svg: str, fonts: Sequence[Path]) -> SvgTexts:
+    """The texts `svg` draws, with the size, the font family and the place of each as the SVG's CSS and transforms give
+    them (an attribute, a `style` attribute, a `<style>` rule, inherited from a group; 12 user units where nothing
+    sets a size), laid out in `fonts` only (a family not among them falls back to the first). An `InvalidError` says
+    why an SVG cannot be read; a `FontError` names a font file that cannot be read.
+
+    Returns:
+        The SVG's width and its texts.
+    """
+    width, texts = _core.svg_texts(svg, list(fonts))
+    return SvgTexts(
+        width,
+        tuple(
+            SvgText(text, tuple(SvgSpan(tuple(families), size) for families, size in spans), left, right)
+            for text, spans, left, right in texts
+        ),
+    )
 
 
 def picture(svg: str, fonts: Sequence[Path], ppi: float) -> Picture:

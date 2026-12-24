@@ -26,7 +26,6 @@ from ..blocks import (
     ENTRY_HANG,
     MARKERS,
     POINTS_PER_MM,
-    SVG_UNITS,
     Block,
     Card,
     CodeBlock,
@@ -107,8 +106,6 @@ HEADING_LABEL = "heading:"
 type _Shaped = tuple[str, str, float, int]
 """Text to measure, as `engine.measure` takes it: (text, family, size in points, weight)."""
 SVG = "http://www.w3.org/2000/svg"
-PX = SVG_UNITS["px"]
-"""Points per SVG user unit: a user unit is a px."""
 DISPLAY = ("display", "title", "heading", *LEVELS)
 """The type elements and heading levels set as display text in a slide's area: their lines as close as a heading's."""
 FRAME_HEIGHT = re.compile(r'\bheight="[^"]*"')
@@ -1925,11 +1922,12 @@ def _place_image(
     smallest = None
     if block.path.suffix.lower() == ".svg" and not block.markers:
         try:
-            root = ElementTree.fromstring(build.files[file])  # noqa: S314  (expat caps entity expansion and fetches nothing)
-        except ElementTree.ParseError as error:
+            drawn = engine.svg_texts(build.files[file].decode("utf-8"), build.brand.font_files)
+        except (InvalidError, UnicodeDecodeError) as error:
             raise InvalidError(f"image {block.path}: not valid SVG: {error}") from error
-        smallest = _smallest_text(root, width)
-        for family in foreign_families(root, build.brand):
+        sizes = [span.size for text in drawn.texts for span in text.spans]
+        smallest = min(sizes) * width / drawn.width if sizes else None
+        for family in foreign_families(drawn, build.brand):
             why = f"set in {family!r}, which this brand does not have: use one of its fonts, or outline the text"
             build.problems.append((mark, Problem(FOREIGN_FONT, name, why)))
     data: dict[str, object] = {
@@ -1949,8 +1947,8 @@ def _place_image(
 
 
 def _check_image_text(build: _Build, mark: int) -> None:
-    """Replace the small-text problem of the image `mark`, if it had one, with the one its text has at its scale now: its
-    smallest text, drawn at that scale, below the brand's minimum."""
+    """Replace the small-text problem of the image `mark`, if it had one, with the one its text has at its scale now:
+    its smallest text, drawn at that scale, below the brand's minimum."""
     name, data, smallest = build.images[mark]
     build.problems = [(at, problem) for at, problem in build.problems if at != mark or problem.what != SMALL_IMAGE_TEXT]
     if smallest is None:
@@ -2261,28 +2259,6 @@ def _framed(svg: str) -> str:
 def _svg_width(svg: str) -> float | None:
     """The width in points of the SVG document `svg` (its `width` attribute), None when it gives none in a length."""
     return points(ElementTree.fromstring(svg).get("width"))  # noqa: S314  (expat caps entity expansion, fetches nothing)
-
-
-def _smallest_text(root: ElementTree.Element, width_pt: float) -> float | None:
-    """The smallest text in the SVG document `root` drawn `width_pt` points wide, in points: each `font-size` attribute
-    in user units, scaled as the document is (its view box, else its width, to `width_pt`). None when it sets none.
-
-    shortcut: reads `font-size` attributes only (not CSS: `style`, `<style>`, the `font` shorthand) and ignores
-    transforms; upgrade when a real image needs it.
-
-    Returns:
-        The size in points.
-    """
-    view = (root.get("viewBox") or "").replace(",", " ").split()
-    if len(view) == 4:  # a view box is min-x, min-y, width, height
-        units = float(view[2])
-    else:
-        width = points(root.get("width"))
-        if width is None:
-            return None
-        units = width / PX
-    sizes = [size / PX for size in (points(element.get("font-size")) for element in root.iter()) if size is not None]
-    return min(sizes) * width_pt / units if sizes else None
 
 
 # --- joining documents ------------------------------------------------------------------------------------------------

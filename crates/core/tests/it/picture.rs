@@ -1,7 +1,7 @@
 //! `tabard::picture` through the public API: an SVG for a file without fonts.
 
 use resvg::tiny_skia::Pixmap;
-use tabard::{Error, ink, picture};
+use tabard::{Error, ink, picture, svg_texts};
 
 use crate::common::font;
 
@@ -118,4 +118,82 @@ fn the_ink_of_a_picture_is_where_it_draws() {
         Ok([0.0; 4])
     );
     assert!(matches!(ink("not an svg"), Err(Error::Svg(_))));
+}
+
+/// An SVG 200 px wide drawn from a 100 unit view box (a scale of 2) holding `body`.
+fn scaled(body: &str) -> String {
+    format!(r#"<svg xmlns="http://www.w3.org/2000/svg" width="200" height="100" viewBox="0 0 100 50">{body}</svg>"#)
+}
+
+#[test]
+fn a_text_is_drawn_at_the_size_its_css_gives_it_scaled_by_the_view_box_and_every_transform() {
+    let fonts = [font("courier-prime/CourierPrime-Regular.ttf")];
+    // (the SVG's content, the size it is drawn at in px): the view box doubles each
+    let cases = [
+        (r#"<text font-size="10">a</text>"#, 20.0),
+        (r#"<text style="font-size:10px">a</text>"#, 20.0),
+        (r"<style>text{font-size:10px}</style><text>a</text>", 20.0),
+        (r#"<style>.s{font-size:10px}</style><text class="s">a</text>"#, 20.0),
+        (r#"<g font-size="10"><g><text>a</text></g></g>"#, 20.0),
+        (r#"<g transform="scale(3)"><text font-size="5">a</text></g>"#, 30.0),
+        (
+            r#"<g transform="translate(5 5) scale(0.5)"><text font-size="20">a</text></g>"#,
+            20.0,
+        ),
+        (r"<text>a</text>", 24.0), // no size: usvg's 12 user units
+    ];
+    for (body, expected) in cases {
+        let found = svg_texts(&scaled(body), &fonts).unwrap_or_else(|error| unreachable!("{error}"));
+        let sizes: Vec<f64> = found
+            .texts
+            .iter()
+            .flat_map(|text| text.spans.iter().map(|span| span.size))
+            .collect();
+        assert!(
+            sizes.len() == 1 && (sizes[0] - expected).abs() < 1e-3,
+            "{body}: {sizes:?}, not {expected}"
+        );
+        assert!((found.width - 200.0).abs() < 1e-3, "{body}: width {}", found.width);
+    }
+}
+
+#[test]
+fn a_texts_family_and_ink_are_those_it_is_drawn_with() {
+    let fonts = [font("courier-prime/CourierPrime-Regular.ttf")];
+    let svg = scaled(
+        r#"<style>text{font-family:'Courier Prime', serif}</style><text x="10" y="30" font-size="20">Hello</text>"#,
+    );
+    let found = svg_texts(&svg, &fonts).unwrap_or_else(|error| unreachable!("{error}"));
+    let [named] = &found.texts[..] else {
+        unreachable!("{:?}", found.texts)
+    };
+    let bare = svg_texts(&scaled(r#"<text font-size="5">No family</text>"#), &fonts)
+        .unwrap_or_else(|error| unreachable!("{error}"));
+    let [plain] = &bare.texts[..] else {
+        unreachable!("{:?}", bare.texts)
+    };
+    assert_eq!(named.text, "Hello");
+    assert_eq!(named.spans[0].families, ["Courier Prime", "serif"]);
+    assert_eq!(
+        plain.spans[0].families,
+        ["Courier Prime"],
+        "a text naming none is set in the first font"
+    );
+    // five monospace glyphs of 0.6 em (Courier Prime's advance, 1229 / 2048) at 40 px, starting at 20 px: the ink lies
+    // inside the advance box 20 .. 20 + 5 * 0.6 * 40
+    assert!(
+        named.left >= 20.0 && named.right <= 140.0 + 1e-3,
+        "{} .. {}",
+        named.left,
+        named.right
+    );
+    assert!(named.right - named.left > 100.0, "{} .. {}", named.left, named.right);
+}
+
+#[test]
+fn an_svg_without_text_has_none_and_a_broken_one_is_refused() {
+    let drawn =
+        svg_texts(&scaled(r#"<rect width="10" height="10"/>"#), &[]).unwrap_or_else(|error| unreachable!("{error}"));
+    assert_eq!(drawn.texts.len(), 0);
+    assert!(matches!(svg_texts("<svg", &[]), Err(Error::Svg(_))));
 }

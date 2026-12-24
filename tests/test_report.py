@@ -313,6 +313,45 @@ def test_text_in_an_svg_image_below_the_minimum_is_a_problem(size, problems, tmp
 
 
 @pytest.mark.parametrize(
+    ("body", "problems"),
+    [
+        pytest.param('<text style="font-size:8px">a</text>', 1, id="style attribute"),
+        pytest.param("<style>text{font-size:8px}</style><text>a</text>", 1, id="rule by element"),
+        pytest.param("<style>.small{font-size:8px}</style><text class='small'>a</text>", 1, id="rule by class"),
+        pytest.param("<style>#note{font-size:8px}</style><text id='note'>a</text>", 1, id="rule by id"),
+        pytest.param("<style>g > text{font-size:8px}</style><g><text>a</text></g>", 1, id="rule by child"),
+        pytest.param('<g font-size="8"><text>a</text></g>', 1, id="inherited from a group's attribute"),
+        pytest.param('<g style="font-size:8px"><g><text>a</text></g></g>', 1, id="inherited from a group's style"),
+        pytest.param(
+            '<text font-size="40"><tspan font-size="8">a</tspan></text>', 1, id="a span smaller than its text"
+        ),
+        pytest.param('<g transform="scale(0.5)"><text font-size="16">a</text></g>', 1, id="a group's scale shrinks it"),
+        pytest.param('<text style="font:8px serif">a</text>', 1, id="the font shorthand"),
+        pytest.param('<text font-size="40" style="font-size:8px">a</text>', 1, id="style beats the attribute"),
+        pytest.param(
+            '<style>text{font-size:8px}</style><text font-size="40">a</text>', 1, id="a rule beats the attribute"
+        ),
+        pytest.param("<text>a</text>", 1, id="no size: the renderer's 12 units"),
+        pytest.param('<text font-size="24">a</text>', 0, id="an attribute that reads"),
+        pytest.param('<text style="font-size:24px">a</text>', 0, id="a style that reads"),
+        pytest.param("<style>text{font-size:24px}</style><text>a</text>", 0, id="a rule that reads"),
+        pytest.param('<g font-size="24"><text>a</text></g>', 0, id="a group's size that reads"),
+        pytest.param('<g transform="scale(2)"><text font-size="12">a</text></g>', 0, id="a group's scale grows it"),
+        pytest.param('<g font-size="8"><text font-size="24">a</text></g>', 0, id="its own size beats the group's"),
+        pytest.param('<g font-size="8"><rect width="9" height="9"/></g><text font-size="24">a</text>', 0, id="no text"),
+    ],
+)
+def test_the_size_svg_text_is_drawn_at_decides_whether_it_is_a_problem(body, problems, tmp_path):
+    """The image is 1000 user units wide and drawn about 470 pt wide: a text 8 units tall is 3.8 pt, one of 24 is 11 pt,
+    the brand's minimum is 7.5 pt."""
+    svg = tmp_path / "chart.svg"
+    svg.write_text(f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 100">{body}</svg>', encoding="utf-8")
+    report = tb.Report("Images", title_block="band")
+    report.add(tb.image(svg, alt="A chart", caption="Chart"))
+    assert len(report.lint()) == problems
+
+
+@pytest.mark.parametrize(
     ("value", "problems"),
     [
         pytest.param("4,000", [], id="a value that fits its tile is no problem"),

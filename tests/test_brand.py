@@ -1098,6 +1098,73 @@ def test_a_logos_text_must_fit_inside_its_viewbox(anchor, slack, fits, tmp_path)
     assert "viewBox" in message
 
 
+LOOKS = {
+    "a style attribute": lambda family: (
+        f"<text x='0' y='22' style='font-size:20px' font-family=\"{family}\">Harbour</text>"
+    ),
+    "a rule by element": lambda family: (
+        f"<style>text{{font-size:20px}}</style><text x='0' y='22' font-family=\"{family}\">Harbour</text>"
+    ),
+    "a rule by class": lambda family: (
+        f"<style>.big{{font-size:20px}}</style><text class='big' x='0' y='22' font-family=\"{family}\">Harbour</text>"
+    ),
+    "a size inherited from a group": lambda family: (
+        f"<g font-size='20'><text x='0' y='22' font-family=\"{family}\">Harbour</text></g>"
+    ),
+    "a family from a rule": lambda family: (
+        f"<style>text{{font-family:'{family}'}}</style><text x='0' y='22' font-size='20'>Harbour</text>"
+    ),
+    "a family inherited from a group": lambda family: (
+        f"<g font-family=\"{family}\"><text x='0' y='22' font-size='20'>Harbour</text></g>"
+    ),
+    "a group's scale": lambda family: (
+        f"<g transform='scale(2)'><text x='0' y='11' font-size='10' font-family=\"{family}\">Harbour</text></g>"
+    ),
+    "spans": lambda family: (
+        f"<text x='0' y='22' font-size='20' font-family=\"{family}\"><tspan>Har</tspan><tspan>bour</tspan></text>"
+    ),
+}
+
+
+@pytest.mark.parametrize("look", LOOKS)
+@pytest.mark.parametrize(("slack", "fits"), [(-5, False), (2, True)], ids=["runs past the viewBox", "fits it"])
+def test_a_logos_text_is_measured_as_it_is_drawn_whatever_gives_its_size_and_family(look, slack, fits, tmp_path):
+    """A text sized and set in a family by CSS, inheritance or a transform, not only by its own attributes, is cut by
+    the viewBox when its drawn width passes it: the kit font's width of "Harbour" at 20 units is the box."""
+    probe = Brand.load(write_kit(tmp_path / "probe"))
+    family = probe.font("body").family
+    [(needs, _)] = measure([("Harbour", family, 20.0, 400)], probe.font_files)
+    svg = f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {needs + slack} 30">{LOOKS[look](family)}</svg>'
+    folder = write_kit(tmp_path / "kit", **{"logos/mark.svg": svg})
+    if fits:
+        Brand.load(folder)
+        return
+    with pytest.raises(BrandError, match="runs past the viewBox") as failure:
+        Brand.load(folder)
+    assert "'Harbour'" in str(failure.value)
+
+
+@pytest.mark.parametrize(
+    ("text", "named"),
+    [
+        pytest.param("<style>text{font-family:'Saira Condensed'}</style><text>Harbour</text>", True, id="a rule"),
+        pytest.param("<g style='font-family:Saira Condensed'><text>Harbour</text></g>", True, id="a group's style"),
+        pytest.param(
+            "<rect width='4' height='4' font-family='Saira Condensed'/><text>Harbour</text>", False, id="a shape"
+        ),
+    ],
+)
+def test_a_logos_text_family_is_the_one_it_is_drawn_in(text, named, tmp_path):
+    """A family a rule or a group gives a text is the text's; one set on an element that draws no text is nothing."""
+    svg = f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 30">{text}</svg>'
+    folder = write_kit(tmp_path, **{"logos/mark.svg": svg})
+    if not named:
+        Brand.load(folder)
+        return
+    with pytest.raises(BrandError, match="'Saira Condensed'"):
+        Brand.load(folder)
+
+
 @pytest.mark.parametrize("family", ["Saira Condensed", "'Saira Condensed', Arial, sans-serif"])
 def test_a_logos_text_in_a_family_the_kit_lacks_fails_at_load_naming_the_logo_and_the_family(family, tmp_path):
     folder = write_kit(tmp_path, **{"logos/mark.svg": wordmark(family)})

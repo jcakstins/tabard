@@ -17,7 +17,8 @@ mod _core {
     #[pymodule_export]
     use super::{
         Document, bibliography_keys, check_math, citation_styles, cite, equations, font_characters, font_info, gif,
-        ink, inline_maths, installed, mathml, measure, parse_markdown, picture, preview, typeset, uncovered, web_font,
+        ink, inline_maths, installed, mathml, measure, parse_markdown, picture, preview, svg_texts, typeset, uncovered,
+        web_font,
     };
 }
 
@@ -187,6 +188,29 @@ pub(crate) fn picture(py: Python<'_>, svg: &str, fonts: Vec<PathBuf>, ppi: f64) 
 #[pyfunction]
 pub(crate) fn ink(py: Python<'_>, svg: &str) -> PyResult<[f64; 4]> {
     tabard::ink(svg).map_err(|error| error::raised(py, &error))
+}
+
+/// A text of an SVG as Python gets it: `(characters, spans, left, right)`, each span `(families, size)`.
+type SvgText = (String, Vec<(Vec<String>, f64)>, f64, f64);
+
+/// The width of `svg` and each text it draws as `(characters, [(families, size)], left, right)`, laid out in `fonts`
+/// only.
+#[pyfunction]
+#[expect(
+    clippy::needless_pass_by_value,
+    reason = "PyO3 hands over the converted arguments by value"
+)]
+pub(crate) fn svg_texts(py: Python<'_>, svg: &str, fonts: Vec<PathBuf>) -> PyResult<(f64, Vec<SvgText>)> {
+    let found = tabard::svg_texts(svg, &fonts).map_err(|error| error::raised(py, &error))?;
+    let texts = found
+        .texts
+        .into_iter()
+        .map(|text| {
+            let spans = text.spans.into_iter().map(|span| (span.families, span.size)).collect();
+            (text.text, spans, text.left, text.right)
+        })
+        .collect();
+    Ok((found.width, texts))
 }
 
 /// The SVG documents `frames` drawn at `ppi` with the fonts in the files `fonts` only, each held `delays_ms` (one a

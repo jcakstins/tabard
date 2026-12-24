@@ -5,7 +5,7 @@ use std::fs;
 use std::path::PathBuf;
 
 use resvg::tiny_skia::{Pixmap, Transform};
-use usvg::{Options, Tree, WriteOptions, fontdb};
+use usvg::{FontFamily, Group, Node, Options, Tree, WriteOptions, fontdb};
 
 use crate::{Error, MAX_PPI};
 
@@ -65,8 +65,108 @@ pub fn ink(svg: &str) -> Result<[f64; 4], Error> {
     ])
 }
 
-/// usvg's options with the fonts in the files at `fonts` only: a generic family, and any family not loaded, is the
-/// first of them.
+/// A run of one look in a text of an SVG, as the SVG's CSS gives it.
+#[derive(Debug, Clone, PartialEq)]
+pub struct SvgSpan {
+    /// The `font-family` list, each name as written (a generic family by its CSS name: `serif`, `sans-serif`, `cursive`,
+    /// `fantasy`, `monospace`).
+    pub families: Vec<String>,
+    /// The size it is drawn at, in the units of the SVG's size: its font size scaled by every transform above it and by
+    /// the view box.
+    pub size: f64,
+}
+
+/// A text of an SVG as it is drawn.
+#[derive(Debug, Clone, PartialEq)]
+pub struct SvgText {
+    /// Its characters, as the SVG gives them.
+    pub text: String,
+    /// Its runs, in order.
+    pub spans: Vec<SvgSpan>,
+    /// Where its ink starts, from the left of the SVG's size.
+    pub left: f64,
+    /// Where its ink ends, from the left of the SVG's size.
+    pub right: f64,
+}
+
+/// The texts of an SVG as it is drawn.
+#[derive(Debug, Clone, PartialEq)]
+pub struct SvgTexts {
+    /// The SVG's width, in the units its texts' sizes and extents are in (CSS pixels).
+    pub width: f64,
+    /// Each text it draws, in document order.
+    pub texts: Vec<SvgText>,
+}
+
+/// The texts `svg` draws, with the size, the font family and the place each is drawn at as the SVG's CSS and
+/// transforms give them (an attribute, a `style` attribute, a `<style>` rule, inherited from a group; 12 user units
+/// where nothing sets a size, as usvg), laid out in the fonts in the files at `fonts` only (a family not among them
+/// falls back to the first, as in [`picture`]).
+///
+/// Promises: what the SVG draws is read as [`picture`] draws it, so a text that draws nothing is not listed; nothing
+/// outside `svg` is read.
+///
+/// # Errors
+///
+/// [`Error::Font`] naming the path when a font file cannot be read; [`Error::Svg`] when `svg` is not an SVG document or
+/// has no size.
+pub fn svg_texts(svg: &str, fonts: &[PathBuf]) -> Result<SvgTexts, Error> {
+    let tree =
+        Tree::from_str(svg, &options(fonts)?).map_err(|error| Error::Svg(format!("not a drawable SVG: {error}")))?;
+    let mut texts = Vec::new();
+    collect_texts(tree.root(), &mut texts);
+    Ok(SvgTexts {
+        width: f64::from(tree.size().width()),
+        texts,
+    })
+}
+
+/// Push onto `texts` each text in `group`, in document order.
+fn collect_texts(group: &Group, texts: &mut Vec<SvgText>) {
+    for node in group.children() {
+        match node {
+            Node::Group(inner) => collect_texts(inner, texts),
+            Node::Text(text) => {
+                let (across, down) = text.abs_transform().get_scale();
+                let scale = across.min(down);
+                let chunks = text.chunks();
+                // the glyph outlines' ink, not the advance, where the text's transforms put it
+                let Some(found) = text.flattened().bounding_box().transform(text.abs_transform()) else {
+                    continue; // a transform that puts it nowhere: it draws nothing
+                };
+                texts.push(SvgText {
+                    text: chunks.iter().map(usvg::TextChunk::text).collect(),
+                    spans: chunks
+                        .iter()
+                        .flat_map(usvg::TextChunk::spans)
+                        .map(|span| SvgSpan {
+                            families: span.font().families().iter().map(family).collect(),
+                            size: f64::from(span.font_size().get() * scale),
+                        })
+                        .collect(),
+                    left: f64::from(found.left()),
+                    right: f64::from(found.right()),
+                });
+            }
+            Node::Path(_) | Node::Image(_) => {}
+        }
+    }
+}
+
+/// A font family as the CSS that named it writes it.
+fn family(family: &FontFamily) -> String {
+    match family {
+        FontFamily::Serif => "serif".to_owned(),
+        FontFamily::SansSerif => "sans-serif".to_owned(),
+        FontFamily::Cursive => "cursive".to_owned(),
+        FontFamily::Fantasy => "fantasy".to_owned(),
+        FontFamily::Monospace => "monospace".to_owned(),
+        FontFamily::Named(name) => name.clone(),
+    }
+}
+
+/// usvg's options with the fonts in the files at `fonts` only: a generic family, any family not loaded, and a text that
+/// names none, is the first of them.
 ///
 /// # Errors
 ///
@@ -78,6 +178,7 @@ pub(crate) fn options(fonts: &[PathBuf]) -> Result<Options<'static>, Error> {
         database.load_font_data(data);
     }
     // a generic family (and the fallback for any family not loaded, which usvg takes as serif) is the first font
+    let mut default_family = None;
     let first = database
         .faces()
         .next()
@@ -88,9 +189,13 @@ pub(crate) fn options(fonts: &[PathBuf]) -> Result<Options<'static>, Error> {
         database.set_sans_serif_family(family.clone());
         database.set_monospace_family(family.clone());
         database.set_cursive_family(family.clone());
-        database.set_fantasy_family(family);
+        database.set_fantasy_family(family.clone());
+        default_family = Some(family);
     }
     let mut options = Options::default();
+    if let Some(family) = default_family {
+        options.font_family = family; // a text that names no family is set in it too
+    }
     *options.fontdb_mut() = database;
     Ok(options)
 }
