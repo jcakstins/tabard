@@ -56,26 +56,65 @@ problems = g.save("book-returns.gif")  # loops; every scene with its halo and no
 - **Charts and diagrams in the brand.** Altair, Vega-Lite and matplotlib; diagrams laid out for you, Mermaid accepted.
 - **Vector, real text, a light install.** Rust and Typst inside, no dependency; charts and diagrams are an extra.
 
+## What you can build
+
+Decks (with quote and timeline slides), reports, papers, letters, invoices, certificates, flyers, social posts, business
+cards, price lists and print pages, each from a layout that ships with tabard (`src/tabard/layouts`, a recipe per kind in
+`tabard help`), and Word and PowerPoint files from the same script. One journal's page is built in, an IEEE Transactions
+article ([`examples/showcase/journal-paper.py`](examples/showcase/journal-paper.py)).
+
 ## Why not LaTeX?
 
 Typst does the typesetting; tabard adds brand, charts, diagrams, checks, Office and HTML. Each tabard cell links to a script
-that runs; each other cell is checked against the maker's own documentation, quoted in
-[the comparison](docs/comparison.md).
+that runs; each other cell is checked against the maker's own documentation, quoted with its link in
+[the comparison](docs/comparison.md). ✅ supported, ⚠️ partly, ❌ not.
 
 | | tabard | Typst | LaTeX | Word |
 |---|---|---|---|---|
-| Maths | Typst's syntax, numbered `@eq:` references ([paper](examples/showcase/research-paper.py)) | its own maths syntax | amsmath | equation editor; UnicodeMath and partial LaTeX input |
-| Brand in one file | `tabard.toml` ([office](examples/showcase/office.py)) | templates are functions | classes and packages | themes and `.dotx` templates |
-| Charts | Altair, Vega-Lite, matplotlib in the brand ([paper](examples/showcase/research-paper.py)) | packages (CeTZ-plot, Lilaq) | pgfplots | Insert > Chart, editable data |
-| Animated diagrams | scenes to GIF or a player ([diagram](examples/showcase/animated-diagram.py)) | CeTZ, fletcher; Touying slides step | animate, beamer | SmartArt; PowerPoint animation |
-| Word and PowerPoint | `.docx` `.pptx` `.dotx` `.potx` ([office](examples/showcase/office.py)) | PDF, PNG, SVG, HTML only | via pandoc | native |
-| HTML | live charts, light and dark ([diagram](examples/showcase/animated-diagram.py)) | experimental | via tex4ht | not checked |
-| Journal templates | none: no journal class files | Typst Universe | arXiv's preferred format | PLOS ONE takes DOCX |
-| Install | `pip install` ([below](#install)) | binary or web app | TeX Live, 7+ GB | paid app |
+| Journal templates | ⚠️ ([IEEE Transactions](examples/showcase/journal-paper.py)) | ✅ | ✅ | ✅ |
+| One source for PDF, HTML, Word, PowerPoint | ✅ ([paper](examples/showcase/research-paper.py), [office](examples/showcase/office.py)) | ⚠️ | ⚠️ | ⚠️ |
+| Animated diagram GIFs | ✅ ([diagram](examples/showcase/animated-diagram.py)) | ⚠️ | ⚠️ | ⚠️ |
+| Charts from Python | ✅ ([paper](examples/showcase/research-paper.py)) | ⚠️ | ⚠️ | ⚠️ |
+| Equations in Word | ⚠️ ([paper](examples/showcase/research-paper.py)) | ❌ | ⚠️ | ✅ |
+| Citations from BibTeX | ✅ ([paper](examples/showcase/research-paper.py)) | ⚠️ | ✅ | ⚠️ |
+| Runs without a LaTeX install | ✅ ([install](#install)) | ✅ | ❌ | ✅ |
 
-Two limits, said up front: tabard does not read LaTeX maths syntax (equations are Typst's, `mat(1, 2; 3, 4)`), and it runs
-no journal class files. Office files keep figures as pictures, Word lays the pages out itself, and fonts are named, not
-embedded ([Office output](docs/guides/office.md)).
+What each ⚠️ means:
+
+- **Journal templates:** tabard has one, the page of an IEEE Transactions article; Typst, LaTeX and Word have templates for many journals.
+- **One source:** Typst writes PDF, PNG, SVG and an experimental HTML, no Word; LaTeX needs tex4ht and pandoc for HTML and Word;
+  Word saves PDF, and its HTML export is not checked here.
+- **Animated diagrams:** Typst steps reveals through slide packages and LaTeX through animate and beamer; PowerPoint animates
+  objects and saves a GIF; none lays out a diagram from code.
+- **Charts:** Typst, LaTeX and Word draw charts in their own packages or by hand, not from Python data code.
+- **Equations in Word:** tabard writes each as a picture with its source as the alt text, not an editable Word equation;
+  LaTeX's route is pandoc.
+- **Citations:** Typst reads BibLaTeX and Hayagriva files, not BibTeX as such; Word keeps its own source list and the page
+  does not mention BibTeX.
+
+Two limits, said up front: tabard does not read LaTeX maths syntax (equations are Typst's, `mat(1, 2; 3, 4)`), and it has
+one journal's page, not a library of them. Office files keep figures as pictures, Word lays the pages out itself, and fonts
+are named, not embedded ([Office output](docs/guides/office.md)).
+
+### Why tabard over LaTeX and plain Typst
+
+| What the makers' own pages say | What tabard does |
+|---|---|
+| LaTeX: a large document can outrun a hosted compiler's time limit | runs on your machine: no hosted limit |
+| LaTeX: packages clash over options (the TeX FAQ's "option clash") | no packages to combine: a brand is one `tabard.toml`, a document is Python calls |
+| LaTeX: load order matters (hyperref "comes last of your loaded packages") | no load order to get wrong |
+| LaTeX: a full install is 7+ GB | `pip install tabard`; Typst is inside, no dependency |
+| Typst: "features that Typst does not (yet) support", such as a mature plotting ecosystem | charts (Altair, Vega-Lite, matplotlib) and diagrams in the brand are built in |
+| Typst: HTML export is experimental; PDF, PNG, SVG and HTML only | HTML pages, Word and PowerPoint from one script |
+
+Sources for every row: [the comparison](docs/comparison.md#why-tabard-over-latex-and-plain-typst).
+
+### Built for developers and AI agents
+
+A document is a short Python script with typed calls: a wrong argument raises at once and names the allowed values, and
+`save()` returns what does not fit. One brand kit (`tabard.toml`: colours, fonts, spacing, logos) gives the same look to decks,
+reports, papers, letters, invoices, certificates, flyers, social posts and the Word and PowerPoint files
+([Brand kits](docs/design.md#brand-kits-one-theme-file-styles-everything)). For agents, see [For AI agents](#for-ai-agents).
 
 ## A research paper
 
