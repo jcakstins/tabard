@@ -119,6 +119,15 @@ centre), and on a slide the shorter column of a row sits at the same place in th
 caption. A display equation is the slide's focus: set at `[slide] equation-size` (the theme: the heading size), not the
 body's.
 
+**Citations and numbering are shared, by composition.** `Deck(..., bibliography=, citation_style=)` takes them as `Report`
+does, and `[@key]`, `label=`, `@fig:name` and `tb.references()` mean the same. No document type owns the logic and none
+inherits it: `refs` works on any sequence of blocks (`bibliography_of` reads the two arguments, `resolve` numbers,
+cites and lists), and a document type calls it. A `Report` hands it its flow; a `Deck` hands it every slide's blocks in
+order and puts the result back (`Slide.rewritten`) when it is laid out, so a slide is numbered in the deck. What a type
+adds is its own: a deck splits a `references()` slide into as many as its list needs (the slide's title is the heading;
+`resolve(titled=True)`), and refuses the footnote, `@sec:` and a citation in a title, notes or footer. A `Document`
+refuses all of it today (pages without a flow); giving it the same is a call to `resolve` and no new code in `refs`.
+
 ### Document: pages of their own
 
 ```python
@@ -1040,7 +1049,7 @@ internal.
 | describe | `diagram` | Diagrams as graphs, laid out and drawn in the brand | `Diagram`, `.add/.box/.link`, `.save`, `Diagram.from_mermaid`; is a `Figure` (imports `drawing`) | Node vocabulary, sizing, drawing, the levels a node opens, the live script, a Mermaid level's marks and icon packs |
 | describe | `mermaid` (below `diagram`) | Mermaid diagrams drawn by Mermaid in the brand | `config(source, brand, mode, medium, width_pt, height_pt, unit)`, `read(source) -> Read` (nodes, links), `render(source, brand, mode, medium, place, packs) -> Rendered`, `icons(source)`, `NODES` | The brand as Mermaid's config, the nodes per kind, ids numbered afresh, the drawing as one group in points |
 | describe | `source` (above `diagram`) | What `add` takes as blocks: Markdown cut at its pipe tables and ```` ```mermaid ```` fences | `as_blocks(item)` | Drawing a fence as a Mermaid diagram |
-| describe | `refs` (beside `source`) | What a report's text refers to: numbers on labelled equations, figures and tables, cross-references, citations and the bibliography, written out before any writer sees the blocks | `resolve(blocks, bibliography) -> blocks`, `Bibliography.load(file, style)`, `DEFAULT_STYLE` | Reading `[@key]` and `@eq:name`, numbering per kind, hayagriva through `engine.cite`, the style's runs as `Run`s |
+| describe | `refs` (beside `source`) | What a report's or a deck's text refers to: numbers on labelled equations, figures and tables, cross-references, citations and the bibliography, written out before any writer sees the blocks | `resolve(blocks, bibliography, titled=) -> blocks`, `bibliography_of(file, style)`, `Bibliography.load(file, style)`, `refuse`, `DEFAULT_STYLE` | Reading `[@key]` and `@eq:name`, numbering per kind, hayagriva through `engine.cite`, the style's runs as `Run`s |
 | describe | `blocks` | The content model: what a document can hold; input conversion (a string is Markdown, a chart a figure) | frozen block types and their functions; `as_block(item)`, `markdown_parts(text)` | Markdown parsing, validation |
 | describe | `charts` (below `blocks`) | Charts in the brand: Vega-Lite (Altair) and, the escape hatch, matplotlib | `chart(brand=None) -> (fig, ax)`; `as_figure(source) -> Figure \| None`; `VegaLite`, `Plot` (the figures) | The brand as Vega-Lite config and rcParams, the spec checks, sizing to the slot, the live script |
 | describe | `drawing` (below `charts`) | What a document draws | the `Figure` protocol (`draw(brand, mode, medium, width_pt, height_pt=None) -> Drawing`), `Drawing(svg, problems, scripts)` | — |
