@@ -686,3 +686,18 @@ def test_the_text_of_kit_art_carries_the_kit_font_it_is_set_in(tmp_path, page, l
     [piece] = ElementTree.fromstring(base64.b64decode(sheet)).iter(f"{SVG}image")  # noqa: S314  (our own output)
     drawn = base64.b64decode((piece.get("href") or "").removeprefix("data:image/svg+xml;base64,")).decode()
     assert set("Zqxjk") <= carried_letters(drawn, "Lexend")
+
+
+def test_the_text_of_an_svg_image_with_markers_is_set_in_the_page_font_it_carries(tmp_path, page, light_only_kit):
+    """With markers the image is drawn inline, so its text is the page's: the page's fonts must hold its letters."""
+    picture = tmp_path / "word.svg"
+    picture.write_text(WORDMARK, encoding="utf-8")
+    report = tb.Report("Ships", brand=light_only_kit(tmp_path / "kit"))
+    report.add(tb.image(picture, alt="A word", markers=[tb.marker(x=0.5, y=0.5, label="1", note="Middle")]))
+    assert report.save(tmp_path / "r.html") == []
+    saved = page(tmp_path / "r.html")
+    assert ["".join(text.itertext()) for text in saved.all(f"{SVG}text") if "Zqxjk" in "".join(text.itertext())] == [
+        "Zqxjk"
+    ]
+    fonts = re.findall(r"url\(data:font/woff2;base64,([^)]+)\)", saved.css)
+    assert set("Zqxjk") <= set().union(*(set(font_characters(base64.b64decode(font))) for font in fonts))
