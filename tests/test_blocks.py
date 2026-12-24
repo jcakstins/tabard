@@ -5,6 +5,7 @@ Expected Markdown models are written by hand from the CommonMark rules, never pr
 """
 
 import dataclasses
+from pathlib import Path
 
 import pytest
 
@@ -225,6 +226,63 @@ def test_columns_turn_strings_and_figures_into_blocks():
     drawing = Box()
     made = tb.columns("Left *side*", drawing, tb.metric("1", "a"))
     assert made == Columns((text(Run("Left "), Run("side", emphasis=True)), FigureBlock(drawing), Metric("1", "a")))
+
+
+def annotated_blocks(
+    photo: Path,
+) -> tuple[
+    tb.Note,
+    tb.Metric,
+    tb.Metrics,
+    tb.Card,
+    tb.Table,
+    tb.Cell,
+    tb.FigureBlock,
+    tb.Image,
+    tb.Columns,
+    tb.Equation,
+    tb.References,
+    tb.PageBreak,
+]:
+    """A caller's helper, annotated with the exported types: mypy fails this file when `tabard` lacks one or a `tb.*`
+    function returns another type."""
+    keep = tb.metric("1", "a")
+    return (
+        tb.note("text"),
+        keep,
+        tb.metrics(keep),
+        tb.card("Keep", "text"),
+        tb.table([{"a": "1"}]),
+        tb.cell("1"),
+        tb.figure(Box()),
+        tb.image(photo, alt="The team"),
+        tb.columns("one", "two"),
+        tb.equation("x^2"),
+        tb.references(),
+        tb.page_break(),
+    )
+
+
+def test_each_block_function_returns_an_instance_of_the_type_tabard_exports(tmp_path):
+    photo = tmp_path / "team.png"
+    photo.write_bytes(b"\x89PNG")
+    exported = (
+        tb.Note,
+        tb.Metric,
+        tb.Metrics,
+        tb.Card,
+        tb.Table,
+        tb.Cell,
+        tb.FigureBlock,
+        tb.Image,
+        tb.Columns,
+        tb.Equation,
+        tb.References,
+        tb.PageBreak,
+    )
+    made = annotated_blocks(photo)
+    assert [type(block) for block in made] == list(exported)
+    assert {kind.__name__ for kind in exported} <= set(tb.__all__)
 
 
 @pytest.mark.parametrize(

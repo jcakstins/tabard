@@ -7,6 +7,7 @@ The release workflow writes each release's section from the Conventional Commits
 
 ### Added
 
+- blocks: the types the block functions return are exported for annotations (`tb.Metrics`, `tb.Note`, `tb.Table`, `tb.Cell`, `tb.Card`, `tb.Columns`, `tb.FigureBlock`, `tb.Image`, `tb.Equation`, `tb.References`, `tb.PageBreak`, `tb.Metric`); build one through its `tb.*` function
 - layouts: a slide layout's title, text, metrics and deck areas take `weight`, as a page layout's areas do (default: `[text] heading-weight` in the heading font, else 400), and its `body` area takes `size`, the size of its text items (default: the kit's text size), in PDF, PNG, SVG, HTML and PowerPoint
 - charts: a matplotlib figure with two texts, or a text and a legend, drawn over each other is a problem naming both (`two texts overlap`); tick labels are checked against other texts, not each other, and a line over a text is not checked
 - cli: `tabard example two-column-paper` and `tabard example equations`, two short starters (a journal paper in two columns with a wide table; inline, display, matrix, cases and aligned maths), tested with `paper` as scripts that run as printed

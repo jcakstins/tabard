@@ -472,7 +472,8 @@ def _cited(part: str) -> tuple[str, str | None]:
 
 @dataclass(frozen=True)
 class Note:
-    """A note set apart from the text: `kind` says what it is (info, success, warning, danger)."""
+    """A note set apart from the text: `kind` says what it is (info, success, warning, danger). Make one with
+    `tb.note`; this type is for annotations."""
 
     body: Text  # noqa: V107
     kind: str = "info"
@@ -501,7 +502,8 @@ def note(text: str, kind: str = "info", title: str | None = None) -> Note:
 
 @dataclass(frozen=True)
 class Metric:
-    """One number worth seeing at a glance: its `value` as shown, what it measures, and how it changed."""
+    """One number worth seeing at a glance: its `value` as shown, what it measures, and how it changed. Make one with
+    `tb.metric`; this type is for annotations."""
 
     value: str
     label: str
@@ -524,7 +526,7 @@ def metric(value: str, label: str, change: str | None = None) -> Metric:
 
 @dataclass(frozen=True)
 class Metrics:
-    """A row of metrics."""
+    """A row of metrics. Make one with `tb.metrics`; this type is for annotations."""
 
     items: tuple[Metric, ...]
 
@@ -551,7 +553,7 @@ def metrics(*items: Metric) -> Metrics:
 
 @dataclass(frozen=True)
 class Card:
-    """A titled box of text, one of a few side by side."""
+    """A titled box of text, one of a few side by side. Make one with `tb.card`; this type is for annotations."""
 
     title: str
     body: Text  # noqa: V107
@@ -573,7 +575,8 @@ def card(title: str, text: str) -> Card:
 
 @dataclass(frozen=True)
 class Table:
-    """A table: column names, rows of cell text (each as long as `columns`), and an optional caption."""
+    """A table: column names, rows of cell text (each as long as `columns`), and an optional caption. Make one with
+    `tb.table`; this type is for annotations."""
 
     columns: tuple[str, ...]
     rows: tuple[tuple[str, ...], ...]
@@ -597,7 +600,8 @@ Tone = Literal["accent", "muted", "success", "warning", "danger"]
 
 class Cell(str):
     """A table cell's text with a tone, a strength and, for a Markdown cell, its runs: a `str`, so it reads, sorts and
-    aligns as its text (a Markdown cell's, without the marks)."""
+    aligns as its text (a Markdown cell's, without the marks). Make one with `tb.cell`; this type is for
+    annotations."""
 
     tone: Tone | None
     strong: bool
@@ -739,7 +743,8 @@ def _keys(row: object) -> object:
 
 @dataclass(frozen=True)
 class FigureBlock:
-    """A figure placed in a document, with an optional caption."""
+    """A figure placed in a document, with an optional caption. Make one with `tb.figure`; this type is for
+    annotations."""
 
     source: Figure
     caption: str | None = None
@@ -796,7 +801,7 @@ def _figure(source: object, caption: str | None = None) -> Figure | None:
 
 @dataclass(frozen=True)
 class Image:
-    """An image file with the text that stands in for it."""
+    """An image file with the text that stands in for it. Make one with `tb.image`; this type is for annotations."""
 
     path: Path
     alt: str
@@ -834,7 +839,7 @@ def image(
 
 @dataclass(frozen=True)
 class Columns:
-    """Blocks side by side, one per column."""
+    """Blocks side by side, one per column. Make one with `tb.columns`; this type is for annotations."""
 
     items: "tuple[Block, ...]"
     shares: tuple[float, ...] | None = None
@@ -866,7 +871,8 @@ def columns(*items: "Block | Figure | Chart | str") -> Columns:
 @dataclass(frozen=True)
 class Equation:
     """A display equation, on a line of its own: `source` in Typst math syntax, `label` its label (`eq:vm`) when it is
-    numbered, `number` which one it is (set when a report numbers its equations)."""
+    numbered, `number` which one it is (set when a report numbers its equations). Make one with `tb.equation`; this
+    type is for annotations."""
 
     source: str
     label: str | None = None
@@ -915,7 +921,8 @@ def equation(source: str, *, label: str | None = None, wide: bool = False) -> Eq
 
 @dataclass(frozen=True)
 class References:
-    """The bibliography of what a report cites, as its citation style sets it, under `heading`."""
+    """The bibliography of what a report cites, as its citation style sets it, under `heading`. Make one with
+    `tb.references`; this type is for annotations."""
 
     heading: str | None
 
@@ -948,7 +955,8 @@ def _label(label: str | None, kind: str) -> str | None:
 
 @dataclass(frozen=True)
 class PageBreak:
-    """The end of a report's page: what follows starts the next."""
+    """The end of a report's page: what follows starts the next. Make one with `tb.page_break`; this type is for
+    annotations."""
 
 
 def page_break() -> PageBreak:

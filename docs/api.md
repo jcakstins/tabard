@@ -117,6 +117,15 @@ What a document takes besides Markdown strings. Each function returns a block to
 | `references(*, heading="References")` | the heading of the bibliography of what the report cites | a bibliography | `InvalidError`: blank `heading` |
 | `page_break()` | nothing | a page break | none |
 
+The types these functions return are exported for annotations, such as `def summary_row() -> tb.Metrics`: `Metric`,
+`Metrics`, `Note`, `Table`, `Cell`, `Card`, `Columns`, `FigureBlock` (what `figure` returns), `Image`, `Equation`,
+`References` and `PageBreak`. Make a block through its function above, never by calling the type.
+
+Read-only members beyond the arguments of the functions: `Table.numeric` (whether each column holds numbers, so it aligns
+right), `Cell.runs` (a Markdown cell's styled runs, `None` for plain text), `Columns.shares` (each column's share of the
+width, `None` for equal), `Equation.number` (which equation it is, once a report numbers them) and `Equation.tag` (the
+`(1)` beside it, `None` without a number).
+
 ```python
 import tabard as tb
 
