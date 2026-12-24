@@ -55,6 +55,7 @@ from ..blocks import (
 )
 from ..brand import RASTERS, ROLES, SPACES, STYLES, Brand
 from ..drawing import SVG, DataTable, as_csv, prefixed, still
+from ..icons import GRID, STROKE, lucide
 from ..webfonts import Fonts, drawn_faces, fallbacks, font_faces, generic, quoted
 
 __all__ = [
@@ -64,6 +65,7 @@ __all__ = [
     "data_uri",
     "download",
     "head",
+    "icon",
     "inline_svg",
     "named_families",
     "scripts",
@@ -129,6 +131,23 @@ def asset(name: str) -> str:
         Its text.
     """
     return (ASSETS / name).read_text(encoding="utf-8")
+
+
+def icon(name: str) -> str:
+    """Lucide icon `name` as an inline `<svg>` a button holds: stroked in the text's colour (`currentColor`), sized in
+    ems by the stylesheet, and out of the accessibility tree (the button carries the name).
+
+    Returns:
+        The element, as markup.
+    """
+    shapes = "".join(
+        f"<{tag} " + " ".join(f'{key}="{html.escape(value)}"' for key, value in attributes.items()) + "/>"
+        for tag, attributes in lucide()[name]
+    )
+    return (
+        f'<svg viewBox="0 0 {GRID} {GRID}" fill="none" stroke="currentColor" stroke-width="{STROKE}" '
+        f'stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">{shapes}</svg>'
+    )
 
 
 def data_uri(media_type: str, content: bytes) -> str:

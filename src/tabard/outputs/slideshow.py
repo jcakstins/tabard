@@ -12,6 +12,7 @@ Dependency direction: the write layer, beside `paged` and `web`. It imports `htm
 import html
 import xml.etree.ElementTree as ElementTree
 from collections.abc import Sequence
+from dataclasses import dataclass
 from pathlib import Path
 
 from ..blocks import POINTS_PER_MM, FigureBlock, Front, Image, Slide, top_level
@@ -19,9 +20,49 @@ from ..brand import Brand
 from ..pages import lay_out_deck
 from ..problems import Problem
 from ..webfonts import Fonts, fallbacks, uncovered_in
-from .html import Markup, asset, data_table, head, inline_svg, scripts, shared_svg, stylesheet, svg_text
+from .html import Markup, asset, data_table, head, icon, inline_svg, scripts, shared_svg, stylesheet, svg_text
 
 __all__ = ["write"]
+
+
+@dataclass(frozen=True)
+class Control:
+    """One button of the control bar: what it does (`data-action`, which `slideshow.js` runs), its Lucide icon, its name
+    (the button's `aria-label`) and its key, as a tooltip shows it (`key`) and as the page's script and screen readers
+    name it (`shortcut`, `aria-keyshortcuts`: the script binds exactly this key). A `toggle` is a button that is
+    pressed or not (`aria-pressed`)."""
+
+    action: str
+    icon: str
+    label: str
+    key: str
+    shortcut: str
+    toggle: bool = False
+
+    def markup(self) -> str:
+        """The button: an icon, named for a screen reader and, with its key, in a tooltip.
+
+        Returns:
+            The element, as markup.
+        """
+        label, key = _escape(self.label), _escape(self.key)
+        pressed = ' aria-pressed="false"' if self.toggle else ""
+        return (
+            f'<button type="button" data-action="{self.action}" aria-label="{label}" title="{label} ({key})" '
+            f'aria-keyshortcuts="{self.shortcut}"{pressed}>{icon(self.icon)}</button>'
+        )
+
+
+FIRST = Control("first", "skip-back", "First slide", "Home", "Home")
+PREVIOUS = Control("previous", "chevron-left", "Previous slide", "\u2190", "ArrowLeft")
+NEXT = Control("next", "chevron-right", "Next slide", "\u2192", "ArrowRight")
+OVERVIEW = Control("overview", "layout-grid", "All slides", "O", "O", toggle=True)
+NOTES = Control("notes", "file-text", "Speaker notes", "N", "N", toggle=True)
+MODE = Control("mode", "moon", "Dark mode", "D", "D", toggle=True)
+FULL = Control("full", "maximize", "Full screen", "F", "F", toggle=True)
+"""The control bar's buttons, left to right as `write` lays them out: to the first slide, back, the slide's number
+(text), on, the overview of every slide; then the speaker's notes, the dark mode (where the brand has one)
+and full screen."""
 
 
 def write(
@@ -78,22 +119,20 @@ def write(
         sections.append(
             f'<section class="slide" aria-roledescription="slide" aria-label="{number} of {len(slides)}">'
             f'<div class="stage"><div class="frame" aria-hidden="true">{frames}</div></div>'
+            f'<button type="button" class="pick" data-slide="{number}" '
+            f'aria-label="Slide {number}: {_escape(entry.title)}"></button>'
             f'<div class="copy">{_copy(entry, markup)}</div>{notes}</section>'
         )
     rise = brand.style("motion").rise * POINTS_PER_MM / height * 100
-    switch = (
-        '<button type="button" data-action="mode" aria-pressed="false">Dark mode</button>' if len(modes) > 1 else ""
-    )
+    switch = MODE.markup() if len(modes) > 1 else ""
     body = (
         f"<body>{shared_svg(shared)}"
         f'<main class="deck"><h1 class="copy">{_escape(front.title)}</h1>{"".join(sections)}</main>'
         '<nav class="controls" aria-label="Slides">'
-        '<button type="button" data-action="previous">Previous</button>'
+        f"{FIRST.markup()}{PREVIOUS.markup()}"
         f'<span data-count aria-live="polite">1 / {len(slides)}</span>'
-        '<button type="button" data-action="next">Next</button>'
-        '<button type="button" data-action="notes" aria-pressed="false">Notes</button>'
-        f"{switch}"
-        '<button type="button" data-action="full">Full screen</button>'
+        f"{NEXT.markup()}{OVERVIEW.markup()}"
+        f"{NOTES.markup()}{switch}{FULL.markup()}"
         f"</nav><script>{asset('mode.js')}</script><script>{asset('slideshow.js')}</script>"
         f"{scripts(script for pages in layers.values() for script in pages.scripts)}</body>"
     )

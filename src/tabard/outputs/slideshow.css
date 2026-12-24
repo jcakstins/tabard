@@ -77,19 +77,24 @@ body {
 .notes > :last-child { margin-bottom: 0; }
 .notes p, .notes ul, .notes ol { margin: 0 0 calc(var(--space-gap) * var(--rem)); }
 
+/* The control bar: quiet icons in the running text's colour, the slide's number between them; the buttons that change
+   the view (notes, mode, full screen) set apart at its end. An icon is 1.5 ems of the bar's text; a button's room round
+   it is a cell. */
 .controls {
   display: flex;
   flex-wrap: wrap;
   justify-content: center;
   align-items: center;
-  gap: calc(var(--space-gap) * var(--rem));
+  gap: calc(var(--space-cell) * var(--rem));
   padding: calc(var(--space-cell) * var(--rem)) calc(var(--space-gap) * var(--rem));
   color: var(--running-text);
   font-size: calc(var(--running-size) * var(--rem));
   font-variant-numeric: tabular-nums;
 }
 .controls button {
-  padding: calc(var(--space-cell) * var(--rem)) calc(var(--space-gap) * var(--rem));
+  display: grid;
+  place-items: center;
+  padding: calc(var(--space-cell) * var(--rem));
   border: calc(var(--space-rule) * var(--rem)) solid transparent;
   border-radius: calc(var(--space-radius) * var(--rem));
   background: none;
@@ -97,5 +102,35 @@ body {
   font: inherit;
   cursor: pointer;
 }
-.controls button:hover { border-color: var(--color-border-strong); color: var(--text-color); }
+.controls svg { display: block; width: 1.5em; height: 1.5em; }
+.controls [data-count] { min-width: 5em; text-align: center; }
+.controls [data-action="notes"] { margin-inline-start: calc(var(--space-gap) * var(--rem)); }
+.controls button:hover { color: var(--text-color); background: var(--color-sunken); }
 .controls button[aria-pressed="true"] { background: var(--color-sunken); color: var(--text-color); }
+
+/* The overview: every slide at once, small, in rows; each has a button over it that opens it. */
+.pick { display: none; }
+:root[data-overview] .deck {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 16em), 1fr));
+  align-content: start;
+  gap: calc(var(--space-gap) * var(--rem));
+  padding: calc(var(--space-gap) * var(--rem));
+  overflow: auto;
+}
+:root[data-overview] .slide { display: block; position: relative; height: auto; }
+:root[data-overview] .stage { aspect-ratio: var(--slide-width) / var(--slide-height); outline: calc(var(--space-rule) * var(--rem)) solid var(--color-border); }
+:root[data-overview] .copy, :root[data-overview] .notes { display: none; }
+:root[data-overview] .slide .layer:not(.ground) { animation: none; }
+:root[data-overview] .pick {
+  display: block;
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  border: calc(var(--space-rule) * var(--rem) * 2) solid transparent;
+  border-radius: calc(var(--space-radius) * var(--rem));
+  background: none;
+  cursor: pointer;
+}
+:root[data-overview] .pick:hover { border-color: var(--color-border-strong); }
+:root[data-overview] .pick[aria-current] { border-color: var(--text-color); }
