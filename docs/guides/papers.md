@@ -31,6 +31,53 @@ print(paper.save("paper.pdf", "paper.png", "paper.html", "paper.docx") or "no pr
 `tabard example two-column-paper` (a journal paper in two columns, a wide table across both) and
 `tabard example equations` (inline, display, matrix, cases and aligned maths, with `@eq:` references).
 
+## A journal's page: IEEE Transactions
+
+`brand="journal-ieee"` is the page of an IEEE Transactions article: no look of its own, the layout the publisher's LaTeX
+class and instructions fix. A script: `examples/showcase/journal-paper.py`.
+
+```python
+from pathlib import Path
+
+import tabard as tb
+
+Path("refs.bib").write_text(
+    "@article{vale2021, author = {Vale, I.}, title = {A power law for creep},"
+    " journaltitle = {Journal of Examples}, volume = {12}, pages = {101--118}, date = {2021}}\n",
+    encoding="utf-8",
+)
+paper = tb.Report("A Journal Paper", author="I. Vale", brand="journal-ieee", bibliography="refs.bib", section_numbers=True)
+paper.summary("## Abstract", "A power law fits the tests [@vale2021].")
+paper.add("## Introduction", "Creep follows a power law [@vale2021].", tb.references())
+print(paper.save("journal.pdf") or "no problems")
+```
+
+The kit sets US Letter, ten-point text in STIX Two (the Times-like faces of IEEE's own journals), two columns, black on
+white, and the title on the paper with the abstract across the page. Citations are the Report's default style, `ieee`
+(`[1]`). `tests/test_journals.py` builds a paper and checks each rule on the PDF, against IEEE's numbers in picas (1 pc =
+12 pt):
+
+| Rule | Source | Checked |
+|---|---|---|
+| US Letter, 8.5 x 11 in | IEEEtran.cls: `\DeclareOption{letterpaper}{\setlength{\paperwidth}{8.5in}...{11in}}`, the default of `\ExecuteOptions{letterpaper,10pt,twocolumn,oneside,final,journal}` | every page is 612 x 792 pt |
+| 10 pt text | the same `\ExecuteOptions` line | the commonest glyph size of a body page is 10 pt |
+| two columns, each "3.5 inches / 88 mm / 21 picas" wide | "Most charts, graphs, and tables are one column wide (3.5 inches / 88 mm / 21 picas) or page wide (7.16 inches / 181 millimeters / 43 picas)" (the template's instructions) | no word crosses the page's middle; each column's edges sit at 21 pc |
+| text 43 pc wide, centred, columns 1 pc apart | IEEEtran.cls: `\columnsep 1pc`, `\textwidth 43pc   % 2 x 21pc + 1pc`, `\IEEEsetsidemargin{c}{0pt}` | the left edge is at (612 - 516) / 2 pt, the right column starts 264 pt from it and ends at 564 pt |
+| "The reference numbers are on the line, enclosed in square brackets." | the template's instructions, References | the text cites `[1]`, no author-year; the list is numbered `[1]`, `[2]` |
+
+Sources: IEEEtran.cls V1.8b, <https://ctan.org/pkg/ieeetran> (the class IEEE's authors use for Transactions); "Preparation of
+Articles for IEEE TRANSACTIONS and JOURNALS", the template's instructions (a society's copy of the Word template:
+<https://sscs.ieee.org/images/files/Transactions-template-and-instructions-on-how-to-create-your-article-formatted_4.pdf>).
+Checked on 2026-12-24. IEEE publishes no page margins or body size outside its template files, so the kit takes them from
+IEEEtran.
+
+The title and the abstract run across the page above the columns (`Report.summary`); no IEEE source here fixes that, and
+the test checks that a line of the abstract is wider than a column.
+
+Not matched: IEEE's roman-numeral, small-capital headings (headings are numbered "1", "2.1" in bold), its bold abstract
+and index terms, the journal's running head, and the IEEE logo and name marks (none is used). A submission is checked by
+the journal, not by this page: confirm its current requirements before you send one.
+
 ## Equations
 
 The syntax is [Typst's math](https://typst.app/docs/reference/math): `sigma_(e q)` (a subscript of two letters is

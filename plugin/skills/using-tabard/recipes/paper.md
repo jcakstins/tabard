@@ -72,6 +72,8 @@ print(paper.save("paper.pdf", "paper.png", "paper.html", "paper.docx") or "no pr
   `tb.table` or `tb.equation` spans both (a journal's "figure*"), placed at the top or foot of a page. A table too wide
   for a column, or an equation too long for one, is a problem: make it `wide`. In Word the columns are sections, in HTML CSS
   columns on a wide screen and one on a phone; a deck has none.
+- An IEEE Transactions page: `tb.Report(..., brand="journal-ieee", bibliography=..., section_numbers=True)` (US Letter, 10 pt, two
+  columns of 3.5 in, `[1]` citations; `examples/showcase/journal-paper.py`). No other journal is built in.
 - Footnotes: `Text.[^1]` in a string and `[^1]: the note` in the same string (a mark with no definition stays text; a note is
   paragraphs only, with maths, citations and `@` references in it). PDF sets it at the page foot, Word has real footnotes, HTML
   a list at the end with links back; a deck or document raises `InvalidError`.

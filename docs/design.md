@@ -732,13 +732,14 @@ for each problem, the key, the value, the allowed values and the closest one:
 - The kit's slide layouts ("Layouts", below).
 
 **The built-in themes**, in every install, each a kit folder in `src/tabard/kits/<name>` (`tabard.toml`, fonts with
-their licences, `layouts/`, `assets/`): `tabard` (the default), `altmatt`, `larchmere`, `moraine` and `sunmoth`. Chosen by
+their licences, `layouts/`, `assets/`): `tabard` (the default), `altmatt`, `larchmere`, `moraine`, `sunmoth` and `journal-ieee`. Chosen by
 name (`brand="larchmere"`); `tabard brand init <dir> --from <name>` copies one to start a kit. All are made up, with
-OFL fonts and no logo. `tabard` is cool paper, ink text and an ink primary, a red secondary kept small (thin accents,
+OFL fonts and no logo, but `journal-ieee`: a page, not a look (US Letter, ten-point STIX Two, two columns of 21 pc, black on white), set as
+IEEE's own LaTeX class sets an IEEE Transactions article, each rule quoted and tested in `docs/guides/papers.md`; it uses no IEEE logo or mark. `tabard` is cool paper, ink text and an ink primary, a red secondary kept small (thin accents,
 links, rules, highlighted diagram paths; never a fill: it sits close to the status red, so a danger note also names its
 kind in a word), standard status colours and a five-colour data palette; Figtree and IBM Plex Mono. Its file holds every
 default a kit leaves out, so changing one of its values restyles each kit that leaves that value out. Light only:
-`altmatt` and `larchmere`; light and dark: `moraine`, `sunmoth` and `tabard`.
+`altmatt`, `larchmere` and `journal-ieee`; light and dark: `moraine`, `sunmoth` and `tabard`.
 
 **Where a kit comes from.** tabard is open source; another company's or product's brand is not, so none lives in this
 repository or the package. A kit is chosen in this order:

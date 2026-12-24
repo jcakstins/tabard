@@ -1,0 +1,88 @@
+# journal-ieee, a built-in theme: the page of an IEEE Transactions article, as the publisher's LaTeX class IEEEtran
+# (journal option) sets it, and its instructions "Preparation of Articles for IEEE Transactions and Journals" describe.
+# US Letter, ten-point Times-like text (STIX Two), two columns of 3.5 in with a 1 pc gutter, a title block and an abstract
+# across the page, black on white, no brand colour. Use it with `tb.Report(..., brand="journal-ieee",
+# section_numbers=True, bibliography=...)`: the citation style is the Report's default, `ieee`, numbered "[1]".
+#
+# Sources (docs/guides/journals.md quotes each rule it keeps):
+#   IEEEtran.cls V1.8b <https://ctan.org/pkg/ieeetran>: `\ExecuteOptions{letterpaper,10pt,twocolumn,oneside,final,journal}`,
+#   `\columnsep 1pc`, `\textwidth 43pc % 2 x 21pc + 1pc`, side margins centred.
+#   IEEE Transactions template instructions: "one column wide (3.5 inches / 88 mm / 21 picas) or page wide (7.16 inches /
+#   181 millimeters / 43 picas)".
+# No IEEE logo or mark is used. Fonts: STIX Two, SIL Open Font License 1.1 (fonts/OFL-STIXTwo.txt). Light only.
+name = "journal-ieee"
+
+[colors.light]
+background = "#FFFFFF"
+surface = "#FFFFFF"
+sunken = "#F2F2F2"
+border = "#BFBFBF"
+border-strong = "#000000"
+text = "#000000"
+text-muted = "#404040"
+primary = "#000000"
+secondary = "#000000"
+series = ["#000000", "#555555", "#999999", "#1F5FB8"]
+
+[fonts]
+heading = [
+    "fonts/STIXTwoText-Regular.otf",
+    "fonts/STIXTwoText-Italic.otf",
+    "fonts/STIXTwoText-Bold.otf",
+    "fonts/STIXTwoText-BoldItalic.otf",
+]
+body = [
+    "fonts/STIXTwoText-Regular.otf",
+    "fonts/STIXTwoText-Italic.otf",
+    "fonts/STIXTwoText-Bold.otf",
+    "fonts/STIXTwoText-BoldItalic.otf",
+]
+math = "fonts/STIXTwoMath-Regular.otf"
+
+[type]
+ratio = 1.2
+
+[type.steps]
+title = 5                # 24.9 pt over 10 pt text
+heading = 0              # a heading is the text's size, in bold
+
+[type.page]
+base = 10                # IEEEtran's 10pt option
+minimum = 7
+
+[space.page]
+margin = 16.9333         # (8.5 in - 43 pc) / 2: the text is 43 pc wide, centred
+gap = 3
+section = 6
+pad = 3
+cell = 1.5
+radius = 0
+rule = 0.25
+
+[page]
+paper = "us-letter"
+title = "plain"
+running = "quiet"
+columns = 2
+gutter = 4.2333          # 1 pc, IEEEtran's \columnsep
+
+[text]
+heading-weight = 700
+strong-weight = 700
+line-spacing = 0.52
+heading-line-spacing = 0.2
+rule = "text"
+
+[quote]
+color = "text"
+rule = "none"
+
+[table]
+header = "background"
+header-weight = 700
+
+[cover]                  # the title block, on the paper: the title at 24 pt, no rule, no band
+title-size = "title"
+subtitle-size = "heading"
+title-weight = 700
+rule = "none"
