@@ -1173,6 +1173,16 @@ A paper needs equations, a bibliography and "see Eq. (1)". Decided:
   after a year-only date, so the core carries its own copy in place of the archive's (`crates/core/styles`, CC-BY-SA like
   the original, the two changes noted at the head of each file); `ama` is a name for `american-medical-association`. Tests compare each style's in-text citation and entry with strings written by hand
   from the style's guide over a hand-built `.bib`; the CSL display options (hanging indent, margin) are ignored.
+- **A numbered reference list sets its numbers in one column.** The text of entry 1 and entry 10 started at different places
+  (the text followed its number). Each writer would have needed the list's widest number, which Typst, CSS, Word and PowerPoint
+  each measure differently, so `refs.resolve` measures it once, as Typst shapes it in the brand's body font (`engine.measure`),
+  and puts it on every entry as `Paragraph.column`, in ems of the entry's text, with a gap of `ENTRY_GAP`: Typst boxes the
+  number in it, HTML sets the number inline-block and the paragraph's `--hang` to it, Word and PowerPoint set an indent and a
+  tab stop at it. A column fixed in ems (the old 2.5, enough for "[99]") is wide for "[1]" and short for a long label. A
+  numbered entry always hangs: a label column with later lines under the number is no layout any style asks for, so
+  `[references] hanging` is left to entries with no number. `resolve` takes the brand for the font, so the content model
+  holds a width a writer cannot get wrong; a browser's fallback font moves the text by a fraction of a point, the box's
+  width being fixed.
 - **A `.csl` file is checked before hayagriva reads it.** hayagriva's CSL reader (citationberg 0.7.0) is on quick-xml 0.38,
   which takes time quadratic in a tag's attributes (RUSTSEC-2026-0194) and memory in its namespace declarations
   (RUSTSEC-2026-0195); 0.41 fixes both and no citationberg release accepts it (its `main` does, unreleased). A style file is the

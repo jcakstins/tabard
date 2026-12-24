@@ -151,14 +151,16 @@ blockquote {
   font-weight: var(--quote-weight);
   color: var(--quote-color);
 }
-/* the reference list (`[references]`): its size; the number in its colour; hanging, the lines after the first under the text */
+/* the reference list (`[references]`): its size; the number in its colour. A numbered entry sets `--hang` itself: the width
+   of its list's widest number, its text starting there and its later lines too; an entry with no number hangs its later
+   lines by `--entry-hang`, when the kit says hanging */
 p.entry {
-  --hang: calc(var(--entry-hang) * 1em);
+  --hang: calc(var(--references-hanging) * var(--entry-hang) * 1em);
   font-size: calc(var(--references-size) * var(--rem));
-  padding-inline-start: calc(var(--references-hanging) * var(--hang));
-  text-indent: calc(var(--references-hanging) * -1 * var(--hang));
+  padding-inline-start: var(--hang);
+  text-indent: calc(-1 * var(--hang));
 }
-.entry-number { color: var(--references-number); display: inline-block; min-width: calc(var(--references-hanging) * (var(--hang) - 0.3em)); text-indent: 0; }
+.entry-number { color: var(--references-number); display: inline-block; width: var(--hang); text-indent: 0; }
 hr { border: 0; border-top: calc(var(--space-rule) * var(--rem)) solid var(--text-rule); }
 code { font-family: var(--font-mono); font-size: calc(var(--code-size) * var(--rem)); color: var(--code-color); }
 pre {

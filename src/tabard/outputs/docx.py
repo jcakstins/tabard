@@ -586,8 +586,8 @@ class _Report:
         shift = self.indent(indent + side, side)
         for index, item in enumerate(items):
             match item:
-                case Paragraph(runs, entry) if entry is not None:
-                    found.append(self.entry(runs, entry, before=before, over=over, side=side))
+                case Paragraph(runs, entry, column) if entry is not None:
+                    found.append(self.entry(runs, entry, column, before=before, over=over, side=side))
                 case Paragraph(runs):
                     keep = WITH_NEXT * (index < len(kept) and kept[index])
                     found.append(
@@ -624,29 +624,30 @@ class _Report:
         return f'<w:ind w:left="{_twips(left)}"{out}/>'
 
     def entry(
-        self, runs: Iterable[Run], number: Sequence[Run], *, before: float, over: float | None, side: float = 0
+        self,
+        runs: Iterable[Run],
+        number: Sequence[Run],
+        column: float,
+        *,
+        before: float,
+        over: float | None,
+        side: float = 0,
     ) -> str:
-        """An entry of the reference list in the Bibliography style (`[references]`): its `number` in the number's
-        colour, a tab, then its `runs`; a style with no number (author-date) has the text alone.
+        """An entry of the reference list in the Bibliography style (`[references]`): a numbered entry has its `number`
+        in the number's colour, a tab stop and its `runs` after it, `column` ems of the entry's text from the left, the
+        lines after the first starting there too, as every entry of its list; a style with no number (author-date) has
+        the text alone, hanging by `ENTRY_HANG` when the kit says so.
 
         Returns:
             The `w:p`.
         """
         refs, named = self.brand.style("references", self.mode, "page"), self.named["Bibliography"]
         marked = replace(named.look, color=refs.number)
-        stop = (
-            f'<w:tabs><w:tab w:val="left" w:pos="{_twips(refs.size * ENTRY_HANG)}"/></w:tabs>' if refs.hanging else ""
-        )
-        hang = refs.size * ENTRY_HANG if refs.hanging else 0
-        place = self.indent(side + hang, side, hang) if side else ""
+        hang = refs.size * column if number else refs.size * ENTRY_HANG if refs.hanging else 0
+        stop = f'<w:tabs><w:tab w:val="left" w:pos="{_twips(side + hang)}"/></w:tabs>' if number else ""
+        place = self.indent(side + hang, side, hang) if side or number else ""
         label = "".join(self.run(run, marked, "Bibliography") for run in number)
-        gap = (
-            "<w:r><w:tab/></w:r>"
-            if number and refs.hanging
-            else '<w:r><w:t xml:space="preserve"> </w:t></w:r>'
-            if number
-            else ""
-        )
+        gap = "<w:r><w:tab/></w:r>" if number else ""
         words = "".join(self.run(run, named.look, "Bibliography") for run in runs)
         return self.paragraph(
             label + gap + words, named.look, before=before, over=over, extra=stop, later=place, name="Bibliography"

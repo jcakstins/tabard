@@ -33,21 +33,26 @@ print(paper.save("paper.pdf", "paper.png", "paper.html", "paper.docx") or "no pr
 
 ## The look of the reference list
 
-`tb.references()` is set at the body size with the text colour, the lines after the first under the number, unless the kit's
-`[references]` says otherwise. An academic kit sets it a step smaller with a hanging number:
+`tb.references()` is set at the body size with the text colour unless the kit's `[references]` says otherwise. An academic
+kit sets it a step smaller with a number in its colour:
 
 ```toml
 # references-section.toml  (a section of the kit's tabard.toml)
 [references]
 size = "caption"     # a type element: body, caption, ...
 number = "primary"   # the colour of the [1] (a colour role); the entry's text keeps the text colour
-hanging = true       # the lines after the first start under the text, not under the number
+hanging = true       # an entry with no number (author-date): its lines after the first start indented
 ```
 
 The values are checked when the kit loads, and a key a kit leaves out keeps the built-in theme's. PDF, PNG, SVG and HTML (of a report or a deck) and PowerPoint set
-the entries so; Word gets a `Bibliography` paragraph style with the same size and hanging indent, and the number in its
-colour. The number's column is 2.5 ems of the entry's text wide (`blocks.ENTRY_HANG`), enough for `[99]`. A style with no
-number (author-date) hangs by the same width.
+the entries so; Word gets a `Bibliography` paragraph style with the same size and the number in its colour.
+
+A numbered style (IEEE, Vancouver, AMA, Elsevier with titles) sets every number in a column as wide as the widest number of
+its list, `[12]` or `12.`, and a gap, as Word's bibliography and LaTeX's `thebibliography` do: every entry's text starts at
+one place, and its later lines start there too (`hanging` does not apply). It is measured in the body font when the
+references are written out, so a list of nine is narrower than a list of twelve, and every writer uses the one width (a tab
+stop in Word and PowerPoint). An entry with no number (author-date) starts at the margin, and hangs its later lines by 2.5
+ems of the entry's text (`blocks.ENTRY_HANG`) when `hanging` is true.
 
 ## A journal's page: IEEE Transactions
 

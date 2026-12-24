@@ -441,7 +441,8 @@ class ReferencesStyle:
     number: str = field(metadata=ROLE)
     """The colour of an entry's number or label (`[1]`); the entry's text keeps the text colour."""
     hanging: bool = field(metadata=FLAG)  # noqa: V107  (read by writers through Brand.style)
-    """Whether an entry's lines after the first start under its text, not under its number."""
+    """Whether the lines after the first of an entry with no number (author-date) start indented, by
+    `blocks.ENTRY_HANG`. A numbered entry always has its label column (`Paragraph.column`) and hangs under its text."""
     READABLE: ClassVar = (("number", "@background"),)
 
 

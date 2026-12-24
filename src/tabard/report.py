@@ -421,6 +421,7 @@ class Report:
         done = resolve(
             (*self._summary, *self._blocks),
             self._bibliography,
+            self._brand,
             section_numbers=self._section_numbers,
             summary=len(self._summary),
         )

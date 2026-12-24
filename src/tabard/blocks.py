@@ -101,8 +101,8 @@ NUMBER = re.compile(rf"{_SIGN}?{_CURRENCY}?\s?{_SIGN}?\d[\d,.\s]*[kKmM]?%?\s?{_C
 sign): a column of them aligns right, so its digits line up."""
 POINTS_PER_MM = 72 / 25.4
 ENTRY_HANG = 2.5
-"""The width, in ems of an entry's text, that a hanging reference-list entry sets its number in (`[references]
-hanging`): the lines after the first start there. Wide enough for "[99]"; every writer uses it."""
+"""The width, in ems of an entry's text, that the lines after the first of a hanging reference-list entry with no number
+(an author-date style, with `[references] hanging`) start in. A numbered entry's own column is `Paragraph.column`."""
 MARKERS = ("\u2022", "\u2013", "\u00b7")
 """The marker of a bullet at each depth of nesting, cycling: a bullet, an en dash, a middle dot. Every kit's text font
 draws them (Latin-1 and Windows-1252 hold all three; Typst's own second marker, \u2023, is in neither). A list's marker
@@ -193,10 +193,13 @@ class Run:
 class Paragraph:
     """A paragraph of runs. `entry` marks an entry of the reference list: its number or label (`[1]`; empty when the
     style has none), which the writers set in `[references]`'s look, `runs` being the entry's text; None for any other
-    paragraph."""
+    paragraph. `column` is a numbered entry's label column, in ems of the entry's text: as wide as the widest number of
+    its list and a gap, so every entry's text starts at one place and its later lines start there too; 0 for an entry
+    with no number and for any other paragraph."""
 
     runs: tuple[Run, ...]
     entry: tuple[Run, ...] | None = None  # noqa: V107
+    column: float = 0.0  # noqa: V107
 
 
 @dataclass(frozen=True)

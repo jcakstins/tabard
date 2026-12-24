@@ -217,7 +217,7 @@ rule = "secondary"       # a line down its left side in a role, or none
 [references]             # `references()`: its entries; a kit sets them smaller with a hanging number for an academic look
 size = "body"
 number = "text"          # the colour of the [n] or label; the entry's text is `text`
-hanging = false          # lines after the first under the text, not under the number
+hanging = false          # an entry with no number (author-date): lines after the first indented (a numbered one always hangs)
 
 [code]
 color = "text"

@@ -6,7 +6,8 @@ reader sees it, every labelled equation, figure and table (and, on request, ever
 counted, and `references()` turned into the bibliography. Writers get blocks that need nothing more: they never see a
 reference.
 
-Dependency direction: the describe layer, beside `source`. It imports `blocks`, `engine` and `errors`.
+Dependency direction: the describe layer, beside `source`. It imports `blocks`, `brand` (to measure a numbered list's
+labels), `engine` and `errors`.
 """
 
 import re
@@ -44,6 +45,7 @@ from .blocks import (
     caption_runs,
     top_level,
 )
+from .brand import Brand
 from .errors import CitationError, InvalidError, unknown
 
 __all__ = ["DEFAULT_STYLE", "Bibliography", "bibliography_of", "refuse", "refuse_shared_references", "resolve"]
@@ -60,6 +62,12 @@ CAPTION = {"fig": "Figure", "tbl": "Table"}
 """What a numbered caption starts with: "Figure 1. Mesh"."""
 HEADING_LEVEL = 2
 """The level of the bibliography's heading: that of a section of a paper."""
+ENTRY_GAP = 0.4
+"""The space, in ems of an entry's text, between the widest number of a numbered list and the text beside it."""
+MEASURED_SIZE = 100.0
+"""The size in points a label is measured at: its width in ems is the width in points over this."""
+REGULAR = 400
+"""The weight a label is measured at: a style's numbers are plain."""
 
 
 @dataclass(frozen=True)
@@ -128,6 +136,7 @@ def bibliography_of(
 def resolve(
     blocks: Sequence[Block],
     bibliography: Bibliography | None,
+    brand: Brand,
     *,
     section_numbers: bool = False,
     summary: int = 0,
@@ -135,7 +144,8 @@ def resolve(
 ) -> tuple[Block, ...]:
     """`blocks` with their references written out: numbers on labelled equations, figures and tables (a caption
     starts "Figure 1."), each `@eq:vm` as "Eq. (1)", each `[@key]` as the style sets it, `references()` as the
-    bibliography, footnotes counted in the order the text reaches them; with `section_numbers`, headings numbered
+    bibliography (a numbered list's label column measured in `brand`'s body font), footnotes counted in the order the
+    text reaches them; with `section_numbers`, headings numbered
     ("1", "1.1", counted from the top level) and each `@sec:method` as "Section 2"; the first `summary` blocks (a
     report's summary: its abstract) keep their headings as written; with `titled`, `references()` is the entries
     without its heading (a deck's slide is titled already).
@@ -163,7 +173,7 @@ def resolve(
     else:
         cited = None
     citations = iter(cited.citations) if cited else iter(())
-    rewrite = _Rewrite(numbers, sections, citations, cited, titled=titled)
+    rewrite = _Rewrite(numbers, sections, citations, cited, brand, titled=titled)
     return tuple(rewrite.block(block) for block in blocks)
 
 
@@ -397,10 +407,12 @@ class _Rewrite:
         sections: dict[str, str] | None,
         citations: Iterator[tuple[engine.Piece, ...]],
         cited: engine.Cited | None,
+        brand: Brand,
         *,
         titled: bool,
     ) -> None:
         self.titled = titled
+        self.brand = brand
         self.numbers = numbers
         self.sections = sections
         self.citations = citations
@@ -485,12 +497,28 @@ class _Rewrite:
 
     def bibliography(self, block: References) -> Text:
         assert self.cited is not None  # noqa: S101  (resolve cites before it rewrites a References)
+        labels = [tuple(_run(piece) for piece in label) for _, label, _ in self.cited.references]
+        column = _column(self.brand, labels)
         entries = tuple(
-            Paragraph(tuple(_run(p) for p in body), entry=tuple(_run(piece) for piece in label))
-            for _, label, body in self.cited.references
+            Paragraph(tuple(_run(p) for p in body), entry=label, column=column if label else 0.0)
+            for label, (_, _, body) in zip(labels, self.cited.references, strict=True)
         )
         heading = () if block.heading is None or self.titled else (Heading(HEADING_LEVEL, (Run(block.heading),)),)
         return Text((*heading, *entries))
+
+
+def _column(brand: Brand, labels: Sequence[tuple[Run, ...]]) -> float:
+    """The label column of a numbered list: the widest of `labels` as Typst sets it in `brand`'s body font, and a gap.
+
+    Returns:
+        The width in ems of the entries' text; 0 when no entry has a number.
+    """
+    texts = [text for text in ("".join(run.text for run in label) for label in labels) if text]
+    if not texts:
+        return 0.0
+    family = brand.font("body").family
+    widths = engine.measure([(text, family, MEASURED_SIZE, REGULAR) for text in texts], brand.font_files)
+    return max(width for width, _ in widths) / MEASURED_SIZE + ENTRY_GAP
 
 
 def _run(piece: engine.Piece) -> Run:

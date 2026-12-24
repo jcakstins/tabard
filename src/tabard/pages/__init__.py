@@ -2081,11 +2081,12 @@ def _prose_data(item: Prose, build: _Build) -> dict[str, object]:
 
 def _prose_kind(item: Prose, build: _Build) -> dict[str, object]:
     match item:
-        case Paragraph(runs, entry):
+        case Paragraph(runs, entry, column):
             return {
                 "kind": "paragraph",
                 "runs": [_run(run, build) for run in runs],
                 "entry": None if entry is None else [_run(run, build) for run in entry],
+                "column": column,
             }
         case Heading(level, runs, id):
             label = None if id is None or not build.labels else HEADING_LABEL + id

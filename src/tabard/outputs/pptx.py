@@ -370,19 +370,29 @@ class _Deck:
         return self.paragraph("".join(self.run(run, style, part) for run in runs), style, before=before, margin=margin)
 
     def entry(
-        self, runs: Iterable[Run], number: Iterable[Run], style: _Style, part: str, *, before: float, margin: float
+        self,
+        runs: Iterable[Run],
+        number: Iterable[Run],
+        column: float,
+        style: _Style,
+        part: str,
+        *,
+        before: float,
+        margin: float,
     ) -> str:
-        """An entry of the reference list in `[references]`'s look: its `number` in the number's colour, then (a tab,
-        when hanging) its `runs`, the lines after the first under the text.
+        """An entry of the reference list in `[references]`'s look: a numbered entry has its `number` in the number's
+        colour, a tab and its `runs`, the text starting `column` ems of the entry's text from the left and the lines
+        after the first there too; an entry with no number has the text alone, hanging by `ENTRY_HANG` when the kit says
+        so.
 
         Returns:
             The `a:p`.
         """
         look = self.brand.style("references", self.mode, self.medium)
         body = replace(style, size=look.size)
-        hang = look.size * ENTRY_HANG if look.hanging else 0.0
         marked = "".join(self.run(run, replace(body, color=look.number), part) for run in number)
-        gap = self.run(Run("\t" if hang else " "), body, part) if marked else ""
+        hang = look.size * column if marked else look.size * ENTRY_HANG if look.hanging else 0.0
+        gap = self.run(Run("\t"), body, part) if marked else ""
         words = "".join(self.run(run, body, part) for run in runs)
         return self.paragraph(marked + gap + words, body, before=before, margin=margin + hang, hang=hang)
 
@@ -396,8 +406,8 @@ class _Deck:
         found = []
         for item in items:
             match item:
-                case Paragraph(runs, entry) if entry is not None:
-                    found.append(self.entry(runs, entry, style, part, before=before, margin=margin))
+                case Paragraph(runs, entry, column) if entry is not None:
+                    found.append(self.entry(runs, entry, column, style, part, before=before, margin=margin))
                 case Paragraph(runs):
                     found.append(self.words(runs, style, part, before=before, margin=margin))
                 case Heading(level, runs):

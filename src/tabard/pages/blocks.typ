@@ -83,17 +83,17 @@
   let side = pt(item.inset)
   let narrow(body) = if side == 0pt { body } else { block(inset: (x: side), body) }
   if item.kind == "paragraph" and item.entry != none {
-    // a reference-list entry (`[references]`): its number in its colour, the text after it; hanging, the lines after
-    // the first start under the text
+    // a reference-list entry (`[references]`): its number in its colour and the text beside it. A numbered entry's number
+    // is in a column as wide as its list's widest number (`item.column` ems of the entry's own size) and the lines after
+    // the first start under the text; an entry with no number (author-date) starts at the margin and, hanging, hangs
+    // its other lines
     let r = style.references
     let number = text(fill: rgb(r.number), runs(item.entry))
-    let head = if item.entry.len() > 0 { [#number#h(0.4em, weak: true)] } else { [] }
-    narrow(text(size: pt(r.size), if r.hanging {
-      // the number in a column `entry_hang` ems wide (of the entry's own size), the text beside it
-      // (an entry with no number, as in author-date styles, starts at the margin and hangs its other lines)
-      let front = if item.entry.len() > 0 { box(width: brand.entry_hang * 1em, head) } else { [] }
-      par(hanging-indent: brand.entry_hang * 1em, [#front#runs(item.runs)])
-    } else { par([#head#runs(item.runs)]) }))
+    narrow(text(size: pt(r.size), if item.column > 0 {
+      par(hanging-indent: item.column * 1em, [#box(width: item.column * 1em, number)#runs(item.runs)])
+    } else if r.hanging {
+      par(hanging-indent: brand.entry_hang * 1em, runs(item.runs))
+    } else { par(runs(item.runs)) }))
   } else if item.kind == "paragraph" {
     narrow(par(runs(item.runs)))
   } else if item.kind == "heading" {

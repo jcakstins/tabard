@@ -585,15 +585,15 @@ class Markup:
         """`item` as HTML; running text (`blocks.RUNNING`) of a `narrowed` item marked `data-prose`."""
         mark = " data-prose" if narrowed and isinstance(item, RUNNING) else ""
         match item:
-            case Paragraph(runs, entry):
+            case Paragraph(runs, entry, column):
                 words = _runs(runs, self._maths, self._notes)
                 if entry is None:
                     return f"<p{mark}>{words}</p>"
                 number = _runs(entry, self._maths, self._notes)
-                label = f'<span class="entry-number">{number}</span> ' if entry else ""
-                return (
-                    f'<p class="entry"{mark}>{label}{words}</p>'  # `[references]`: web.css sets its size, colours, hang
-                )
+                label = f'<span class="entry-number">{number}</span>' if entry else ""
+                # `[references]`: web.css sets its size and colours; a numbered entry's column sets its hang
+                hang = f' style="--hang: {column:g}em"' if column else ""
+                return f'<p class="entry"{hang}{mark}>{label}{words}</p>'
             case Heading(level, runs, id):
                 tag = f"h{min(6, level + self._shift)}"
                 inner = _runs(runs, self._maths, self._notes)

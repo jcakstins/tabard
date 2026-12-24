@@ -314,7 +314,7 @@ class Deck:
             The slides to lay out and write.
         """
         every = [block for slide in self._slides for block in slide.blocks]
-        done = iter(resolve(every, self._bibliography, titled=True))
+        done = iter(resolve(every, self._bibliography, self._brand, titled=True))
         out: list[Slide] = []
         for slide in self._slides:
             listed = any(isinstance(block, References) for block in slide.blocks)
