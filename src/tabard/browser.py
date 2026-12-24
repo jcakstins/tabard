@@ -53,6 +53,9 @@ SCENES = ("while its scenes play", "at a middle scene", "at its last scene")
 """Each state a level told in scenes is also checked in, after `STATES`' and fitted whole (its first scene is how it
 first shows): playing (previous and next disabled), then stopped and stepped to a middle scene, and to its last, where
 every part shows."""
+VIEWS = ("notes", "overview")
+"""Each view of a slideshow the control bar toggles on (`data-action`), which axe-core also checks, once, on the first
+slide: with the speaker's notes under the slide, and with every slide shown small."""
 PAN = 100
 """How far a zoomed level is dragged across, in CSS pixels: about a third of a phone's width."""
 SCRIPT = Path(__file__).parent / "js" / "check.js"
@@ -192,6 +195,14 @@ def _walk(page: "Page", where: str) -> Iterator[tuple[str, str, _Found]]:
             yield at, STATES[0], ("an animation runs although the reader asks for less motion", repr(name), ())
         for found in _audit(page.evaluate("(i) => tabardCheck.audit(null, i)", IMPACTS)):
             yield at, STATES[0], found
+        if number == 1:
+            for view in VIEWS:
+                toggle = page.locator(f'[data-action="{view}"]')
+                toggle.click()
+                page.evaluate(FRAMES)
+                for found in _audit(page.evaluate("(i) => tabardCheck.audit(null, i)", IMPACTS)):
+                    yield at, f"with {view} shown", found
+                toggle.click()
         for index in range(page.evaluate("() => tabardCheck.diagrams().length")):
             yield from _diagram(page, at, index)
 
