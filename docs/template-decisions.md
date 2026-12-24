@@ -86,6 +86,14 @@ must be annotated in the class body to be known.
 There is no list of names to ignore: a name left out on purpose gets one backticked line in the file saying so, so the omission is
 visible to the reader too. Rust's own documentation is rustdoc's `missing_docs`, not this tool's.
 
+## No comment marks a known shortcut
+
+`poe no-shortcuts` (`tools/check_no_shortcuts.py`, in `gates`) fails on a comment that begins with the word `shortcut` or `ponytail`
+and a colon, in any tracked or unignored text file. *Reason* (owner, 2026-12-18): comments and shortcuts are a smell; a known gap in
+code is fixed, or its limit is stated as a plain fact in a docstring or in `docs/`, or, when too big to close, written in `docs/` as an
+open item with when to upgrade, so nothing known to be broken waits in a comment nobody reads. *Cost:* it matches the marker and the
+word, so a note of the same kind in other words passes: the rule, not the scan, keeps those out.
+
 ## No runtime dependency (a default)
 
 The package installs with nothing but its wheel. *Reason:* every dependency is something to audit, resolve and ship; add one with

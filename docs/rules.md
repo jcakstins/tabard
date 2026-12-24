@@ -47,6 +47,10 @@ for a false positive use `#[expect(lint, reason = "..")]`. Tools the gate runs t
   green on the commit it releases, then builds and publishes the tag it makes. `ci-ok` is the only required check: a new job goes into its `needs`. A failure
   on one system is noted and fixed later, not chased while it blocks nothing. Actions are pinned by
   commit SHA, jobs hold minimal permissions; `uv run poe lint-workflows` (in `poe check`) enforces it.
+- No comment marks a known shortcut (a `#`, `//`, `/*` or `--` comment that begins with the word `shortcut` or `ponytail` and a colon): a
+  gap is closed, a deliberate limit is stated once as a plain fact where a reader looks for it (the module's or function's docstring,
+  or `docs/`), and a gap too big to close now is written in `docs/` as an open item with its limit and when to upgrade.
+  `uv run poe no-shortcuts` (in `poe check`) fails on one.
 - The gates are the review: reviewers check behaviour and these rules only. A defect a review finds twice becomes a gate.
 
 ### Fixing defects: structurally, not defensively
