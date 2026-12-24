@@ -18,6 +18,7 @@ __all__ = [
     "LABEL_ON_NODE",
     "LINE_ON_TEXT",
     "NO_MASTER_LOGO",
+    "OFF_IMAGE",
     "TEXT_ON_EDGE",
     "TEXT_ON_TEXT",
     "TOO_TALL",
@@ -34,6 +35,10 @@ __all__ = [
 UNCOVERED = "characters the brand's fonts lack"
 """What a document or a figure says of text holding characters no font of the brand draws: each shows as an empty
 box, as no other font stands in."""
+
+OFF_IMAGE = "a marker outside the part of its image that shows"
+"""What a document says of an image area (a slide's, a page's) that covers its box and cuts off the place of a marker or
+its target."""
 
 GAP = "part of a page left empty"
 """What a report says of a page whose figure moved whole to the next page and left more than `[page] empty` of it

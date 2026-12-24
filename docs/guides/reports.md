@@ -240,7 +240,7 @@ page of its own and what `add` adds starts on the next; without one, the report 
 | `tb.card(title, text)` | a small box with a title |
 | `tb.columns(*items)` | items side by side |
 | `tb.figure(source, caption=)` | a chart, a diagram or a matplotlib figure; a caption reads `$..$` as inline maths and `@fig:name` as a reference, no other Markdown |
-| `tb.image(path, alt=, caption=)` | a PNG, JPEG or SVG; `alt` is required |
+| `tb.image(path, alt=, caption=, markers=)` | a PNG, JPEG or SVG; `alt` is required; `markers` number parts of it ([below](#numbered-markers-on-an-image)) |
 | `tb.page_break()` | what follows starts the next page (PDF, Word, a printed HTML page); two make one, none at the end |
 
 Every value shows as written: format a number as it should read (`f"{units:,}"`). There are no sizes to set: a block
@@ -250,6 +250,51 @@ A report saves as an editable Word file too: [Office output](office.md).
 
 A bullet list marks its levels with a bullet, an en dash and a middle dot, in turn, in every output: all three are in
 any Latin font. A numbered list counts from the number its first item is written with (`7.` gives 7, 8, ...), in every output.
+
+## Numbered markers on an image
+
+`markers=[tb.marker(...)]` on `tb.image` draws numbered circles on the picture and lists them in a legend under its caption:
+
+```python
+from pathlib import Path
+
+Path("chest.svg").write_text(
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 240" width="400" height="240">'
+    '<rect width="400" height="240" fill="#2b3340"/><ellipse cx="200" cy="130" rx="150" ry="95" fill="#8d97a8"/>'
+    '<rect x="188" y="40" width="24" height="90" rx="10" fill="#d8dde6"/></svg>',
+    encoding="utf-8",
+)
+scan = tb.image(
+    "chest.svg",
+    alt="A drawing of a chest X-ray",
+    caption="Chest, front view",
+    markers=[
+        tb.marker(x=0.50, y=0.35, label="1", note="Trachea"),
+        tb.marker(x=0.15, y=0.15, label="2", note="Left lung", target=(0.32, 0.55)),
+    ],
+)
+report = tb.Report("Chest", title_block="plain")
+report.add(scan)
+report.save("chest.png")
+```
+
+`x` and `y` are shares of the image (0 is its left or top edge, 1 the right or bottom), whatever its size or the width it
+is drawn at. `label` is up to three characters, each label once on an image. `target` gives a marker's circle a leader
+line to a point, for a circle set where there is room; a kit's `[marker] leader = "none"` draws none. A share outside 0
+to 1 is an `InvalidError` naming the marker by its label.
+
+The look is the kit's `[marker]` section: `fill`, `text` (the label's colour, which must read on the fill), `size` (a type
+element), `weight`, `diameter` and `line` (ems of `size`), `ring` (an outline that keeps the circle apart from a busy
+picture; `none` for no ring) and `leader`. The legend repeats each circle as a badge beside its note.
+
+- PDF, PNG, SVG: the circles are drawn over the picture, the legend is text under the caption.
+- HTML: the markers take the page's colours in both modes, and pointing at one shows its note as a tooltip in the page's
+  look. The legend is a list under the caption, which a keyboard and a screen reader read.
+- Word: the picture carries the circles; the legend is one Caption paragraph a marker (its label strong, then the note).
+- PowerPoint: the picture carries the circles; the legend is a text box under the caption.
+- In an image area of a slide or a page (`Deck.slide(photo=...)`, `Document.page(...)`) the picture is cropped to cover
+  its area: the markers keep their places on the picture, and one the crop cuts off is a problem. An area has no caption,
+  so it shows no legend. A slideshow and a proof page are drawn like the PDF: no tooltips.
 
 ## Emoji and other characters the kit's fonts lack
 

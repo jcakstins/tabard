@@ -785,6 +785,32 @@ class ChartStyle:
 
 
 @dataclass(frozen=True)
+class MarkerStyle:
+    """How a callout marker on an image looks ([marker]): a filled circle holding its label, with a ring round it where
+    the picture is busy and, for a marker with a target, a leader line to the point it names. Lengths are in ems of
+    `size`."""
+
+    fill: str = field(metadata=ROLE)
+    """The fill of the circle, and the colour of the legend's badges."""
+    text: str = field(metadata=ROLE)
+    """The colour of the label in the circle."""
+    size: float = field(metadata=SIZE)
+    """The size of the label."""
+    weight: int = field(metadata=WEIGHT)  # noqa: V107  (read by writers through Brand.style)
+    """The weight of the label."""
+    diameter: float = field(metadata=EMS)  # noqa: V107  (read by writers through Brand.style)
+    """The width of the circle."""
+    line: float = field(metadata=EMS)  # noqa: V107  (read by writers through Brand.style)
+    """The width of the ring and of the leader line."""
+    ring: str | None = field(metadata=GROUND)  # noqa: V107  (read by writers through Brand.style)
+    """The colour of the ring round the circle, which keeps it apart from the picture; none: no ring."""
+    leader: str | None = field(metadata=GROUND)  # noqa: V107  (read by writers through Brand.style)
+    """The colour of the leader line to a marker's target, and of the dot that ends it; none: a marker with a target
+    shows no line."""
+    READABLE: ClassVar = (("text", "fill"),)
+
+
+@dataclass(frozen=True)
 class SlideStyle:
     """What every slide layout shares ([slide]); a layout decides the rest, the slide number is `[running]`'s, the text
     and headings `[text]`'s."""
@@ -840,6 +866,7 @@ Style = (
     | RunningStyle
     | DiagramStyle
     | ChartStyle
+    | MarkerStyle
     | SlideStyle
     | MotionStyle
 )
@@ -856,6 +883,7 @@ STYLES: Mapping[str, type[Style]] = MappingProxyType(
         "running": RunningStyle,
         "diagram": DiagramStyle,
         "chart": ChartStyle,
+        "marker": MarkerStyle,
         "slide": SlideStyle,
         "motion": MotionStyle,
     }
@@ -1225,14 +1253,16 @@ class Brand:
     @overload
     def style(self, element: Literal["chart"], mode: str = "light", medium: str = "page") -> ChartStyle: ...
     @overload
+    def style(self, element: Literal["marker"], mode: str = "light", medium: str = "page") -> MarkerStyle: ...
+    @overload
     def style(self, element: Literal["slide"], mode: str = "light", medium: str = "page") -> SlideStyle: ...
     @overload
     def style(self, element: Literal["motion"], mode: str = "light", medium: str = "page") -> MotionStyle: ...
     @overload
     def style(self, element: str, mode: str = "light", medium: str = "page") -> Style: ...
     def style(self, element: str, mode: str = "light", medium: str = "page") -> Style:
-        """How `element` (text, code, table, note, metric, card, cover, running, diagram, chart, slide, motion) looks in
-        `mode` on a `medium` (page or slide): its colours as `#RRGGBB`, its sizes in points.
+        """How `element` (text, code, table, note, metric, card, cover, running, diagram, chart, marker, slide, motion)
+        looks in `mode` on a `medium` (page or slide): its colours as `#RRGGBB`, its sizes in points.
 
         Returns:
             The element's style type (`TextStyle`, ...), resolved.

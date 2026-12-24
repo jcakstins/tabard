@@ -21,7 +21,7 @@ from pathlib import Path
 from types import MappingProxyType
 from typing import Any, cast
 
-from .. import engine
+from .. import engine, markers
 from ..blocks import (
     MARKERS,
     POINTS_PER_MM,
@@ -159,6 +159,8 @@ class Placed:
     block whole); None on a report's page, which an app lays out again."""
     caption: Box | None = None
     """Where its caption landed on a slide."""
+    legend: Box | None = None
+    """Where an image's legend of its markers landed on a slide."""
     parts: tuple["Placed", ...] = ()
     """A row's items as laid out (the items of columns, the metrics of a `Metrics`), in order."""
     drawing: str | None = None
@@ -760,7 +762,7 @@ def _sheet_data(sheet: Sheet, art: list[dict[str, object]], build: "_Build") -> 
             data["content"] = _block(spot.text, build, spot.box.width)
         if spot.image is not None:
             mark, _ = build.mark("image", None)
-            placed = _place_image(spot.image, build, spot.box.width, mark, f"area {spot.name!r}")
+            placed = _place_image(spot.image, build, spot.box.width, mark, f"area {spot.name!r}", spot.box.height)
             data |= {"file": placed["file"], "mark": mark}
         if spot.logo is not None:
             data["file"] = _logo(build, build.brand.logo(spot.logo, variant(spot.ground)))
@@ -939,6 +941,7 @@ def _placed(data: Mapping[str, Any], found: _Found) -> Placed:
         block,
         grid,
         found.boxes.get((number, "caption")),
+        found.boxes.get((number, "legend")),
         parts=tuple(_placed(item, found) for item in data["items"]) if data.get("kind") in ROWS else (),
         drawing=found.build.svgs.get(number),
         columns=tuple(data.get("widths", ())),
@@ -1813,11 +1816,31 @@ def _(block: Image, build: _Build, width: float, room: float | None = None) -> d
     return _place_image(block, build, width, mark, name)
 
 
-def _place_image(block: Image, build: _Build, width: float, mark: int, name: str) -> dict[str, object]:
-    """`block`'s data and files for the image `mark`, called `name` in a problem."""
-    file = f"images/{mark}{block.path.suffix.lower()}"
-    build.files[file] = block.path.read_bytes()
-    if block.path.suffix.lower() == ".svg":
+def _place_image(
+    block: Image, build: _Build, width: float, mark: int, name: str, height: float | None = None
+) -> dict[str, object]:
+    """`block`'s data and files for the image `mark`, called `name` in a problem. With markers it is drawn as one SVG
+    (`markers.draw`); `height`, where it is an area's, says how large the picture shows.
+
+    Returns:
+        The block's data for the template.
+
+    Raises:
+        InvalidError: an SVG that is not valid.
+    """
+    suffix = ".svg" if block.markers else block.path.suffix.lower()
+    file = f"images/{mark}{suffix}"
+    box = build.locate(block)
+    if block.markers:
+        drawing = markers.draw(block, build.brand, build.mode, build.medium, width, height)
+        build.files[file] = by_font(drawing.svg, build.brand).encode()
+        build.svgs[box] = drawing.svg
+        build.problems += [
+            (mark, Problem(problem.what, f"{name}, {problem.where}", problem.why)) for problem in drawing.problems
+        ]
+    else:
+        build.files[file] = block.path.read_bytes()
+    if block.path.suffix.lower() == ".svg" and not block.markers:
         try:
             smallest = _smallest_text(build.files[file], width)
         except ElementTree.ParseError as error:
@@ -1830,7 +1853,6 @@ def _place_image(block: Image, build: _Build, width: float, mark: int, name: str
                     Problem("text below the brand's minimum size", name, too_small(smallest, minimum)),
                 )
             )
-    box = build.locate(block)
     return {
         "kind": "image",
         "mark": mark,
@@ -1838,6 +1860,7 @@ def _place_image(block: Image, build: _Build, width: float, mark: int, name: str
         "file": file,
         "alt": block.alt,
         "caption": _caption(block.caption, build),
+        "legend": [{"label": item.label, "note": item.note} for item in block.markers],
     }
 
 

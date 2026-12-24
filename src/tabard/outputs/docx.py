@@ -12,6 +12,7 @@ from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import cast
 
+from .. import markers
 from ..blocks import (
     MARKERS,
     POINTS_PER_MM,
@@ -25,6 +26,7 @@ from ..blocks import (
     Heading,
     Image,
     ListBlock,
+    Marker,
     Metric,
     Metrics,
     Note,
@@ -747,6 +749,11 @@ class _Report:
                 size = (points(root.get("width")) or width, points(root.get("height")) or width)
                 picture = self.inline(self.blip(svg.encode(), ".svg"), size, block.caption or "")
                 return self.pictured(picture, block.caption, before=before, over=over)
+            case Image(path, alt, caption, markers=marked) if marked:
+                # the picture and its markers as one SVG, drawn as Typst draws them
+                found = self.blip(cast(str, placed.drawing).encode(), ".svg")
+                picture = self.inline(found, (width, width / found.aspect), alt)
+                return self.pictured(picture, caption, before=before, over=over) + self.legend(marked)
             case Image(path, alt, caption):
                 found = self.blip(path.read_bytes(), path.suffix.lower())
                 picture = self.inline(found, (width, width / found.aspect), alt)
@@ -804,6 +811,8 @@ class _Report:
                 return self.room(self.last(content[-1], self.body()))[1]
             case FigureBlock() | Image() if block.caption is not None:
                 return self.room(self.named["Caption"].look)[1]
+            case Image() if block.markers:  # its legend is in the Caption style
+                return self.room(self.named["Caption"].look)[1]
             case FigureBlock() | Image() | Equation():
                 return self.room(self.body())[1]
         return SEPARATOR
@@ -837,6 +846,25 @@ class _Report:
             over=over,
             extra=WITH_NEXT * kept + caption.extra,
             name=caption.key,
+        )
+
+    def legend(self, markers: Sequence[Marker]) -> str:
+        """An image's legend under its caption: a paragraph in the Caption style for each marker, its label strong, then
+        its note (Word has no badge to draw beside it).
+
+        Returns:
+            The `w:p`s.
+        """
+        caption = self.named["Caption"]
+        return "".join(
+            self.words(
+                (Run(item.label, strong=True), Run(f"  {item.note}")),
+                caption.look,
+                before=caption.before if not index else self.cell / 2,
+                extra=caption.extra,
+                name=caption.key,
+            )
+            for index, item in enumerate(markers)
         )
 
     def inset(self, first: _Style, last: _Style) -> tuple[float, float, float, float]:
@@ -1172,7 +1200,10 @@ class _Report:
             box = Box(box.page, x, y, *size)
         else:
             image, size = cast(Image, spot.image), (box.width, box.height)
-            if image.path.suffix.lower() == ".svg":  # cropped in the picture: LibreOffice ignores an SVG's crop
+            if image.markers:  # the picture and its markers as one SVG, cropped in it like any SVG
+                drawn = markers.draw(image, self.brand, self.mode, "page", *size).svg.encode()
+                found, cut = self.blip(fitted(drawn, *size), ".svg", part), ""
+            elif image.path.suffix.lower() == ".svg":  # cropped in the picture: LibreOffice ignores an SVG's crop
                 found, cut = self.blip(fitted(image.path.read_bytes(), *size), ".svg", part), ""
             else:
                 found = self.blip(image.path.read_bytes(), image.path.suffix.lower(), part)

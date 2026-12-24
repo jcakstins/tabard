@@ -263,6 +263,21 @@ BROKEN = {
         {},
         "diagram.link-label #.* on live-ground #.* has contrast",
     ),
+    "a marker's label reads on its circle": (
+        with_table('[marker]\ntext = "primary"\n'),
+        {},
+        "marker.text #.* on fill #7B2D8E has contrast",
+    ),
+    "a marker's circle has a width": (
+        with_table("[marker]\ndiameter = -1\n"),
+        {},
+        "marker.diameter -1 must be a number",
+    ),
+    "a marker's ring is a colour role or none": (
+        with_table('[marker]\nring = "mauve"\n'),
+        {},
+        "marker.ring 'mauve' is not",
+    ),
     "a chart's labels read on the page": (
         with_table('[chart]\nlabel = "border"\n'),
         {},

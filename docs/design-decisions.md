@@ -1135,3 +1135,26 @@ A paper needs equations, a bibliography and "see Eq. (1)". Decided:
   Why not split by estimate: the body's room depends on the brand's layout and type, and the layout engine already
   knows it.
 
+
+## Numbered markers on an image (2026-12-24)
+
+- **One drawing, in the picture's own units.** An image with markers is drawn once (`markers.draw`) as an SVG holding
+  the file and the circles, its view box the picture's own size, so a marker's `x` and `y` are shares of the picture
+  with no arithmetic anywhere else. Typst, Word and PowerPoint place that SVG as they place a figure; none of them draws
+  a circle of its own. Where an area covers its box (`fit: "cover"`), the crop cuts the whole drawing, so the markers
+  stay on the picture by construction; the box's size is used only to size the circles and to name a marker the crop
+  cuts off. A slide's image area does not know its height when the layout is laid out (rows are measured later), so
+  Typst sizes its circles by the area's width; PowerPoint, which knows the box, sizes them by it.
+- **HTML draws it live, not through the Typst pages.** A report's HTML takes the same drawing with the page's custom
+  properties (`--marker-fill`, ...) for colours, so one drawing serves light and dark with the picture once in the
+  file, and a small script (`js/markers-live.js`) shows a marker's `data-tooltip` in the page's look. A slideshow and a
+  proof page are Typst's pages as SVG, like the PDF: no tooltips there.
+- **The legend is text, not part of the picture.** Under the caption in every output (a badge and the note; in Word and
+  PowerPoint the label strong and the note: neither has a badge to draw beside text), so it is read, searched and
+  translated, and a screen reader gets the notes: the markers in an HTML page are not tab stops (an image's children are
+  not exposed), the legend is the keyboard's route to the same text.
+- **A leader needs a target.** A marker sits at (`x`, `y`); `target=` is the point a leader line runs to, for a circle set
+  where there is room. The kit says whether leaders are drawn (`[marker] leader`, a role or `none`), as it says whether
+  a ring is.
+- **Rejected: markers as HTML elements over an `<img>`.** Responsive and simple in HTML, but a second implementation of
+  the circles and their positions beside the one every other output needs.

@@ -363,6 +363,16 @@ tick-gap = 4             # the room a value axis gives each labelled tick: about
 axis-title-gap = 1       # between an axis's labels and its title: more than a line's 0.7, so it reads as a title
 padding = 0.4
 
+[marker]                 # a numbered callout on an image (tb.marker); lengths in ems of `size`, the label size
+fill = "primary"
+text = "on-primary"
+size = "label"
+weight = 600
+diameter = 1.8           # the circle's width
+line = 0.15              # the ring's and the leader line's width
+ring = "background"      # round the circle, so it reads on a dark or a busy picture; none: no ring
+leader = "primary"       # a marker made with a target (tb.marker(target=...)) draws a line to it; none: no line
+
 [slide]                  # what every slide layout shares; the layouts decide the rest, [running] the slide number
 title-size = "heading"   # a slide's title, where its layout sets no size
 equation-size = "heading"   # a display equation on a slide: the focus, a step up from the body ("body" sets it as text)

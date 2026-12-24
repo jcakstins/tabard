@@ -229,6 +229,25 @@ div[data-live] {
 }
 figure { margin: 0; }
 .drawing, figure img { display: block; width: 100%; height: auto; }
+/* An image's legend (blocks.marker): each marker's badge, as the image draws it, and its note. */
+.legend { list-style: none; margin: calc(var(--space-cell) * var(--rem)) 0 0; padding: 0; color: var(--text-color); }
+.legend li { display: flex; align-items: center; gap: calc(var(--space-cell) * var(--rem)); }
+.legend li > * { margin: 0; }
+.legend li + li { margin-top: calc(var(--space-cell) * var(--rem) / 2); }
+.legend .badge {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  width: calc(var(--marker-diameter) * var(--marker-size) * var(--rem));
+  height: calc(var(--marker-diameter) * var(--marker-size) * var(--rem));
+  border-radius: 50%;
+  background: var(--marker-fill);
+  color: var(--marker-text);
+  font-size: calc(var(--marker-size) * var(--rem));
+  font-weight: var(--marker-weight);
+}
 
 /* --- the light and dark switch --- */
 .mode-switch {

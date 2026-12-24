@@ -14,6 +14,7 @@ from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import cast
 
+from .. import markers
 from ..blocks import POINTS_PER_MM, Block, FigureBlock, Front, Image, top_level
 from ..brand import Brand, as_svg, variant
 from ..layouts import LINE, Art
@@ -75,7 +76,9 @@ def write(
             live,
             caption,
         ),
-        image=_image,
+        image=lambda block, caption: _image(
+            block, brand, modes[0], measure if block.wide else column, next(figures), live, caption
+        ),
         downloads=True,
         spanning=columns > 1,
     )
@@ -303,8 +306,19 @@ def _figure(
     return f'<figure class="figure">{drawings}{data}{caption}</figure>'
 
 
-def _image(block: Image, caption: str) -> str:
-    """An image inside the page, with the text that stands in for it, under `caption` (a `<figcaption>`, or nothing)."""
+def _image(block: Image, brand: Brand, mode: str, width: float, number: int, live: list[str], caption: str) -> str:
+    """An image inside the page, with the text that stands in for it, under `caption` (a `<figcaption>`, or nothing).
+    With markers it is one SVG `width` points wide, the markers in the page's own colours (both modes), and their
+    tooltips' script goes into `live`.
+
+    Returns:
+        The figure, as markup.
+    """
+    if block.markers:
+        drawing = markers.draw(block, brand, mode, "page", width, live=True)
+        live.extend(drawing.scripts)
+        svg = inline_svg(drawing.svg, f"f{number}-", {"class": "drawing", "role": "img", "aria-label": block.alt})
+        return f'<figure class="image">{svg}{caption}</figure>'
     source = data_uri(MEDIA_TYPES[block.path.suffix.lower()], block.path.read_bytes())
     return f'<figure class="image"><img src="{source}" alt="{_escape(block.alt)}">{caption}</figure>'
 

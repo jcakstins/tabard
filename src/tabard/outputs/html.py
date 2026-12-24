@@ -34,6 +34,7 @@ from ..blocks import (
     Heading,
     Image,
     ListBlock,
+    Marker,
     Metric,
     Metrics,
     Note,
@@ -519,13 +520,24 @@ class Markup:
 
     @block.register
     def _(self, block: Image) -> str:
-        return self._image(block, self._caption(block.caption))
+        return self._image(block, self._caption(block.caption, block.markers))
 
-    def _caption(self, caption: str | None) -> str:
-        """`caption` as a `<figcaption>`, its inline maths as the page draws maths (MathML, or its source)."""
-        if caption is None:
+    def _caption(self, caption: str | None, markers: Sequence[Marker] = ()) -> str:
+        """`caption` as a `<figcaption>`, its inline maths as the page draws maths (MathML, or its source), and under
+        it the legend of an image's `markers`.
+
+        Returns:
+            The element, or nothing for no caption and no markers.
+        """
+        if caption is None and not markers:
             return ""
-        return f"<figcaption>{_runs(caption_runs(caption), self._maths, self._notes)}</figcaption>"
+        words = "" if caption is None else _runs(caption_runs(caption), self._maths, self._notes)
+        entries = "".join(
+            f'<li><span class="badge">{_escape(item.label)}</span><span>{_escape(item.note)}</span></li>'
+            for item in markers
+        )
+        legend = f'<ul class="legend">{entries}</ul>' if markers else ""
+        return f"<figcaption>{words}{legend}</figcaption>"
 
     @block.register
     def _(self, block: Equation) -> str:

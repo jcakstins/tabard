@@ -54,6 +54,8 @@ poster.save("poster.pdf", bleed=3)
 poster.save("poster.png", ppi=40)
 ```
 
+An image area takes `tb.image(..., markers=[...])` too ([Reports](reports.md#numbered-markers-on-an-image)): the picture is cropped to cover the area, the markers keep their places on it, one the crop cuts off is a problem, and there is no legend (an area has no caption).
+
 A document is in the kit's full look: its colours, its page art. A layout's `background = "background"` is the
 paper role, the kit's `[colors.<mode>] background`; `plain=True` asks for the plain look a report has by default
 (`[plain]`: white paper, no page art), so that role draws white. `primary` and the other roles stay the kit's.

@@ -274,9 +274,23 @@
   caption(f.caption, id: f.box)
 }))
 
+// The legend of an image's markers, under its caption: each marker's badge (as the image draws it) and its note.
+#let legend(items, id: none) = if items.len() > 0 {
+  let s = style.marker
+  let badge(label) = box(
+    width: pt(s.diameter * s.size), height: pt(s.diameter * s.size), radius: 50%, fill: rgb(s.fill),
+    align(center + horizon, text(size: pt(s.size), weight: s.weight, fill: rgb(s.text), label)),
+  )
+  block(above: pt(space.cell), located(id, "legend", grid(
+    columns: (auto, 1fr), column-gutter: pt(space.cell), row-gutter: pt(space.cell) / 2, align: horizon,
+    ..items.map(item => (badge(item.label), text(size: pt(style.text.caption_size), fill: rgb(style.text.color), item.note))).flatten(),
+  )))
+}
+
 #let image-block(i) = marked(i.mark, whole({
   located(i.box, "block", image(i.file, width: 100%, alt: i.alt))
   caption(i.caption, id: i.box)
+  legend(i.legend, id: i.box)
 }))
 
 // A display equation, centred, its number (`e.tag`, "(1)") at the right edge; kept whole. One wider than its column (with

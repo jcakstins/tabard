@@ -13,7 +13,7 @@ from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import cast
 
-from .. import engine
+from .. import engine, markers
 from ..blocks import (
     MARKERS,
     POINTS_PER_MM,
@@ -26,6 +26,7 @@ from ..blocks import (
     Heading,
     Image,
     ListBlock,
+    Marker,
     Metric,
     Metrics,
     Note,
@@ -697,6 +698,18 @@ class _Deck:
         box = replace(spot.box, y=spot.box.y - up, height=spot.box.height + lead)
         return box, self.text_body(paragraphs, inset=spot.inset, anchor=ANCHOR[spot.align[1]])
 
+    def image_data(self, image: Image, box: Box) -> tuple[bytes, str]:
+        """What a picture of `image` filling `box` holds (content, suffix): the file as it is; with markers, one SVG of
+        the picture and its markers, as they sit where it covers `box`.
+
+        Returns:
+            The bytes and the suffix, with its dot.
+        """
+        if image.markers:
+            drawn = markers.draw(image, self.brand, self.mode, self.medium, box.width, box.height)
+            return drawn.svg.encode(), ".svg"
+        return image.path.read_bytes(), image.path.suffix.lower()
+
     def page(self, number: int, sheet: Sheet, layout: _Layout) -> None:
         """Slide `number`: a document's page (`sheet`), each area's content in its layout's placeholder, a filled
         area's colour a shape behind it."""
@@ -710,9 +723,7 @@ class _Deck:
                 continue
             ph = layout.placeholders[spot.name]
             if spot.image is not None:
-                path = spot.image.path
-                image = (path.read_bytes(), path.suffix.lower())
-                tree.picture(spot.name, spot.box, image, alt=spot.image.alt, ph=ph)
+                tree.picture(spot.name, spot.box, self.image_data(spot.image, spot.box), alt=spot.image.alt, ph=ph)
                 continue
             style = self.voice(spot.voice, spot.align[0])
             if spot.text is not None:
@@ -963,12 +974,9 @@ class _Tree:
             self.shape(f"{region.name} rule", region.rule.box, fill=deck.color(region.rule.color))
         if takes == "image":
             image = region.placed[0]
-            path = cast(Image, image.block).path
             box = cast(Box, image.box)
-            alt = cast(Image, image.block).alt
-            self.picture(
-                region.name, box, (path.read_bytes(), path.suffix.lower()), alt=alt, ph=ph or "", crop=region.crop
-            )
+            area = cast(Image, image.block)
+            self.picture(region.name, box, deck.image_data(area, box), alt=area.alt, ph=ph or "", crop=region.crop)
             if region.veil is not None:
                 veil = region.veil
                 self.shape(
@@ -1051,11 +1059,25 @@ class _Tree:
                 svg = cast(str, placed.drawing).encode()
                 self.picture("figure", cast(Box, placed.box), (svg, ".svg"), alt=block.caption or "")
                 self.caption(placed, block.caption)
-            case Image(path, alt, caption):
-                self.picture("image", cast(Box, placed.box), (path.read_bytes(), path.suffix.lower()), alt=alt)
+            case Image(_, alt, caption, markers=marked):
+                self.picture("image", cast(Box, placed.box), deck.image_data(block, cast(Box, placed.box)), alt=alt)
                 self.caption(placed, caption)
+                self.legend(placed, marked)
             case Equation():
                 self.equation(cast(Box, placed.box), block)
+
+    def legend(self, placed: Placed, markers: Sequence[Marker]) -> None:
+        """An image's legend as a text box where Typst set it: a line for each marker, its label strong, then its note
+        (PowerPoint has no badge to draw beside it)."""
+        if not markers or placed.legend is None:
+            return
+        deck = self.deck
+        style = _Style("body", deck.text.caption_size, deck.text.color, REGULAR, deck.text.line_spacing)
+        lines = "".join(
+            deck.words((Run(item.label, strong=True), Run(f"  {item.note}")), style, self.part, before=0)
+            for item in markers
+        )
+        self.shape("legend", placed.legend, body=deck.text_body(lines))
 
     def equation(self, box: Box, block: Equation) -> None:
         """A display equation as a picture, as large as it is drawn (or as the box allows), centred in `box`, its source

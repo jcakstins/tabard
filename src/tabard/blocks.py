@@ -38,6 +38,7 @@ __all__ = [
     "Heading",
     "Image",
     "ListBlock",
+    "Marker",
     "Metric",
     "Metrics",
     "Note",
@@ -67,6 +68,7 @@ __all__ = [
     "lines",
     "markdown",
     "markdown_parts",
+    "marker",
     "math_in",
     "metric",
     "metrics",
@@ -804,6 +806,61 @@ def _figure(source: object, caption: str | None = None) -> Figure | None:
 
 
 @dataclass(frozen=True)
+class Marker:
+    """A numbered callout on an image: where it sits (`x` across and `y` down, each a share of the image from 0 to 1),
+    the short `label` in its circle and the `note` that says what it points at. With a `target`, the circle sits at
+    (`x`, `y`) and a leader line runs from it to that point of the image."""
+
+    x: float
+    y: float
+    label: str
+    note: str
+    target: tuple[float, float] | None = None
+
+
+MARKER_LABEL = 3
+"""The most characters a marker's label holds: it sits in a circle a little taller than the text."""
+
+
+def marker(*, x: float, y: float, label: str, note: str, target: tuple[float, float] | None = None) -> Marker:
+    """A numbered callout for `image(..., markers=[...])`: a circle holding `label` (up to three characters, usually its
+    number) at (`x`, `y`), shares of the image's width and height (0 is its left or top edge, 1 the right or bottom).
+    `note` says what it points at: the legend under the image lists it, and an HTML page shows it as a tooltip. With
+    `target=(x, y)` the circle sits where there is room and a leader line, as the kit's `[marker]` says, runs from it
+    to the point it names.
+
+    >>> trachea = marker(x=0.42, y=0.30, label="1", note="Trachea")
+    >>> carina = marker(x=0.10, y=0.10, label="2", note="Carina", target=(0.48, 0.42))
+
+    Returns:
+        The marker, to give to `image`.
+
+    Raises:
+        TypeError: a position is not a number, or `label` or `note` is not text.
+        InvalidError: a position outside 0 to 1, or a blank or longer than three characters `label`, or a blank `note`;
+            the error names the marker by its label.
+    """
+    name = f"marker {label!r}" if isinstance(label, str) and label.strip() else "marker"
+    if target is not None and len(target) != 2:
+        raise TypeError(f"{name}: target is an (x, y) pair of shares of the image, not {target!r}")
+    shares = (("x", x), ("y", y), *((f"target {side}", at) for side, at in zip("xy", target or (), strict=False)))
+    for argument, value in shares:
+        if isinstance(value, bool) or not isinstance(value, int | float):
+            raise TypeError(f"{name}: {argument} is a share of the image from 0 to 1, not {value!r}")
+        if not 0 <= value <= 1:
+            raise InvalidError(f"{name}: {argument} is {value}, outside 0 to 1 (a share of the image)")
+    if len(words("label", label).strip()) > MARKER_LABEL:
+        raise InvalidError(f"{name}: label {label!r} is longer than {MARKER_LABEL} characters; it sits in a circle")
+    return Marker(
+        float(x),
+        float(y),
+        label.strip(),
+        words("note", note),
+        None if target is None else (float(target[0]), float(target[1])),
+    )
+
+
+@dataclass(frozen=True)
 class Image:
     """An image file with the text that stands in for it. Make one with `tb.image`; this type is for annotations."""
 
@@ -814,23 +871,36 @@ class Image:
     """Its label (`fig:quay`), which numbers it and lets the text refer to it; None: not numbered."""
     wide: bool = False
     """True: it spans every column of a report set in columns."""
+    markers: "tuple[Marker, ...]" = ()
+    """Its numbered callouts, in the order of its legend."""
 
 
 def image(
-    path: str | Path, *, alt: str, caption: str | None = None, label: str | None = None, wide: bool = False
+    path: str | Path,
+    *,
+    alt: str,
+    caption: str | None = None,
+    label: str | None = None,
+    wide: bool = False,
+    markers: "Iterable[Marker]" = (),
 ) -> Image:
     """An image file (PNG, JPEG or SVG), drawn as wide as the place it lands in. `alt` says what it shows, for
     readers who cannot see it; it is required. A `label="fig:quay"` numbers it as `figure` does; `wide=True`
-    spans every column of a report set in columns.
+    spans every column of a report set in columns. `markers` (from `marker`) draw numbered circles on it in the kit's
+    `[marker]` look, with a legend of their labels and notes under the caption; an HTML page shows each note as a
+    tooltip. In an image area of a slide or a page the markers show without a legend (an area has no caption).
 
     >>> photo = image("photos/quay.jpg", alt="The north quay at low tide", caption="North quay")  # doctest: +SKIP
+    >>> pins = [marker(x=0.42, y=0.3, label="1", note="Trachea")]
+    >>> scan = image("scan.png", alt="A chest X-ray", markers=pins)  # doctest: +SKIP
 
     Returns:
         The image block, to add to a document.
 
     Raises:
+        TypeError: an item of `markers` is not a marker.
         InvalidError: no such file, a kind of file other than those, blank `alt`, or a `label` that is not `fig:` and
-            a name.
+            a name; two markers with one label.
         MathError: a `$..$` in the caption that is not maths tabard draws.
     """
     file = Path(path)
@@ -838,7 +908,15 @@ def image(
         raise InvalidError(unknown("image suffix", file.suffix, IMAGE_SUFFIXES))
     if not file.is_file():
         raise InvalidError(f"image: no file at {file}")
-    return Image(file, words("alt", alt), captioned(caption), _label(label, "fig"), wide)
+    placed = tuple(markers)
+    for item in placed:
+        if not isinstance(item, Marker):
+            raise TypeError(f"markers takes markers made by marker(), not {type(item).__name__}: {item!r}")
+    labels = [item.label for item in placed]
+    for each in dict.fromkeys(labels):
+        if labels.count(each) > 1:
+            raise InvalidError(f"markers: more than one marker is labelled {each!r}; the legend needs each its own")
+    return Image(file, words("alt", alt), captioned(caption), _label(label, "fig"), wide, placed)
 
 
 @dataclass(frozen=True)
