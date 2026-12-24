@@ -115,7 +115,7 @@ What a document takes besides Markdown strings. Each function returns a block to
 | `image(path, *, alt, caption=None, label=None, wide=False, markers=())` | a PNG, JPEG or SVG file; `alt` is required; `markers` are `marker(...)` callouts, drawn on it in the kit's `[marker]` look with a legend of their labels and notes under the caption (an image area of a slide or a page shows them without a legend) | an image block | `InvalidError`: no such file, another kind of file, blank `alt`, a bad `label`, two markers with one label; `TypeError`: an item of `markers` is not a marker |
 | `marker(*, x, y, label, note, target=None)` | `x`, `y`: shares of the image's width and height, 0 to 1 from the left and top; `label`: up to three characters shown in the circle; `note`: the legend's text and, in an HTML page, the tooltip; `target`: an `(x, y)` the circle is joined to by a leader line (the kit's `[marker] leader`) | a marker, for `image(markers=...)` | `InvalidError`: a share outside 0 to 1 (naming the marker by its label), a blank or longer `label`, a blank `note`; `TypeError`: a share that is not a number, a `target` that is not a pair |
 | `equation(source, *, label=None, wide=False)` | Typst math syntax; `label` is `eq:name` | an equation | `MathError`: not maths tabard draws, or too large; `InvalidError`: a bad `label` |
-| `references(*, heading="References")` | the heading of the bibliography of what the report cites | a bibliography | `InvalidError`: blank `heading` |
+| `references(*, heading="References")` | the heading of the bibliography of what the report cites; its look (size, number colour, hanging indent) is the kit's `[references]` | a bibliography | `InvalidError`: blank `heading` |
 | `page_break()` | nothing | a page break | none |
 
 The types these functions return are exported for annotations, such as `def summary_row() -> tb.Metrics`: `Metric`,
@@ -194,7 +194,7 @@ A loaded, checked brand kit. `Brand.load()` returns the built-in `tabard` theme.
 | `Brand.size(element, medium)` | an element (`display`, `title`, `heading`, `body`, `caption`, `label`, `table`, `h1`..`h6`, `minimum`); `medium` is `"page"` or `"slide"` | points | `InvalidError` |
 | `Brand.heading_size(depth, medium)` | levels below the top heading | points | `InvalidError`: `depth` below 0 |
 | `Brand.space(name, medium)` | `margin`, `gap`, `section`, `pad`, ... | millimetres | `InvalidError` |
-| `Brand.style(element, mode="light", medium="page")` | `text`, `code`, `table`, `note`, `metric`, `card`, `cover`, `running`, `diagram`, `chart`, `marker`, `slide` or `motion` | the element's resolved style type | `InvalidError` |
+| `Brand.style(element, mode="light", medium="page")` | `text`, `quote`, `references`, `code`, `table`, `note`, `metric`, `card`, `cover`, `running`, `diagram`, `chart`, `marker`, `slide` or `motion` | the element's resolved style type | `InvalidError` |
 | `Brand.logo(name, variant="on-light")` | a name from `Brand.logos`; `variant` is `"on-light"` or `"on-dark"` | the file's `Path` | `InvalidError` |
 | `Brand.icon(name, variant="on-light")` | a name from `Brand.icons` | the SVG's `Path` | `InvalidError` |
 | `Brand.asset(name)` | a path relative to the kit's `assets/` | the file's `Path` | `InvalidError` |

@@ -31,6 +31,24 @@ print(paper.save("paper.pdf", "paper.png", "paper.html", "paper.docx") or "no pr
 `tabard example two-column-paper` (a journal paper in two columns, a wide table across both) and
 `tabard example equations` (inline, display, matrix, cases and aligned maths, with `@eq:` references).
 
+## The look of the reference list
+
+`tb.references()` is set at the body size with the text colour, the lines after the first under the number, unless the kit's
+`[references]` says otherwise. An academic kit sets it a step smaller with a hanging number:
+
+```toml
+# references-section.toml  (a section of the kit's tabard.toml)
+[references]
+size = "caption"     # a type element: body, caption, ...
+number = "primary"   # the colour of the [1] (a colour role); the entry's text keeps the text colour
+hanging = true       # the lines after the first start under the text, not under the number
+```
+
+The values are checked when the kit loads, and a key a kit leaves out keeps the built-in theme's. PDF, PNG, SVG and HTML (of a report or a deck) and PowerPoint set
+the entries so; Word gets a `Bibliography` paragraph style with the same size and hanging indent, and the number in its
+colour. The number's column is 2.5 ems of the entry's text wide (`blocks.ENTRY_HANG`), enough for `[99]`. A style with no
+number (author-date) hangs by the same width.
+
 ## A journal's page: IEEE Transactions
 
 `brand="journal-ieee"` is the page of an IEEE Transactions article: no look of its own, the layout the publisher's LaTeX

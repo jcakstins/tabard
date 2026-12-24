@@ -6,8 +6,10 @@ import re
 import zipfile
 from collections.abc import Sequence
 from pathlib import Path
+from xml.etree import ElementTree
 
 import pytest
+from pypdf import PdfReader
 
 import tabard as tb
 from tabard.blocks import (
@@ -169,9 +171,12 @@ def test_references_lists_what_is_cited_in_the_style_order_under_a_heading(bib):
     listed = blocks[1].content
     assert [type(item).__name__ for item in listed] == ["Heading", "Paragraph", "Paragraph"]
     assert runs(listed[0]) == (Run("References"),)
-    texts = ["".join(run.text for run in runs(item)) for item in listed[1:]]
-    assert texts[0].startswith("[1] J. A. J. Smith, J. Doe, and R. A. Lupton")
-    assert texts[1].startswith("[2] A. Adams")
+    entries = [item for item in listed[1:] if isinstance(item, Paragraph)]
+    numbers = ["".join(run.text for run in item.entry or ()) for item in entries]
+    texts = ["".join(run.text for run in item.runs) for item in entries]
+    assert numbers == ["[1]", "[2]"], "the number is the entry's own, apart from its text"
+    assert texts[0].startswith("J. A. J. Smith, J. Doe, and R. A. Lupton")
+    assert texts[1].startswith("A. Adams")
     # the journal is italic, as the guide shows
     assert any(run.emphasis and run.text.startswith("J. Sci. Commun.") for run in runs(listed[1]))
 
@@ -551,3 +556,190 @@ def test_a_kit_raises_the_numbers_of_a_numbered_style_in_a_deck_too(bib, tmp_pat
     text = pdf_text(tmp_path / "raised.pdf")
     assert re.search(r"The law\s*1\s*holds", text), text
     assert "law [1]" not in text
+
+
+# --- the reference list's own look: [references] ---------------------------------------------------------------------
+
+LISTED = '[references]\nsize = "caption"\nnumber = "primary"\nhanging = true\n'
+"""A kit's reference list: a step smaller, its number in the brand colour, the lines under it hung."""
+
+
+def lines_of(path: Path) -> list[tuple[str, float, float]]:
+    """Each text of the last page of a PDF (the first holds the title) with its x and its y (from the top), in order."""
+    found: list[tuple[str, float, float]] = []
+    page = PdfReader(path).pages[-1]
+
+    def visit(text: str, cm: list[float], tm: list[float], *_: object) -> None:
+        if text.strip():
+            found.append((text, tm[4] * cm[0] + cm[4], float(page.mediabox.height) - (tm[5] * cm[3] + cm[5])))
+
+    page.extract_text(visitor_text=visit)
+    return found
+
+
+def test_a_kit_sets_the_reference_list_a_step_smaller_than_the_text(tmp_path, bib, light_only_kit, size_of):
+    kit = tb.Brand.load(light_only_kit(tmp_path / "kit", LISTED))
+    report = tb.Report("Creep", brand=kit, bibliography=bib)
+    report.add("Creep follows Norton's law [@smith2010].", tb.references())
+    report.save(tmp_path / "paper.pdf")
+    assert size_of(tmp_path / "paper.pdf", "J. A. J. Smith", 1) == kit.size("caption", "page")
+    assert size_of(tmp_path / "paper.pdf", "Creep follows", 1) == kit.size("body", "page")
+
+
+def test_a_kit_without_a_references_section_sets_the_list_at_the_text_size(tmp_path, bib, light_only_kit, size_of):
+    kit = tb.Brand.load(light_only_kit(tmp_path / "kit"))
+    report = tb.Report("Creep", brand=kit, bibliography=bib)
+    report.add("Creep follows Norton's law [@smith2010].", tb.references())
+    report.save(tmp_path / "paper.pdf")
+    assert size_of(tmp_path / "paper.pdf", "J. A. J. Smith", 1) == kit.size("body", "page")
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        pytest.param('size = "huge"', id="a size that is no type element"),
+        pytest.param('number = "nope"', id="a role that is no colour"),
+        pytest.param('hanging = "yes"', id="a flag that is no boolean"),
+    ],
+)
+def test_a_references_section_is_checked_when_the_kit_loads(tmp_path, light_only_kit, line):
+    with pytest.raises(tb.errors.BrandError, match=r"references\.(size|number|hanging)"):
+        tb.Brand.load(light_only_kit(tmp_path / "kit", f"[references]\n{line}\n"))
+
+
+LONG = """
+@article{long2020,
+  author = {Reed, Ann},
+  title = {A very long title about the slow deformation of metals held under a steady load at a high temperature for
+           many thousands of hours, measured by strain gauges and by the shape of the specimen after the test},
+  journaltitle = {J. Mat.}, volume = {7}, pages = {1--9}, date = {2020},
+}
+"""
+
+
+@pytest.mark.parametrize(
+    ("more", "hung"),
+    [pytest.param(LISTED, True, id="hanging = true"), pytest.param("", False, id="the theme's default")],
+)
+def test_a_hanging_reference_list_sets_the_lines_after_the_first_under_the_text_not_the_number(
+    tmp_path, light_only_kit, more, hung
+):
+    long = tmp_path / "long.bib"
+    long.write_text(LONG, encoding="utf-8")
+    kit = tb.Brand.load(light_only_kit(tmp_path / "kit", more))
+    report = tb.Report("Creep", brand=kit, bibliography=long)
+    report.add("Creep follows Reed [@long2020].", tb.references())
+    report.save(tmp_path / "paper.pdf")
+    lines = lines_of(tmp_path / "paper.pdf")
+    start = next(i for i, (text, _, _) in enumerate(lines) if text.startswith("[1]"))
+    number, top = lines[start][1], lines[start][2]
+    starts: dict[float, float] = {}  # each line of the entry (by its y): where it starts
+    for _, x, y in lines[start:]:
+        if y < top + 60:  # not the page number
+            starts[round(y)] = min(x, starts.get(round(y), x))
+    later = {round(x, 1) for y, x in starts.items() if y > round(top) + 1}
+    assert len(later) == 1, "the entry runs over several lines, each starting at one place"
+    assert (later.pop() > number + 1) is hung
+
+
+def test_word_gets_a_bibliography_style_with_the_kits_size_hanging_indent_and_number_colour(
+    tmp_path, bib, light_only_kit
+):
+    kit = tb.Brand.load(light_only_kit(tmp_path / "kit", LISTED))
+    report = tb.Report("Creep", brand=kit, bibliography=bib)
+    report.add("Creep follows Norton's law [@smith2010].", tb.references())
+    report.save(tmp_path / "paper.docx")
+    with zipfile.ZipFile(tmp_path / "paper.docx") as archive:
+        styles = ElementTree.fromstring(archive.read("word/styles.xml"))  # noqa: S314  (our own output)
+        body = ElementTree.fromstring(archive.read("word/document.xml"))  # noqa: S314  (our own output)
+    ns = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
+
+    def attr(element: ElementTree.Element, path: str, name: str = "val") -> str:
+        found = element.find(path.replace("w:", ns))
+        assert found is not None, path
+        return found.attrib[f"{ns}{name}"]
+
+    style = next(s for s in styles.iter(f"{ns}style") if attr(s, "w:name") == "Bibliography")
+    assert int(attr(style, "w:rPr/w:sz")) == round(kit.size("caption", "page") * 2)
+    hanging, left = int(attr(style, "w:pPr/w:ind", "hanging")), int(attr(style, "w:pPr/w:ind", "left"))
+    assert hanging > 0
+    assert left >= hanging
+    entry = next(
+        p
+        for p in body.iter(f"{ns}p")
+        if p.find(f"{ns}pPr/{ns}pStyle") is not None and attr(p, "w:pPr/w:pStyle") == "Bibliography"
+    )
+    label = next(entry.iter(f"{ns}r"))
+    assert attr(label, "w:rPr/w:color").upper() == "7B2D8E"
+
+
+def fills(path: Path) -> list[tuple[int, int, int]]:
+    """The colours (0 to 255) the last page of a PDF sets for what it draws, in order, as pypdf reads its content."""
+    stream = PdfReader(path).pages[-1].get_contents()
+    assert stream is not None
+    found = re.findall(rb"([\d.]+) ([\d.]+) ([\d.]+) (?:sc|scn|rg)\b", stream.get_data())
+    return [(round(float(r) * 255), round(float(g) * 255), round(float(b) * 255)) for r, g, b in found]
+
+
+@pytest.mark.parametrize(
+    ("more", "colored"),
+    [pytest.param(LISTED, True, id="number = primary"), pytest.param("", False, id="the theme's default")],
+)
+def test_a_kit_sets_the_reference_number_in_its_colour_and_the_text_in_the_text_colour(
+    tmp_path, bib, light_only_kit, more, colored
+):
+    kit = tb.Brand.load(light_only_kit(tmp_path / "kit", more))
+    report = tb.Report("Creep", brand=kit, bibliography=bib)
+    report.add("Creep follows Norton's law [@smith2010].", tb.references())
+    report.save(tmp_path / "paper.pdf")
+    primary = (0x7B, 0x2D, 0x8E)  # the made-up kit's primary
+    assert (primary in fills(tmp_path / "paper.pdf")) is colored
+
+
+def test_html_marks_each_entry_and_its_number_for_the_kits_look(tmp_path, bib, light_only_kit):
+    kit = tb.Brand.load(light_only_kit(tmp_path / "kit", LISTED))
+    report = tb.Report("Creep", brand=kit, bibliography=bib)
+    report.add("Creep follows Norton's law [@smith2010].", tb.references())
+    report.save(tmp_path / "paper.html")
+    page = (tmp_path / "paper.html").read_text(encoding="utf-8")
+    assert re.search(r'<p class="entry"><span class="entry-number">\[1\]</span> J\. A\. J\. Smith', page)
+    assert "--references-number: #7b2d8e" in page.lower()
+    assert "--references-hanging: 1;" in page
+
+
+def test_an_author_date_list_with_no_number_starts_each_entry_at_the_margin_and_hangs_the_rest(
+    tmp_path, light_only_kit
+):
+    long = tmp_path / "long.bib"
+    long.write_text(LONG, encoding="utf-8")
+    kit = tb.Brand.load(light_only_kit(tmp_path / "kit", LISTED))
+    report = tb.Report("Creep", brand=kit, bibliography=long, citation_style="apa")
+    report.add("Creep follows Reed [@long2020].", tb.references())
+    report.save(tmp_path / "paper.pdf")
+    lines = lines_of(tmp_path / "paper.pdf")
+    heading = next(y for text, _, y in lines if text.startswith("References"))
+    starts: dict[int, float] = {}
+    for _, x, y in lines:
+        if heading < y < heading + 60:
+            starts[round(y)] = min(x, starts.get(round(y), x))
+    first, *rest = (x for _, x in sorted(starts.items()))
+    margin = next(x for text, x, _ in lines if text.startswith("References"))
+    assert first == pytest.approx(margin, abs=1)
+    assert rest
+    assert all(x > margin + 1 for x in rest)
+
+
+def test_a_deck_lists_its_references_in_the_kits_look_in_slides_and_in_powerpoint(tmp_path, bib, light_only_kit):
+    kit = tb.Brand.load(light_only_kit(tmp_path / "kit", LISTED))
+    deck = tb.Deck("Creep", brand=kit, bibliography=bib)
+    deck.slide("Norton", "Creep follows Norton's law [@smith2010].")
+    deck.slide("References", tb.references())
+    deck.save(tmp_path / "deck.pptx", tmp_path / "deck.pdf")
+    with zipfile.ZipFile(tmp_path / "deck.pptx") as archive:
+        slide = archive.read("ppt/slides/slide2.xml").decode("utf-8")
+    entry = next(p for p in re.findall(r"<a:p>.*?</a:p>", slide, flags=re.DOTALL) if "[1]" in p)
+    number, text = entry.split("[1]")[0], entry.split("[1]")[1]
+    assert 'schemeClr val="accent1"' in number, "the number is in the primary colour (Office's accent 1)"
+    assert 'schemeClr val="accent1"' not in text.split("</a:p>")[0], "the entry's text is not"
+    assert f'sz="{round(kit.size("caption", "slide") * 100)}"' in entry
+    assert re.search(r'marL="\d+" indent="-\d+"', entry), "hanging"

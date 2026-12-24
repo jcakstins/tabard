@@ -423,6 +423,19 @@ class CodeStyle:
 
 
 @dataclass(frozen=True)
+class ReferencesStyle:
+    """How the reference list looks ([references]): `references()`'s entries, in a report and a deck."""
+
+    size: float = field(metadata=SIZE)
+    """The size of the entries (an academic document sets them a step smaller: `caption`)."""
+    number: str = field(metadata=ROLE)
+    """The colour of an entry's number or label (`[1]`); the entry's text keeps the text colour."""
+    hanging: bool = field(metadata=FLAG)  # noqa: V107  (read by writers through Brand.style)
+    """Whether an entry's lines after the first start under its text, not under its number."""
+    READABLE: ClassVar = (("number", "@background"),)
+
+
+@dataclass(frozen=True)
 class TableStyle:
     """How a table looks ([table]): its header row, its cells, and stripes on every other row when `stripes`."""
 
@@ -857,6 +870,7 @@ class MotionStyle:
 Style = (
     TextStyle
     | QuoteStyle
+    | ReferencesStyle
     | CodeStyle
     | TableStyle
     | NoteStyle
@@ -874,6 +888,7 @@ STYLES: Mapping[str, type[Style]] = MappingProxyType(
     {
         "text": TextStyle,
         "quote": QuoteStyle,
+        "references": ReferencesStyle,
         "code": CodeStyle,
         "table": TableStyle,
         "note": NoteStyle,
@@ -1234,6 +1249,8 @@ class Brand:
     def style(self, element: Literal["text"], mode: str = "light", medium: str = "page") -> TextStyle: ...
     @overload
     def style(self, element: Literal["quote"], mode: str = "light", medium: str = "page") -> QuoteStyle: ...
+    @overload
+    def style(self, element: Literal["references"], mode: str = "light", medium: str = "page") -> ReferencesStyle: ...
     @overload
     def style(self, element: Literal["code"], mode: str = "light", medium: str = "page") -> CodeStyle: ...
     @overload

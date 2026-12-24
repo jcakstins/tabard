@@ -15,6 +15,7 @@ from typing import cast
 
 from .. import engine, markers
 from ..blocks import (
+    ENTRY_HANG,
     MARKERS,
     POINTS_PER_MM,
     Card,
@@ -368,6 +369,23 @@ class _Deck:
         """A paragraph of `runs` in `style`."""
         return self.paragraph("".join(self.run(run, style, part) for run in runs), style, before=before, margin=margin)
 
+    def entry(
+        self, runs: Iterable[Run], number: Iterable[Run], style: _Style, part: str, *, before: float, margin: float
+    ) -> str:
+        """An entry of the reference list in `[references]`'s look: its `number` in the number's colour, then (a tab,
+        when hanging) its `runs`, the lines after the first under the text.
+
+        Returns:
+            The `a:p`.
+        """
+        look = self.brand.style("references", self.mode, self.medium)
+        body = replace(style, size=look.size)
+        hang = look.size * ENTRY_HANG if look.hanging else 0.0
+        marked = "".join(self.run(run, replace(body, color=look.number), part) for run in number)
+        gap = self.run(Run("\t" if hang else " "), body, part) if marked else ""
+        words = "".join(self.run(run, body, part) for run in runs)
+        return self.paragraph(marked + gap + words, body, before=before, margin=margin + hang, hang=hang)
+
     def prose(self, items: Iterable[Prose], style: _Style, part: str, *, before: float = 0, margin: float = 0) -> str:
         """`items` as paragraphs in `style` (headings, lists, quotes and code in their own looks), `before` points of
         space above the first (none: at the top of its shape).
@@ -378,6 +396,8 @@ class _Deck:
         found = []
         for item in items:
             match item:
+                case Paragraph(runs, entry) if entry is not None:
+                    found.append(self.entry(runs, entry, style, part, before=before, margin=margin))
                 case Paragraph(runs):
                     found.append(self.words(runs, style, part, before=before, margin=margin))
                 case Heading(level, runs):

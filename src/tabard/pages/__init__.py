@@ -23,6 +23,7 @@ from typing import Any, cast
 
 from .. import engine, markers
 from ..blocks import (
+    ENTRY_HANG,
     MARKERS,
     POINTS_PER_MM,
     SVG_UNITS,
@@ -1603,6 +1604,7 @@ def _brand(build: _Build, paper: tuple[float, float]) -> dict[str, object]:
         "headings": [brand.heading_size(depth, medium) for depth in range(6)],
         "lead_in": brand.page.lead_in,
         "markers": list(MARKERS),
+        "entry_hang": ENTRY_HANG,
     }
 
 
@@ -1873,8 +1875,12 @@ def _(block: Equation, build: _Build, width: float, room: float | None = None) -
 
 def _prose_data(item: Prose, build: _Build) -> dict[str, object]:
     match item:
-        case Paragraph(runs):
-            return {"kind": "paragraph", "runs": [_run(run, build) for run in runs]}
+        case Paragraph(runs, entry):
+            return {
+                "kind": "paragraph",
+                "runs": [_run(run, build) for run in runs],
+                "entry": None if entry is None else [_run(run, build) for run in entry],
+            }
         case Heading(level, runs, id):
             label = None if id is None or not build.labels else HEADING_LABEL + id
             depth = level - build.headings.top

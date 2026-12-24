@@ -79,7 +79,19 @@
 // `depth`: how many lists enclose `item`, which picks a bullet list's marker (`blocks.MARKERS`, the one every writer draws:
 // Typst's own default second marker is a glyph the kits' fonts lack, and its own depth skips numbered lists)
 #let prose(item, depth: 0) = {
-  if item.kind == "paragraph" {
+  if item.kind == "paragraph" and item.entry != none {
+    // a reference-list entry (`[references]`): its number in its colour, the text after it; hanging, the lines after
+    // the first start under the text
+    let r = style.references
+    let number = text(fill: rgb(r.number), runs(item.entry))
+    let head = if item.entry.len() > 0 { [#number#h(0.4em, weak: true)] } else { [] }
+    text(size: pt(r.size), if r.hanging {
+      // the number in a column `entry_hang` ems wide (of the entry's own size), the text beside it
+      // (an entry with no number, as in author-date styles, starts at the margin and hangs its other lines)
+      let front = if item.entry.len() > 0 { box(width: brand.entry_hang * 1em, head) } else { [] }
+      par(hanging-indent: brand.entry_hang * 1em, [#front#runs(item.runs)])
+    } else { par([#head#runs(item.runs)]) })
+  } else if item.kind == "paragraph" {
     par(runs(item.runs))
   } else if item.kind == "heading" {
     if item.label == none {

@@ -486,7 +486,7 @@ class _Rewrite:
     def bibliography(self, block: References) -> Text:
         assert self.cited is not None  # noqa: S101  (resolve cites before it rewrites a References)
         entries = tuple(
-            Paragraph((*(_run(piece) for piece in label), *((Run(" "),) if label else ()), *(_run(p) for p in body)))
+            Paragraph(tuple(_run(p) for p in body), entry=tuple(_run(piece) for piece in label))
             for _, label, body in self.cited.references
         )
         heading = () if block.heading is None or self.titled else (Heading(HEADING_LEVEL, (Run(block.heading),)),)

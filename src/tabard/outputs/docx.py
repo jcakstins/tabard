@@ -14,6 +14,7 @@ from typing import cast
 
 from .. import markers
 from ..blocks import (
+    ENTRY_HANG,
     MARKERS,
     POINTS_PER_MM,
     Card,
@@ -288,6 +289,8 @@ class _Report:
         """
         t, mode = self.text, self.mode
         quote, code = self.brand.style("quote", mode, "page"), self.brand.style("code", mode, "page")
+        refs = self.brand.style("references", mode, "page")
+        hang = f'<w:ind w:left="{_twips(refs.size * ENTRY_HANG)}" w:hanging="{_twips(refs.size * ENTRY_HANG)}"/>'
         cover, table = self.brand.style("cover", mode, "page"), self.brand.style("table", mode, "page")
         note, card = self.brand.style("note", mode, "page"), self.brand.style("card", mode, "page")
         metric, running = self.brand.style("metric", mode, "page"), self.brand.style("running", mode, "page")
@@ -354,6 +357,14 @@ class _Report:
                 _Style("body", t.caption_size, t.muted, REGULAR, leading),
                 max(self.cell, self.gap),
                 WHOLE,
+            ),
+            _Named(  # `[references]`: the reference list's entries, the number a tab from the text
+                "Bibliography",
+                "Bibliography",
+                _Style("body", refs.size, t.color, REGULAR, leading),
+                self.gap,
+                "",
+                hang if refs.hanging else "",
             ),
             _Named("FootnoteText", "footnote text", replace(body, size=t.caption_size)),
             _Named("TableText", "Table Text", _Style("body", table.size, table.text, REGULAR, leading)),
@@ -573,6 +584,8 @@ class _Report:
         shift = f'<w:ind w:left="{_twips(indent)}"/>' if indent else ""
         for index, item in enumerate(items):
             match item:
+                case Paragraph(runs, entry) if entry is not None:
+                    found.append(self.entry(runs, entry, before=before, over=over))
                 case Paragraph(runs):
                     keep = WITH_NEXT * (index < len(kept) and kept[index])
                     found.append(
@@ -594,9 +607,36 @@ class _Report:
             before, over = self.gap, self.room(self.last(item, style))[1]
         return "".join(found)
 
+    def entry(self, runs: Iterable[Run], number: Sequence[Run], *, before: float, over: float | None) -> str:
+        """An entry of the reference list in the Bibliography style (`[references]`): its `number` in the number's
+        colour, a tab, then its `runs`; a style with no number (author-date) has the text alone.
+
+        Returns:
+            The `w:p`.
+        """
+        refs, named = self.brand.style("references", self.mode, "page"), self.named["Bibliography"]
+        marked = replace(named.look, color=refs.number)
+        stop = (
+            f'<w:tabs><w:tab w:val="left" w:pos="{_twips(refs.size * ENTRY_HANG)}"/></w:tabs>' if refs.hanging else ""
+        )
+        label = "".join(self.run(run, marked, "Bibliography") for run in number)
+        gap = (
+            "<w:r><w:tab/></w:r>"
+            if number and refs.hanging
+            else '<w:r><w:t xml:space="preserve"> </w:t></w:r>'
+            if number
+            else ""
+        )
+        words = "".join(self.run(run, named.look, "Bibliography") for run in runs)
+        return self.paragraph(
+            label + gap + words, named.look, before=before, over=over, extra=stop, name="Bibliography"
+        )
+
     def last(self, item: Prose, style: _Style) -> _Style:
         """How the last line of `item`, set in `style`, looks: a heading's, a quote's or code's own, else `style`."""
         match item:
+            case Paragraph(entry=entry) if entry is not None:
+                return self.named["Bibliography"].look
             case Heading(level):
                 return self.heading_style(level)[0]
             case Quote():

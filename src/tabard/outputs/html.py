@@ -21,6 +21,7 @@ from types import MappingProxyType
 
 from .. import engine
 from ..blocks import (
+    ENTRY_HANG,
     POINTS_PER_MM,
     SVG_UNITS,
     Block,
@@ -204,6 +205,7 @@ def _properties(brand: Brand, mode: str) -> str:
     values |= {f"space-{name}": brand.space(name, "page") * POINTS_PER_MM for name in SPACES}
     values |= {f"heading-{depth}": brand.heading_size(depth, "page") for depth in range(6)}
     values |= {f"font-{role}": _family(brand, brand.font(role).family) for role in ("heading", "body", "mono", "math")}
+    values["entry-hang"] = ENTRY_HANG
     for element in STYLES:
         style = brand.style(element, mode, "page")
         for part in fields(style):
@@ -556,8 +558,13 @@ class Markup:
 
     def _prose(self, item: Prose) -> str:
         match item:
-            case Paragraph(runs):
-                return f"<p>{_runs(runs, self._maths, self._notes)}</p>"
+            case Paragraph(runs, entry):
+                words = _runs(runs, self._maths, self._notes)
+                if entry is None:
+                    return f"<p>{words}</p>"
+                number = _runs(entry, self._maths, self._notes)
+                label = f'<span class="entry-number">{number}</span> ' if entry else ""
+                return f'<p class="entry">{label}{words}</p>'  # `[references]`: web.css sets its size, colours, hang
             case Heading(level, runs, id):
                 tag = f"h{min(6, level + self._shift)}"
                 inner = _runs(runs, self._maths, self._notes)

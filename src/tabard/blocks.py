@@ -24,6 +24,7 @@ from .errors import InvalidError, MathError, unknown
 from .layouts import Layout
 
 __all__ = [
+    "ENTRY_HANG",
     "MARKERS",
     "Block",
     "Caption",
@@ -99,6 +100,9 @@ NUMBER = re.compile(rf"{_SIGN}?{_CURRENCY}?\s?{_SIGN}?\d[\d,.\s]*[kKmM]?%?\s?{_C
 """A table cell that is a number (a sign, a currency sign before or after, digits with separators, a k or m, a percent
 sign): a column of them aligns right, so its digits line up."""
 POINTS_PER_MM = 72 / 25.4
+ENTRY_HANG = 2.5
+"""The width, in ems of an entry's text, that a hanging reference-list entry sets its number in (`[references]
+hanging`): the lines after the first start there. Wide enough for "[99]"; every writer uses it."""
 MARKERS = ("\u2022", "\u2013", "\u00b7")
 """The marker of a bullet at each depth of nesting, cycling: a bullet, an en dash, a middle dot. Every kit's text font
 draws them (Latin-1 and Windows-1252 hold all three; Typst's own second marker, \u2023, is in neither). A list's marker
@@ -187,9 +191,12 @@ class Run:
 
 @dataclass(frozen=True)
 class Paragraph:
-    """A paragraph of runs."""
+    """A paragraph of runs. `entry` marks an entry of the reference list: its number or label (`[1]`; empty when the
+    style has none), which the writers set in `[references]`'s look, `runs` being the entry's text; None for any other
+    paragraph."""
 
     runs: tuple[Run, ...]
+    entry: tuple[Run, ...] | None = None  # noqa: V107
 
 
 @dataclass(frozen=True)
@@ -1011,7 +1018,8 @@ class References:
 
 def references(*, heading: str | None = "References") -> References:
     """The bibliography of what the report cites, in its citation style (`Report(..., bibliography=...,
-    citation_style=...)`): add it where the list belongs, after the text. Only what is cited appears.
+    citation_style=...)`): add it where the list belongs, after the text. Only what is cited appears. A kit's
+    `[references]` sets the entries' size, the colour of their number and a hanging indent.
 
     >>> bibliography = references()
 
@@ -1145,7 +1153,8 @@ def shown(block: "Block | Prose", *, depth: int = 0) -> Iterator[str]:
     parts: Sequence[Block | Prose] = ()
     match block:
         case Paragraph() | Heading():
-            own = ("".join(run.text for run in block.runs),)
+            label = block.entry or () if isinstance(block, Paragraph) else ()
+            own = ("".join(run.text for run in (*label, *block.runs)),)
             parts = [paragraph for run in block.runs if run.footnote for paragraph in run.footnote.body]
         case CodeBlock():
             own = (block.code,)
