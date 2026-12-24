@@ -262,8 +262,20 @@ def test_a_line_the_source_breaks_itself_stays_inside_its_participant_and_its_no
 
 @pytest.mark.parametrize(
     ("line", "colour"),
-    [("box Shop", None), ("box rgb(42, 157, 143) Shop", "rgb(42, 157, 143)")],
-    ids=["a title", "a colour and a title"],
+    [
+        ("box Shop", None),
+        ("box rgb(42, 157, 143) Shop", "rgb(42, 157, 143)"),
+        ("box Aqua Shop", "Aqua"),
+        ("box RebeccaPurple Shop", "RebeccaPurple"),
+        ("box aqua Marine Shop", "aqua"),
+    ],
+    ids=[
+        "a title",
+        "a colour and a title",
+        "a colour name and a title",
+        "a CSS Color 4 name",
+        "a lower-case name and a title",
+    ],
 )
 def test_a_sequence_box_draws_its_title_in_the_colour_its_source_names(line, colour):
     source = f"sequenceDiagram\n  {line}\n    participant S as Shopper\n  end\n  participant A as API\n  S->>A: order"

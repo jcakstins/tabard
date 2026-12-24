@@ -90,7 +90,7 @@ drawing.
 Every colour a Mermaid drawing paints is one of the brand's, in each mode: a section's shades, a kanban section, a
 journey's faces and outlines, a C4 relation included. So is every colour in its markup: the defaults Mermaid writes
 and its style sheet overrides, rules for parts the drawing does not use and markers nothing points at are dropped.
-Only colours the source names itself stay (`classDef`, `style`, a sequence's `rect rgb(...)` or `box rgb(...)`; a box's colour named by a word reads as part of its title). Mermaid places some texts itself, and tabard does not move them:
+Only colours the source names itself stay (`classDef`, `style`, a sequence's `rect rgb(...)` or `box rgb(...)`, a box's colour given as a CSS colour name such as `box Aqua Shop`). Mermaid places some texts itself, and tabard does not move them:
 where two texts meet, or a text crosses a box's or a dot's edge, the document reports it (`two texts overlap`, `a text
 crosses a shape's edge`), as `tabard check` does in a browser, which also says where a line runs through a text. A
 link's label sits on a patch of the ground that hides the lines under it. Some drawings Mermaid crowds whatever the brand: a C4

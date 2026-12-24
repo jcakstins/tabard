@@ -658,9 +658,33 @@
   if (window.HTMLCanvasElement) window.HTMLCanvasElement.prototype.getContext = () => canvas;
   window.devicePixelRatio = 1;
   // CSS.supports, as far as a sequence's `box` asks it whether its first word is a colour (else it creates `Option`,
-  // which linkedom lacks): a hex or a colour function is one, a word is the box's title (shortcut: a colour's name
-  // reads as title text; a table of CSS's names would make it a colour, outside the brand anyway)
-  window.CSS = { supports: (property, value) => property === "color" && /^(#[0-9a-f]{3,8}|(rgb|hsl)a?\s*\(.*\)|transparent)$/i.test(String(value).trim()) };
+  // which linkedom lacks): a hex, a colour function, `transparent` or one of the named colours of CSS Color 4 (§6.1,
+  // the 148 names) is one, any other word is the box's title
+  const NAMED_COLORS = new Set([
+    "aliceblue", "antiquewhite", "aqua", "aquamarine", "azure", "beige", "bisque", "black", "blanchedalmond", "blue",
+    "blueviolet", "brown", "burlywood", "cadetblue", "chartreuse", "chocolate", "coral", "cornflowerblue",
+    "cornsilk", "crimson", "cyan", "darkblue", "darkcyan", "darkgoldenrod", "darkgray", "darkgreen", "darkgrey",
+    "darkkhaki", "darkmagenta", "darkolivegreen", "darkorange", "darkorchid", "darkred", "darksalmon",
+    "darkseagreen", "darkslateblue", "darkslategray", "darkslategrey", "darkturquoise", "darkviolet", "deeppink",
+    "deepskyblue", "dimgray", "dimgrey", "dodgerblue", "firebrick", "floralwhite", "forestgreen", "fuchsia",
+    "gainsboro", "ghostwhite", "gold", "goldenrod", "gray", "green", "greenyellow", "grey", "honeydew", "hotpink",
+    "indianred", "indigo", "ivory", "khaki", "lavender", "lavenderblush", "lawngreen", "lemonchiffon", "lightblue",
+    "lightcoral", "lightcyan", "lightgoldenrodyellow", "lightgray", "lightgreen", "lightgrey", "lightpink",
+    "lightsalmon", "lightseagreen", "lightskyblue", "lightslategray", "lightslategrey", "lightsteelblue",
+    "lightyellow", "lime", "limegreen", "linen", "magenta", "maroon", "mediumaquamarine", "mediumblue",
+    "mediumorchid", "mediumpurple", "mediumseagreen", "mediumslateblue", "mediumspringgreen", "mediumturquoise",
+    "mediumvioletred", "midnightblue", "mintcream", "mistyrose", "moccasin", "navajowhite", "navy", "oldlace",
+    "olive", "olivedrab", "orange", "orangered", "orchid", "palegoldenrod", "palegreen", "paleturquoise",
+    "palevioletred", "papayawhip", "peachpuff", "peru", "pink", "plum", "powderblue", "purple", "rebeccapurple",
+    "red", "rosybrown", "royalblue", "saddlebrown", "salmon", "sandybrown", "seagreen", "seashell", "sienna",
+    "silver", "skyblue", "slateblue", "slategray", "slategrey", "snow", "springgreen", "steelblue", "tan", "teal",
+    "thistle", "tomato", "turquoise", "violet", "wheat", "white", "whitesmoke", "yellow", "yellowgreen",
+  ]);
+  const isColor = (value) => {
+    const word = String(value).trim().toLowerCase();
+    return /^(#[0-9a-f]{3,8}|(rgb|hsl)a?\s*\(.*\))$/.test(word) || word === "transparent" || NAMED_COLORS.has(word);
+  };
+  window.CSS = { supports: (property, value) => property === "color" && isColor(value) };
 
   // --- words that read on their fill (WCAG 2.x contrast, Understanding SC 1.4.3) ---
   const rgbOf = (paint) => {
