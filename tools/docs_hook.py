@@ -37,6 +37,7 @@ FONTS = {  # the made-up kits' fonts: OFL fonts of the tests, at the paths the g
     "kits/fernhill/fonts/Lexend.ttf": ROOT / "tests" / "fonts" / "lexend" / "Lexend-wght.ttf",
     "kits/tidewater/fonts/CourierPrime.ttf": ROOT / "tests" / "fonts" / "courier-prime" / "CourierPrime-Regular.ttf",
 }
+FILES = {"research-paper.bib": ROOT / "examples" / "showcase" / "research-paper.bib"}  # the showcase page reads it
 THEME_FONTS = ROOT / "src" / "tabard" / "kits" / "tabard" / "fonts"
 """The built-in theme's fonts, which the site itself is set in."""
 RUN = "_run"  # where the site serves what the blocks made
@@ -120,7 +121,7 @@ def on_nav(nav: Navigation, config: MkDocsConfig, files: Files) -> None:
     folder_handle = tempfile.TemporaryDirectory(prefix="tabard-docs-")
     _folders.append(folder_handle)
     folder = Path(folder_handle.name)
-    for target, font in FONTS.items():
+    for target, font in (FONTS | FILES).items():
         (folder / target).parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(font, folder / target)
     served_handle = tempfile.TemporaryDirectory(prefix="tabard-docs-served-")
