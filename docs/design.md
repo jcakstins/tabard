@@ -1034,6 +1034,12 @@ X touches only Y" is checked by the gate. Each module answers one question, hide
 others only through its interface. Imports point down the table only. A module not in the public `__all__` is
 internal.
 
+**Prefer composition over inheritance.** A capability that more than one document type needs (citations, labels,
+numbering, references, a table of contents, a running chapter head) lives in one shared module, and each type that
+needs it calls that module; `Report`, `Deck` and `Document` do not share a base class to get it. This is guidance,
+not a ban: inheritance is fine where it is the clearer model, such as the error hierarchy under `TabardError`. Say why
+in the change when you reach for it.
+
 | Layer | Module | Its job, in one sentence | Interface | Hides |
 |---|---|---|---|---|
 | entry | `tabard` | The names an agent uses | `__all__`: `Report`, `Deck`, `Document`, `Diagram`, `Brand`, `FORMATS`, `chart`, the block functions, `Figure`, `Drawing`, `Problem`, the errors | Where everything lives |
