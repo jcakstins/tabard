@@ -69,7 +69,11 @@ for kit in ("fernhill", "tidewater"):
   that text in the logo's editor or give the kit the font, and an SVG whose text, measured in the kit's font, runs past
   the `viewBox` (the page clips it there: a tag line cut short), naming the file and the variant.
   A system font you name is embedded in the output like a kit's own: check its licence before publishing HTML or PDFs publicly.
-- **Type, space and page:** the type scale, margins and gaps, a report's title block, where the logo sits; how far
+- **Type, space and page:** the type scale, margins and gaps, a report's title block, where the logo sits; the
+  **measure** (`[page] measure`, the characters a line of running text holds: 70 in the built-in theme, where 45 to
+  75 reads comfortably and WCAG 1.4.8 AAA asks for at most 80): a report's paragraphs, lists, quotes and headings run
+  at most that wide, centred, while figures, tables, metrics, cards and diagrams keep the text's whole width; a
+  measure wider than the text leaves it as wide as it is, so `measure = 200` keeps the old line length; a report in columns is not narrowed; how far
   in from a printed page's edge text is safe (`[print]`: `office` for a printer at home or work, `trim` for a print
   shop's cut, `guide` the colour of the line `show_safe` draws), and a print shop's rules `lint` checks (`minimum`,
   the smallest text in points; `avoid-white` and `avoid-black`, no pure white or black).

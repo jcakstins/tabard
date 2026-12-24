@@ -702,7 +702,7 @@ def test_html_marks_each_entry_and_its_number_for_the_kits_look(tmp_path, bib, l
     report.add("Creep follows Norton's law [@smith2010].", tb.references())
     report.save(tmp_path / "paper.html")
     page = (tmp_path / "paper.html").read_text(encoding="utf-8")
-    assert re.search(r'<p class="entry"><span class="entry-number">\[1\]</span> J\. A\. J\. Smith', page)
+    assert re.search(r'<p class="entry" data-prose><span class="entry-number">\[1\]</span> J\. A\. J\. Smith', page)
     assert "--references-number: #7b2d8e" in page.lower()
     assert "--references-hanging: 1;" in page
 

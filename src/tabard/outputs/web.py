@@ -18,7 +18,7 @@ from .. import markers
 from ..blocks import POINTS_PER_MM, Block, FigureBlock, Front, Image, top_level
 from ..brand import Brand, ColorRole, as_svg, variant
 from ..layouts import LINE, Art
-from ..pages import Layer, Sheet, Spot
+from ..pages import Layer, Sheet, Spot, measure_applies
 from ..problems import Problem
 from ..webfonts import Fonts, fallbacks, uncovered_in
 from .html import (
@@ -93,13 +93,14 @@ def write(
         ),
         downloads=True,
         spanning=columns > 1,
+        narrowing=measure_applies(sheets[0], columns),
     )
     content = f'<section class="summary">{markup.blocks(summary)}</section>' if summary else ""
     content += markup.blocks(blocks)
     content += markup.notes()
     narrow = (measure + 2 * margin) / brand.size("body", "page")
     rules = [
-        f":root {{ --measure: {measure:g}; }}",
+        f":root {{ --measure: {measure:g}; --prose: {brand.measure_width() * POINTS_PER_MM:g}; }}",
         f"@media (max-width: {narrow:.2f}rem) {{ .measure {{ padding-inline: calc(var(--space-gap) * var(--rem)); }} "
         ".row { grid-template-columns: minmax(0, 1fr); } }",
     ]

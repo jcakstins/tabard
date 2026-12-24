@@ -321,6 +321,12 @@ class Page:
     image, table or equation made with `wide=True` spans them all."""
     gutter: float
     """The space between columns, in millimetres."""
+    measure: float
+    """How many characters a line of running text holds: a report's paragraphs, lists, quotes and headings run at most
+    this wide, centred in the text's width (`Brand.measure_width` gives the width in millimetres). Typography puts a
+    comfortable line at 45 to 75 characters (Bringhurst: 66), and WCAG 1.4.8 (AAA) asks for at most 80. Figures, images,
+    tables, metrics, cards, columns, equations and code keep the text's whole width; a measure wider than the text
+    leaves it as wide as it is. A report in several columns is not narrowed: its column is the measure."""
 
     @property
     def layouts(self) -> tuple[str, str]:
@@ -1033,7 +1039,7 @@ SYSTEM: dict[str, Mapping[str, Any]] = {
     | {m: {"base": None, "minimum": None, "steps": None} for m in MEDIA},  # a medium's steps: read by `_sizes`
     "space": {medium: dict.fromkeys(SPACES) for medium in MEDIA},
     "page": dict.fromkeys(
-        ("paper", "title", "running", "logo", "figure-shrink", "empty", "lead-in", "columns", "gutter")
+        ("paper", "title", "running", "logo", "figure-shrink", "empty", "lead-in", "columns", "gutter", "measure")
     ),
     "art": dict.fromkeys(("opacity", "under-content", *MEDIA, "cover")),
 }
@@ -1230,6 +1236,17 @@ class Brand:
         text = self._styles["text"]
         top = self.size(text["heading_size"], medium)
         return max(self.size(text["size"], medium), top / self._ratio**depth)
+
+    def measure_width(self) -> float:
+        """The width in millimetres of a line of running text: `[page] measure` characters of the body text (the body
+        font at the page's body size, a character being the mean advance of ordinary English running text, spaces
+        counted: `CHARACTER`).
+
+        Returns:
+            The width in millimetres.
+        """
+        size = self.size(self._styles["text"]["size"], "page")
+        return self.page.measure * _character(self.font_files, self.font("body").family, size)
 
     def space(self, name: str, medium: str) -> float:
         """The space in millimetres of `name` on a `medium` (page or slide): margin (page edge to content), gap (between
@@ -1519,6 +1536,29 @@ class _Kit:
         return str(value)
 
 
+CHARACTER = (
+    "Most people who read a page of text do so in a hurry, and the lines they read should never tire the eye, "
+    "so a good page keeps each line short enough to find the start of the next."
+)
+"""Ordinary English running text, spaces counted: one character of `[page] measure` is the mean advance of its
+characters in the body font, the way typographers count characters to a line (Bringhurst, *The Elements of Typographic
+Style*, 2.1.2)."""
+MIN_MEASURE = 20.0
+"""The least `[page] measure`, in characters: a narrower line is no longer a column of text (a newspaper's narrowest
+holds about 25)."""
+
+
+@functools.cache
+def _character(fonts: tuple[Path, ...], family: str, size: float) -> float:
+    """The mean advance in millimetres of a character of `CHARACTER` set in `family` (one of `fonts`) at `size` points.
+
+    Returns:
+        The width of one character.
+    """
+    [(width, _)] = engine.measure([(CHARACTER, family, size, 400)], fonts)
+    return width / len(CHARACTER) * formats.MM_PER_INCH / formats.POINTS_PER_INCH
+
+
 def _discover(start: Path) -> Path | None:
     """The nearest folder holding a `tabard.toml`, from `start` up to the repository root (a folder with `.git`)."""
     for folder in (start, *start.parents):
@@ -1614,7 +1654,7 @@ def _build(folder: Path, given: Mapping[str, Any], *, plain: bool = False) -> Br
     ratio = kit.check(1.0, kit.number, "type.ratio", types["ratio"], least=1)
     styles = {element: _typed(kit, element, data.get(element, {})) for element in STYLES}
     page = kit.check(
-        Page("a4", "plain", "quiet", "none", 1.0, 1.0, 0, 1, 0.0),
+        Page("a4", "plain", "quiet", "none", 1.0, 1.0, 0, 1, 0.0, MIN_MEASURE),
         _page,
         kit,
         _settings(kit, "page", data.get("page", {})),
@@ -2140,6 +2180,7 @@ def _page(
         lead_in=kit.check(0, _lines, kit, "page.lead-in", settings["lead-in"]),
         columns=kit.check(1, _count, kit, "page.columns", settings["columns"]),
         gutter=kit.check(0.0, kit.number, "page.gutter", settings["gutter"], least=0),
+        measure=kit.check(MIN_MEASURE, kit.number, "page.measure", settings["measure"], least=MIN_MEASURE),
     )
     if page.logo != "none":
         _logo_on(kit, "page.logo", logos, {mode: colors["background"] for mode, (colors, _) in palettes.items()})

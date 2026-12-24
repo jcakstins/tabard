@@ -7,11 +7,13 @@ Oracles are independent of tabard: pypdf reads the PDFs; A4 is 210 mm wide (ISO 
 import base64
 import hashlib
 import re
+import statistics
 import zipfile
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any, Literal, cast
 
+import pdfplumber
 import pytest
 from PIL import Image, ImageChops, ImageStat
 from pypdf import PdfReader
@@ -59,7 +61,7 @@ def every_block() -> tb.Report:
         "> Calm water ahead.",
         "```\nberth = 7\n```",
         "---",
-        "Paragraph " * 400,
+        "Paragraph " * 280,
     )
     return report
 
@@ -272,7 +274,7 @@ def test_on_a_page_text_beside_a_figure_starts_at_the_top_of_its_row(tmp_path, b
 def test_a_figures_own_problems_name_its_page_and_caption():
     report = tb.Report("Figures", title_block="band")
     report.add(
-        "Words " * 900, tb.figure(Recorder((tb.Problem("text too small", "node 'db'", "6 pt"),)), caption="Flow")
+        "Words " * 640, tb.figure(Recorder((tb.Problem("text too small", "node 'db'", "6 pt"),)), caption="Flow")
     )
     assert [str(problem) for problem in report.lint()] == ["page 2, figure 'Flow', node 'db': text too small (6 pt)"]
 
@@ -2044,3 +2046,104 @@ def test_an_svg_images_text_in_a_font_the_brand_lacks_is_a_problem_naming_the_fa
     found = report.lint()
     assert [one.what for one in found] == ["text in a font the brand does not have"] * problems
     assert all("'Zapfino'" in one.why for one in found)
+
+
+# --- the measure: how many characters a line of body text holds ------------------------------------------------------
+
+PROSE = (
+    "The harbour office keeps a ledger of every vessel that ties up at the north quay, and each entry "
+    "notes the hour of arrival, the berth that was given and the cargo that came ashore. In the spring "
+    "the tides run high and the pilots bring the larger ships in only at the top of the water, so the "
+    "lighters wait in the lee of the breakwater until the channel is clear. Later in the season the "
+    "traffic thins, the dredgers go back to work on the bar, and the clerks have time to copy the ledger "
+    "out fair for the town council, which reads it once a year and asks, as it always does, why the "
+    "harbour dues have not gone up. The answer has not changed in a generation: a quiet quay is worth "
+    "more to the town than a crowded one, and the dues pay for the dredging, which is all that keeps the "
+    "channel open at all."
+)
+"""One paragraph of ordinary English, long enough to fill a page's worth of lines at any measure the tests set."""
+
+
+def body_lines(path: Path, words: str = PROSE) -> list[Any]:
+    """The full lines of the paragraph `words` on the first page of the PDF at `path` (all but its last), pdfplumber's
+    text lines with their positions."""
+    with pdfplumber.open(path) as pdf:
+        lines = pdf.pages[0].extract_text_lines()
+    ours = [line for line in lines if line["text"] in words]
+    return ours[:-1]
+
+
+def median_characters(path: Path) -> float:
+    """The median number of characters (spaces counted) on a full line of `PROSE` in the PDF at `path`."""
+    return statistics.median(len(line["text"]) for line in body_lines(path))
+
+
+def saved_prose(tmp_path: Path, brand: tb.Brand, name: str = "m.pdf") -> Path:
+    """`PROSE` as a report in `brand` saved as a PDF in `tmp_path`."""
+    report = tb.Report("Measure", brand=brand, title_block="plain")
+    report.add(PROSE)
+    assert report.save(tmp_path / name) == []
+    return tmp_path / name
+
+
+def test_the_built_in_themes_body_text_runs_near_70_characters_a_line(tmp_path):
+    """Bringhurst: 66 is ideal; 45 to 75 is comfortable; WCAG 1.4.8 (AAA) asks for at most 80."""
+    path = saved_prose(tmp_path, tb.Brand.load())
+    assert 65 <= median_characters(path) <= 75
+
+
+@pytest.mark.parametrize("measure", [45, 70, 100])
+def test_a_kits_measure_is_the_characters_a_line_of_its_body_text_holds(measure, tmp_path):
+    path = saved_prose(tmp_path, tb.Brand.load().replace({"page": {"measure": measure}}))
+    assert median_characters(path) == pytest.approx(measure, rel=0.1)
+
+
+def test_running_text_is_centred_on_the_page(tmp_path):
+    """Left margin and right margin of the widest line differ by less than the ragged edge's slack (a word)."""
+    lines = body_lines(saved_prose(tmp_path, tb.Brand.load()))
+    left = min(line["x0"] for line in lines)
+    right = A4_WIDTH * MM - max(line["x1"] for line in lines)
+    assert left > tb.Brand.load().space("margin", "page") * MM + 20  # narrower than the margins alone leave
+    assert 0 <= right - left <= 20
+
+
+def test_a_measure_wider_than_the_text_leaves_it_between_the_margins(tmp_path):
+    brand = tb.Brand.load().replace({"page": {"measure": 300}})
+    lines = body_lines(saved_prose(tmp_path, brand))
+    margin = brand.space("margin", "page") * MM
+    assert min(line["x0"] for line in lines) == pytest.approx(margin, abs=2)
+    assert max(line["x1"] for line in lines) <= A4_WIDTH * MM - margin + 1
+
+
+def test_in_columns_the_column_is_the_measure_and_the_measure_does_not_apply(tmp_path):
+    """A two-column page's columns are about 80 mm, 48 characters of the built-in theme: a measure of 30 narrows
+    neither them nor the summary above them, which keeps the page's whole text width."""
+    brand = tb.Brand.load().replace({"page": {"measure": 30, "columns": 2}})
+    lines = body_lines(saved_prose(tmp_path, brand))
+    assert median_characters(saved_prose(tmp_path, brand, "n.pdf")) > 40
+    assert min(line["x0"] for line in lines) == pytest.approx(brand.space("margin", "page") * MM, abs=1)
+
+
+def test_blocks_keep_the_whole_text_width_while_running_text_is_narrowed(tmp_path):
+    """A row of four metric tiles and a figure fit the text's full width as before; the paragraphs around them run in
+    the measure: nothing that fit before the measure stops fitting."""
+    brand = tb.Brand.load()
+    full = (A4_WIDTH - 2 * brand.space("margin", "page")) * MM
+    wide = Recorder()
+    report = tb.Report("Fits", brand=brand, title_block="plain")
+    report.add(
+        PROSE,
+        tb.metrics(*(tb.metric("99.96 %", "availability", change="+0.03 pt") for _ in range(4))),
+        tb.table([{"Quay": "North", "Ships": 140}], caption="Ships"),
+        tb.note("A note.", title="Note"),
+        tb.figure(wide),
+        PROSE,
+    )
+    assert report.save(tmp_path / "f.pdf") == []  # no tile wider than its place
+    assert wide.widths == pytest.approx([full])
+    with pdfplumber.open(tmp_path / "f.pdf") as pdf:
+        lines = pdf.pages[0].extract_text_lines()
+    tiles = next(line for line in lines if "availability" in line["text"])
+    prose = [line for line in lines if line["text"] in PROSE]
+    assert tiles["x1"] - tiles["x0"] > max(line["x1"] - line["x0"] for line in prose) + 40  # wider than the text
+    assert min(line["x0"] for line in prose) > tiles["x0"] + 20

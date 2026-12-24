@@ -50,7 +50,7 @@ from ..blocks import (
 from ..brand import WHITE, Brand, as_svg, variant
 from ..errors import InvalidError
 from ..layouts import LINE
-from ..pages import ASCENT, Box, Pages, Piece, Placed, Sheet, Spot
+from ..pages import ASCENT, Box, Pages, Piece, Placed, Sheet, Spot, measure_applies, running_inset
 from .ooxml import (
     RECTANGLE,
     RELATIONSHIPS,
@@ -570,22 +570,24 @@ class _Report:
         name: str = "Normal",
         kept: Sequence[bool] = (),
         over: float | None = None,
+        side: float = 0,
     ) -> str:
         """`items` as paragraphs in `style` and the named style `name` (headings, lists, quotes, code and rules in
         their own), `before` points of space above the first (none at the top of what holds them) under `over`
         (`spacing`), each under the last line of the one before, set in by `indent`, each paragraph with the
         properties `extra` (a quote's rule); each item `kept` marks kept with the next (keepNext: Word lays it out
-        itself, whatever its length).
+        itself, whatever its length). Running text (`blocks.RUNNING`) is set in `side` points from the right as well,
+        and that much further from the left: the measure (`pages.running_inset`).
 
         Returns:
             The paragraphs.
         """
         found = []
-        shift = f'<w:ind w:left="{_twips(indent)}"/>' if indent else ""
+        shift = self.indent(indent + side, side)
         for index, item in enumerate(items):
             match item:
                 case Paragraph(runs, entry) if entry is not None:
-                    found.append(self.entry(runs, entry, before=before, over=over))
+                    found.append(self.entry(runs, entry, before=before, over=over, side=side))
                 case Paragraph(runs):
                     keep = WITH_NEXT * (index < len(kept) and kept[index])
                     found.append(
@@ -593,11 +595,11 @@ class _Report:
                     )
                 case Heading(level, runs, anchor):
                     space = max(before, self.section) if before else 0
-                    found.append(self.heading(level, runs, anchor, before=space, over=over))
+                    found.append(self.heading(level, runs, anchor, before=space, over=over, side=side))
                 case ListBlock():
-                    found.append(self.items(item, style, before=before, over=over, depth=0, name=name))
+                    found.append(self.items(item, style, before=before, over=over, depth=0, name=name, side=side))
                 case Quote(content):
-                    found.append(self.quote(content, before=before, over=over, indent=indent))
+                    found.append(self.quote(content, before=before, over=over, indent=indent, side=side))
                 case CodeBlock(code):
                     found.append(self.code(code, style, before=before, over=over))
                 case Rule():
@@ -607,7 +609,23 @@ class _Report:
             before, over = self.gap, self.room(self.last(item, style))[1]
         return "".join(found)
 
-    def entry(self, runs: Iterable[Run], number: Sequence[Run], *, before: float, over: float | None) -> str:
+    @staticmethod
+    def indent(left: float, right: float = 0, hanging: float = 0) -> str:
+        """The `w:ind` that sets a paragraph in `left` and `right` points (the first line `hanging` out of the left);
+        nothing for none.
+
+        Returns:
+            The element, or an empty string.
+        """
+        if not (left or right or hanging):
+            return ""
+        out = f' w:right="{_twips(right)}"' if right else ""
+        out += f' w:hanging="{_twips(hanging)}"' if hanging else ""
+        return f'<w:ind w:left="{_twips(left)}"{out}/>'
+
+    def entry(
+        self, runs: Iterable[Run], number: Sequence[Run], *, before: float, over: float | None, side: float = 0
+    ) -> str:
         """An entry of the reference list in the Bibliography style (`[references]`): its `number` in the number's
         colour, a tab, then its `runs`; a style with no number (author-date) has the text alone.
 
@@ -619,6 +637,8 @@ class _Report:
         stop = (
             f'<w:tabs><w:tab w:val="left" w:pos="{_twips(refs.size * ENTRY_HANG)}"/></w:tabs>' if refs.hanging else ""
         )
+        hang = refs.size * ENTRY_HANG if refs.hanging else 0
+        place = self.indent(side + hang, side, hang) if side else ""
         label = "".join(self.run(run, marked, "Bibliography") for run in number)
         gap = (
             "<w:r><w:tab/></w:r>"
@@ -629,7 +649,7 @@ class _Report:
         )
         words = "".join(self.run(run, named.look, "Bibliography") for run in runs)
         return self.paragraph(
-            label + gap + words, named.look, before=before, over=over, extra=stop, name="Bibliography"
+            label + gap + words, named.look, before=before, over=over, extra=stop, later=place, name="Bibliography"
         )
 
     def last(self, item: Prose, style: _Style) -> _Style:
@@ -645,7 +665,9 @@ class _Report:
                 return self.mono(style)
         return style
 
-    def quote(self, content: Iterable[Prose], *, before: float, over: float | None, indent: float) -> str:
+    def quote(
+        self, content: Iterable[Prose], *, before: float, over: float | None, indent: float, side: float = 0
+    ) -> str:
         """A quote in the Quote style, `[quote]`'s look, set in by the pad, its rule (where it has one) down its left
         side at the pad's distance from its text, as Typst draws it; on one page, as Typst keeps it: each paragraph's
         lines, each with the next but the last.
@@ -656,11 +678,18 @@ class _Report:
         quote, (*kept, last) = self.named["Quote"], content
         shift = indent + self.pad
         found = self.prose(
-            kept, quote.look, before=before, over=over, indent=shift, extra=WITH_NEXT + quote.extra, name=quote.key
+            kept,
+            quote.look,
+            before=before,
+            over=over,
+            indent=shift,
+            extra=WITH_NEXT + quote.extra,
+            name=quote.key,
+            side=side,
         )
         before, over = (self.gap, self.room(self.last(kept[-1], quote.look))[1]) if kept else (before, over)
         return found + self.prose(
-            (last,), quote.look, before=before, over=over, indent=shift, extra=quote.extra, name=quote.key
+            (last,), quote.look, before=before, over=over, indent=shift, extra=quote.extra, name=quote.key, side=side
         )
 
     def heading_style(self, level: int) -> tuple[_Style, str]:
@@ -679,7 +708,9 @@ class _Report:
         )
         return style, f"Heading{min(depth + 1, 6)}"
 
-    def heading(self, level: int, runs: Sequence[Run], anchor: str | None, *, before: float, over: float | None) -> str:
+    def heading(
+        self, level: int, runs: Sequence[Run], anchor: str | None, *, before: float, over: float | None, side: float = 0
+    ) -> str:
         """A heading in its level's style (`heading_style`), kept with what follows it; a bookmark where it has an id,
         so a link to it lands there.
 
@@ -692,10 +723,20 @@ class _Report:
             self.bookmarks += 1
             mark, name = self.bookmarks, self.anchors[anchor]
             words = f'<w:bookmarkStart w:id="{mark}" w:name="{name}"/>{words}<w:bookmarkEnd w:id="{mark}"/>'
-        return self.paragraph(words, style, before=before, over=over, extra=WITH_NEXT, name=named)
+        return self.paragraph(
+            words, style, before=before, over=over, extra=WITH_NEXT, later=self.indent(side, side), name=named
+        )
 
     def items(
-        self, block: ListBlock, style: _Style, *, before: float, over: float | None = None, depth: int, name: str
+        self,
+        block: ListBlock,
+        style: _Style,
+        *,
+        before: float,
+        over: float | None = None,
+        depth: int,
+        name: str,
+        side: float = 0,
     ) -> str:
         """A list in List Bullet or List Number: each item's first paragraph numbered or bulleted (a numbered list
         counts from its `start`), its other parts under its text in the named style `name` (the list's surroundings'),
@@ -717,12 +758,15 @@ class _Report:
                     marked = f'<w:numPr><w:ilvl w:val="{level}"/><w:numId w:val="{numbering}"/></w:numPr>'
                     kind = "ListNumber" if block.ordered else "ListBullet"
                     under = over if number == 1 else None
-                    found.append(self.words(part.runs, style, before=space, over=under, extra=marked, name=kind))
+                    place = self.indent(side + self.hang() * (level + 1), side, self.hang()) if side else ""
+                    found.append(
+                        self.words(part.runs, style, before=space, over=under, extra=marked, later=place, name=kind)
+                    )
                 elif isinstance(part, ListBlock):
-                    found.append(self.items(part, style, before=0, depth=depth + 1, name=name))
+                    found.append(self.items(part, style, before=0, depth=depth + 1, name=name, side=side))
                 else:
                     shift = self.hang() * (level + 1)
-                    found.append(self.prose((part,), style, before=self.gap, indent=shift, name=name))
+                    found.append(self.prose((part,), style, before=self.gap, indent=shift, name=name, side=side))
         return "".join(found)
 
     def hang(self) -> float:
@@ -747,10 +791,11 @@ class _Report:
 
     # --- blocks -------------------------------------------------------------------------------------------------------
 
-    def block(self, placed: Placed, width: float, *, before: float, over: float) -> str:
+    def block(self, placed: Placed, width: float, *, before: float, over: float, narrow: bool = True) -> str:
         """A block of the report `width` points wide, `before` points of space above it under what reaches `over`
         points under the baseline over it (`end`), as Word's paragraphs and tables (a table's space a paragraph as
-        tall, less that).
+        tall, less that). Running text is set in to the measure (`pages.running_inset`) unless it is not `narrow`, as in
+        a column of a row.
 
         Returns:
             Its paragraphs and tables.
@@ -762,7 +807,12 @@ class _Report:
         above = max(0.0, before - over)
         match block:
             case Text(content):
-                return self.prose(content, self.body(), before=before, over=over, kept=placed.kept)
+                side = (
+                    running_inset(self.brand, width)
+                    if narrow and measure_applies(self.pages.sheets[0], self.pages.columns)
+                    else 0
+                )
+                return self.prose(content, self.body(), before=before, over=over, kept=placed.kept, side=side)
             case Note() | Card() | Metric():
                 return self.spacer(above) + self.row([self.boxed(block)], [width], width)
             case Metrics():
@@ -774,7 +824,7 @@ class _Report:
                 items = [
                     self.boxed(part.block)
                     if isinstance(part.block, Note | Card | Metric)
-                    else self.block(part, column, before=0, over=0)
+                    else self.block(part, column, before=0, over=0, narrow=False)
                     for part, column in zip(placed.parts, placed.columns, strict=True)
                 ]
                 return self.spacer(above) + self.row(items, placed.columns, width)

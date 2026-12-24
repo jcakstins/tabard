@@ -78,22 +78,26 @@
 
 // `depth`: how many lists enclose `item`, which picks a bullet list's marker (`blocks.MARKERS`, the one every writer draws:
 // Typst's own default second marker is a glyph the kits' fonts lack, and its own depth skips numbered lists)
+// `item.inset`: running text set in from each side so its lines are no wider than the brand's measure (`pages.inset`)
 #let prose(item, depth: 0) = {
+  let side = pt(item.inset)
+  let narrow(body) = if side == 0pt { body } else { block(inset: (x: side), body) }
   if item.kind == "paragraph" and item.entry != none {
     // a reference-list entry (`[references]`): its number in its colour, the text after it; hanging, the lines after
     // the first start under the text
     let r = style.references
     let number = text(fill: rgb(r.number), runs(item.entry))
     let head = if item.entry.len() > 0 { [#number#h(0.4em, weak: true)] } else { [] }
-    text(size: pt(r.size), if r.hanging {
+    narrow(text(size: pt(r.size), if r.hanging {
       // the number in a column `entry_hang` ems wide (of the entry's own size), the text beside it
       // (an entry with no number, as in author-date styles, starts at the margin and hangs its other lines)
       let front = if item.entry.len() > 0 { box(width: brand.entry_hang * 1em, head) } else { [] }
       par(hanging-indent: brand.entry_hang * 1em, [#front#runs(item.runs)])
-    } else { par([#head#runs(item.runs)]) })
+    } else { par([#head#runs(item.runs)]) }))
   } else if item.kind == "paragraph" {
-    par(runs(item.runs))
+    narrow(par(runs(item.runs)))
   } else if item.kind == "heading" {
+    show heading: set block(inset: (x: side))
     if item.label == none {
       heading(level: item.depth + 1, runs(item.runs))
     } else {
@@ -102,13 +106,13 @@
   } else if item.kind == "list" {
     // a block, so a list keeps the space between blocks from the text around it
     let entries = item.items.map(entry => entry.map(part => prose(part, depth: depth + 1)).join())
-    block(if item.ordered { enum(start: item.start, ..entries) } else { list(marker: [#brand.markers.at(calc.rem(depth, brand.markers.len()))], ..entries) })
+    block(inset: (x: side), if item.ordered { enum(start: item.start, ..entries) } else { list(marker: [#brand.markers.at(calc.rem(depth, brand.markers.len()))], ..entries) })
   } else if item.kind == "quote" {
     // `[quote]`: quiet by default; a kit sets it large, in its heading font, ruled down the left: a pull quote
     let q = style.quote
     block(
       breakable: false,  // a quote and who said it stay on one page
-      inset: (left: pt(space.pad)),
+      inset: (left: pt(space.pad) + side, right: side),
       stroke: if q.rule != none { (left: hairline(q.rule)) },
       text(
         font: brand.fonts.at(q.font),

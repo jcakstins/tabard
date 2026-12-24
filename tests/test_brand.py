@@ -385,6 +385,16 @@ BROKEN = {
         {},
         "page.gutter -1 must be a number of at least 0",
     ),
+    "a measure is a number of characters": (
+        with_table('[page]\nmeasure = "wide"\n'),
+        {},
+        "page.measure 'wide' must be a number of at least 20",
+    ),
+    "a measure is not narrower than a column of print": (
+        with_table("[page]\nmeasure = 10\n"),
+        {},
+        "page.measure 10 must be a number of at least 20",
+    ),
     "a paper names the closest": (
         with_table('[page]\npaper = "a-4"\n'),
         {},

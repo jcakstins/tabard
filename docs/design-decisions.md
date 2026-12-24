@@ -83,6 +83,27 @@ a diagram), never a fill; fills are neutral grounds. Why: a red primary sat clos
 tinted every fill. Links stay `text`, underlined: the theme's element styles are every kit's defaults, and not every
 kit's secondary (its primary, when it gives none) reads as text.
 
+## The measure: characters a line of running text, one key (owner, 2026-12-24)
+
+Chosen (owner, card 576): `[page] measure`, the characters a line of running text holds, 70 in the built-in theme (it
+was about 100: 10.5 pt Figtree across A4 less 22 mm margins). Why: 45 to 75 is the usual target (Bringhurst: 66) and
+WCAG 1.4.8 (AAA) allows 80.
+
+It narrows running text only, not the flow. A measure is a rule for prose; a figure, a table, a row of tiles or a diagram
+is laid out for the text's width (the page between the margins), and a first version that narrowed the flow made
+reports that fit stop fitting (four metric tiles, Mermaid's Gantt, journey, quadrant and XY charts). `blocks.RUNNING`
+(paragraphs, headings, lists, quotes) is the one place that says what a measure applies to, and `pages.running_inset`
+the one that says how far in: half of what the text's width has over the measure. Writers use both: the Typst template
+reads an `inset` on each item of a top-level text, the HTML page marks those items `data-prose` (its style sheet sets
+`max-width` from `--prose`, in the reader's text size), Word sets each such paragraph in from both sides. Text inside a
+note, card, table cell or row of columns is not narrowed (its box is the block). Code and rules keep the whole width.
+In a report of several columns (a journal's) nothing is narrowed, not even the summary above them: the column is the
+measure, and an abstract is as wide as the journal's format sets it (`pages.measure_applies`). Decks are not narrowed.
+
+A character is the mean advance of a fixed sentence of English running text in the body font at the body size
+(`brand.CHARACTER`, measured by Typst as the page is), not the width of a zero (CSS `ch`, about a fifth wider than the
+mean character in the built-in font), so that 70 reads as 70 characters on the page.
+
 ## Static Figtree; a variable font must default to regular
 
 The theme ships Figtree's static Regular, Italic, SemiBold, SemiBoldItalic and Bold, unmodified (`fonts/NOTICE`), not

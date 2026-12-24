@@ -19,6 +19,7 @@ from pathlib import Path
 from typing import Any
 
 import altair as alt
+import pdfplumber
 import pytest
 
 import tabard as tb
@@ -539,8 +540,8 @@ def test_an_ordered_list_starts_at_its_number_and_one_from_one_has_no_start(tmp_
     report.add("7. fetch the lines\n8. cast off\n\nThen:\n\n1. hoist the sail")
     assert report.save(tmp_path / "steps.html") == []
     page = (tmp_path / "steps.html").read_text(encoding="utf-8")
-    assert page.count('<ol start="7"><li><p>fetch the lines</p></li><li><p>cast off</p></li></ol>') == 1
-    assert page.count("<ol><li><p>hoist the sail</p></li></ol>") == 1
+    assert page.count('<ol start="7" data-prose><li><p>fetch the lines</p></li><li><p>cast off</p></li></ol>') == 1
+    assert page.count("<ol data-prose><li><p>hoist the sail</p></li></ol>") == 1
 
 
 def band_kit(folder: Path, art: str, color: str, top: str = "") -> tb.Brand:
@@ -701,3 +702,28 @@ def test_the_text_of_an_svg_image_with_markers_is_set_in_the_page_font_it_carrie
     ]
     fonts = re.findall(r"url\(data:font/woff2;base64,([^)]+)\)", saved.css)
     assert set("Zqxjk") <= set().union(*(set(font_characters(base64.b64decode(font))) for font in fonts))
+
+
+def test_running_text_at_the_top_of_the_page_is_no_wider_than_the_measure_and_blocks_are_not_narrowed(tmp_path, page):
+    """`--prose` (points; its max-width scales with the reader's text size) is the width the PDF sets running text in;
+    only the report's own paragraphs, headings, lists and quotes carry it, not a note's, a card's or a table's."""
+    widths = {}
+    for measure in (45, 70):
+        brand = tb.Brand.load().replace({"page": {"measure": measure}})
+        report = tb.Report("Measure", brand=brand, title_block="plain")
+        report.add(
+            "## Heading", "A paragraph of words. " * 120, "- one\n- two", "> quoted",
+            tb.note("In a note.", title="Note"), tb.table([{"a": 1}]),
+        )  # fmt: skip
+        assert report.save(tmp_path / f"{measure}.html", tmp_path / f"{measure}.pdf") == []
+        source = (tmp_path / f"{measure}.html").read_text(encoding="utf-8")
+        widths[measure] = float(re.search(r"--prose: ([\d.]+);", source)[1])  # type: ignore[index]
+        with pdfplumber.open(tmp_path / f"{measure}.pdf") as pdf:
+            lines = pdf.pages[0].extract_text_lines()
+        left = min(line["x0"] for line in lines if line["text"].startswith("A paragraph"))
+        assert widths[measure] == pytest.approx(pdf.pages[0].width - 2 * left, abs=4)
+        saved = page(tmp_path / f"{measure}.html")
+        marked = [element for element in saved.root.iter() if "data-prose" in element.attrib]
+        assert [element.tag for element in marked] == ["h2", "p", "ul", "blockquote"]
+        assert all("data-prose" not in str(element.attrib) for element in saved.all("aside"))
+    assert widths[45] / widths[70] == pytest.approx(45 / 70, rel=0.05)

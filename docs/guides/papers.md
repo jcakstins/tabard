@@ -204,7 +204,7 @@ print(paper.save("paper-columns.pdf", "paper-columns.docx", "paper-columns.html"
 ```
 
 - `columns=` is the number of columns (the kit's `[page] columns` is the default, 1; `[page] gutter`, 6 mm, is the space
-  between them). The title block and `summary(...)` span the page; everything else runs in the columns.
+  between them; `[page] measure` does not apply: a column is the measure). The title block and `summary(...)` span the page; everything else runs in the columns.
 - A figure, image, table or equation fits its column, drawn for its width. `wide=True` on `tb.figure`, `tb.image`,
   `tb.table` or `tb.equation` makes it span all of them (a journal's "figure\*"): it is placed at the top or foot of the
   page it reaches, so a block that follows may be read before it, a wide equation before a lower-numbered one. The headings that end the text before it go with it.

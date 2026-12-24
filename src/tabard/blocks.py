@@ -241,6 +241,10 @@ class Rule:
 
 Prose = Paragraph | Heading | ListBlock | Quote | CodeBlock | Rule
 
+RUNNING = (Paragraph, Heading, ListBlock, Quote)
+"""The prose a `[page] measure` narrows when it stands in a report's text: running text. Code and rules, like every
+other block, keep the text's whole width. Every writer asks this one question."""
+
 
 @dataclass(frozen=True)
 class Text:

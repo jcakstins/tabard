@@ -61,6 +61,24 @@ its paper's colour and its page art. The look changes the pages only, never the 
 choice. A plain report lays `[plain]` over the brand, so `brand.replace(...)` of a key `[plain]` also sets (page art,
 the light paper) needs `plain=False` or the same change under `"plain"`.
 
+## The line length: the kit's measure
+
+A line of running text holds about 70 characters in the built-in theme, a comfortable length (45 to 75; Bringhurst's is
+66; WCAG 1.4.8 AAA asks for at most 80). The kit sets it: `[page] measure`, the characters a line holds. A report's
+paragraphs, lists, quotes and headings are at most that wide, centred, in every format: PDF, PNG and SVG, the web page
+(its width scales with the reader's text size, as the characters do) and Word (each paragraph set in from both sides).
+Figures, images, tables, metrics, cards, columns, equations and code keep the text's whole width, between the margins,
+so they are as wide as they ever were. A measure wider than the text leaves it as wide as it is (`measure = 200`
+keeps the old line length); a report in several columns is not narrowed (a column is the measure).
+
+```python
+import tabard as tb
+
+brand = tb.Brand.load().replace({"page": {"measure": 55}})  # a narrower column for this one report
+report = tb.Report("Harbour review", brand=brand)
+print(brand.measure_width(), "mm")  # the width the text runs in
+```
+
 ## The title block: a cover, a band or a title on the paper
 
 The kit chooses how a report opens (`[page] title`: the built-in theme's is `"cover"`); `title_block=` chooses for one

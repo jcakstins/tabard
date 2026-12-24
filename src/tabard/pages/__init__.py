@@ -26,6 +26,7 @@ from ..blocks import (
     ENTRY_HANG,
     MARKERS,
     POINTS_PER_MM,
+    RUNNING,
     Block,
     Card,
     CodeBlock,
@@ -323,6 +324,9 @@ class Sheet:
     """Whether the layout takes the kit's own art (`Sheet.art` has it first), else `kit-art = false`."""
     layers: tuple[Layer, ...] = ()
     """The layout's own `[[art]]` (not the kit's), as it names it: `art` has it in the sheet's one mode."""
+    measured: bool = False
+    """Whether the flow runs in the kit's margins (a flow without a `box`), where running text is narrowed to the
+    kit's measure (`running_inset`); a flow with a box of its own is the layout author's choice, as wide as its box."""
 
 
 @dataclass(frozen=True)
@@ -407,8 +411,10 @@ def lay_out(
         for index, block in enumerate(blocks)
     ]
     laid_blocks = [_block(block, build, content if span else column) for block, span in zip(blocks, wide, strict=True)]
-    for entry, span in zip(laid_blocks, wide, strict=True):
+    for entry, span, block in zip(laid_blocks, wide, blocks, strict=True):
         entry["wide"] = span
+        if isinstance(block, Text) and measure_applies(laid[0], columns):
+            _narrow(entry, block, running_inset(brand, content))
     for index, block in enumerate(blocks):  # each paragraph leading into what follows, not across the summary's end
         if isinstance(block, Text):
             after = blocks[index + 1] if index + 1 < len(blocks) and index + 1 != summary else None
@@ -619,6 +625,36 @@ def _holds(outer: Box, inner: Box) -> bool:
     )
 
 
+def measure_applies(sheet: Sheet, columns: int) -> bool:
+    """Whether the kit's measure narrows the running text of a report in `columns` columns whose first page is `sheet`:
+    in one column, in the kit's margins (a flow without a `box`, `Sheet.measured`). A flow with a box of its own is the
+    layout author's choice; in several columns the column is the measure, and the summary above them, a journal's
+    abstract, has the page's whole width.
+
+    Returns:
+        Whether it does.
+    """
+    return sheet.measured and columns == 1
+
+
+def running_inset(brand: Brand, width: float) -> float:
+    """How far in from each side of a text `width` points wide running text is set where the measure applies
+    (`measure_applies`), so that its lines are no wider than the brand's measure (`Brand.measure_width`): half of what
+    the text's width has over it, none where it has less. Running text is `blocks.RUNNING`; every other block keeps
+    `width`.
+
+    Returns:
+        The distance in points.
+    """
+    return max(0.0, (width - brand.measure_width() * POINTS_PER_MM) / 2)
+
+
+def _narrow(entry: dict[str, Any], text: Text, side: float) -> None:
+    """Set `entry`, the data of the report's `text`, so that its running text is `side` points in from each side."""
+    for item, data in zip(text.content, cast(list[dict[str, Any]], entry["content"]), strict=True):
+        data["inset"] = side if isinstance(item, RUNNING) else 0.0
+
+
 def _sheet(
     layout: Layout, build: "_Build", front: Front, filled: Mapping[str, Text | Image], paper: tuple[float, float]
 ) -> tuple[Sheet, list[dict[str, object]]]:
@@ -704,6 +740,7 @@ def _sheet(
             corner=corner,
             kit_art=layout.kit_art,
             layers=tuple(Layer(piece, _points(piece, paper, scale)) for piece in layout.art),
+            measured=flowing is not None and flowing.box is None,
         ),
         art,
     )
@@ -2034,6 +2071,11 @@ def _(block: Equation, build: _Build, width: float, room: float | None = None) -
 
 
 def _prose_data(item: Prose, build: _Build) -> dict[str, object]:
+    """`item` as data, set at the text's full width (`inset` 0: a report narrows its running text, `_narrow`)."""
+    return {"inset": 0.0, **_prose_kind(item, build)}
+
+
+def _prose_kind(item: Prose, build: _Build) -> dict[str, object]:
     match item:
         case Paragraph(runs, entry):
             return {

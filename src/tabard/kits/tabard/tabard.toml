@@ -137,6 +137,9 @@ lead-in = 3              # a paragraph of at most this many lines that leads int
 columns = 1              # how many columns a report's content runs in, under its title block and summary (a report's
                          # columns= overrides it; a report with a layout= keeps one unless it says so)
 gutter = 6               # the space between columns, in millimetres
+measure = 70             # characters a line of running text holds: 45 to 75 is comfortable (Bringhurst: 66), WCAG 1.4.8
+                         # (AAA) at most 80. A report's paragraphs, lists, quotes and headings are at most this wide,
+                         # centred; figures, tables, tiles and diagrams keep the text's whole width
 
 [art]                    # the kit's own art: SVGs (paths in this folder, as [logos]) and shapes, behind the content
 opacity = 1              # how strongly art is drawn, 0 (not at all) to 1, where a piece sets no opacity: the kit's and

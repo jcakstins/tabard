@@ -102,3 +102,14 @@ def test_citations_are_numbers_in_square_brackets_and_the_list_is_numbered(paper
     assert "[2]" in listed
     assert "Vale" in listed
     assert "(2021)" not in text.split("References")[0]  # no author-year citation in the text
+
+
+def test_the_abstract_is_set_across_the_page_wide_text_not_in_a_measure(paper_pdf: Path):
+    """IEEE's abstract runs the 43 pica text width over both columns (the template's instructions); a kit's measure
+    does not narrow a journal's summary: it starts at the text's left edge and its first line fills the width."""
+    with pdfplumber.open(paper_pdf) as pdf:
+        lines = pdf.pages[0].extract_text_lines()
+    abstract = [line for line in lines if line["text"].startswith(("Abstract", "We fit"))]
+    assert len(abstract) == 2
+    assert all(line["x0"] == pytest.approx(LEFT, abs=TOLERANCE) for line in abstract)
+    assert abstract[1]["x1"] - abstract[1]["x0"] > TEXT - 60  # ragged right: a word's slack

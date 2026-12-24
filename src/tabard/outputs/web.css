@@ -22,6 +22,12 @@ body {
   padding-inline: calc(var(--space-margin) * var(--rem));
 }
 
+/* Running text, the measure's width in the reader's text size: the blocks (figures, tables, tiles) keep the page's. */
+[data-prose] {
+  max-width: calc(var(--prose) * var(--rem));
+  margin-inline: auto;
+}
+
 main { padding-block: calc(var(--space-section) * var(--rem)) calc(var(--space-margin) * var(--rem)); }
 
 /* One rhythm: the gap between blocks and paragraphs, the section's space above a heading. */

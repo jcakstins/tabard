@@ -194,6 +194,7 @@ A loaded, checked brand kit. `Brand.load()` returns the built-in `tabard` theme.
 | `Brand.size(element, medium)` | an element (`display`, `title`, `heading`, `body`, `caption`, `label`, `table`, `h1`..`h6`, `minimum`); `medium` is `"page"` or `"slide"` | points | `InvalidError` |
 | `Brand.heading_size(depth, medium)` | levels below the top heading | points | `InvalidError`: `depth` below 0 |
 | `Brand.space(name, medium)` | `margin`, `gap`, `section`, `pad`, ... | millimetres | `InvalidError` |
+| `Brand.measure_width()` | | the width of a line of running text, in millimetres: `[page] measure` characters of the body font | |
 | `Brand.style(element, mode="light", medium="page")` | `text`, `quote`, `references`, `code`, `table`, `note`, `metric`, `card`, `cover`, `running`, `diagram`, `chart`, `marker`, `slide` or `motion` | the element's resolved style type | `InvalidError` |
 | `Brand.logo(name, variant="on-light")` | a name from `Brand.logos`; `variant` is `"on-light"` or `"on-dark"` | the file's `Path` | `InvalidError` |
 | `Brand.icon(name, variant="on-light")` | a name from `Brand.icons` | the SVG's `Path` | `InvalidError` |
@@ -207,7 +208,7 @@ Read-only attributes and properties:
 | `Brand.name` | The kit's display name. |
 | `Brand.folder` | The kit's folder, a `Path`. |
 | `Brand.modes` | The colour modes: `("light",)` or `("light", "dark")`. |
-| `Brand.page` | The `[page]` options. |
+| `Brand.page` | The `[page]` options, among them `measure`: the characters a line of running text holds. |
 | `Brand.print` | How far in from the page's edge print is safe (`[print]`). |
 | `Brand.citations` | How a numbered citation style's in-text numbers are set (`[citations] form`: `style`, `superscript`, `brackets`). |
 | `Brand.layouts` | The slide layouts by name. `print(brand.layouts["cover"])` lists what its areas take. |

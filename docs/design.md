@@ -642,6 +642,7 @@ empty = 0.25             # empty (moving whole would leave more of its page empt
 lead-in = 3              # lead-in (a paragraph of at most these lines leading into a table, figure or image moves with it)
 columns = 1              # columns (a report's content runs in this many under its title block; wide=True blocks span them)
 gutter = 6               # gutter (the space between columns, mm)
+measure = 70             # measure (characters a line of running text holds: paragraphs, lists, quotes and headings are at most this wide, centred; blocks keep the text's width)
 [art]                    # the kit's own art, behind the content: opacity (0 to 1) where a piece sets none;
 opacity = 0.08           # [[art.slide]] behind every slide, under its layout's (a layout opts out: kit-art = false);
 under-content = 0.1      # under-content: the most a slide art piece may show under a table, figure or number (lint);
