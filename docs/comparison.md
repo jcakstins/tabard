@@ -8,7 +8,7 @@ under the table says what is missing), ❌ not. Tools change: check the source b
 | | tabard | Typst | LaTeX | Word |
 |---|---|---|---|---|
 | **Journal templates** | ⚠️ ([IEEE Transactions](../examples/showcase/journal-paper.py)) | ✅ [1] | ✅ [2] | ✅ [3] |
-| **One source for PDF, HTML, Word, PowerPoint** | ✅ ([paper](../examples/showcase/research-paper.py), [office](../examples/showcase/office.py)) | ⚠️ [4] | ⚠️ [5][6] | ⚠️ [7] |
+| **One source for PDF, HTML, Word, PowerPoint** | ✅ ([paper](../examples/showcase/research-paper.py), [office](../examples/showcase/office.py)) | ⚠️ [4] | ⚠️ [5], [6] | ⚠️ [7] |
 | **Animated diagram GIFs** | ✅ ([diagram](../examples/showcase/animated-diagram.py)) | ⚠️ [8] | ⚠️ [9] | ⚠️ [10] |
 | **Charts from Python** | ✅ ([paper](../examples/showcase/research-paper.py)) | ⚠️ [11] | ⚠️ [12] | ⚠️ [13] |
 | **Equations in Word** | ⚠️ ([paper](../examples/showcase/research-paper.py)) | ❌ [4] | ⚠️ [5] | ✅ [14] |
@@ -20,13 +20,13 @@ What each ⚠️ and ❌ means, one sentence each:
 - **Journal templates, tabard:** one journal is built in, the page of an IEEE Transactions article (`brand="journal-ieee"`;
   [Papers](guides/papers.md) quotes each rule and the test that checks it on the PDF); no other journal's class or layout is.
 - **One source, Typst:** it writes PDF, PNG, SVG and HTML, and its HTML export is experimental [4]. **LaTeX:** tex4ht
-  converts to HTML and pandoc to Word and PowerPoint, as separate tools [5][6]. **Word:** it saves its own documents as
+  converts to HTML and pandoc to Word and PowerPoint, as separate tools [5], [6]. **Word:** it saves its own documents as
   PDF [7]; whether it exports clean HTML is not checked here.
 - **Animated diagrams, Typst:** stepped reveals in slides through Touying and fletcher, not a GIF [8]. **LaTeX:** the
   animate package makes PDF animations, beamer overlays step slides [9]. **Word:** PowerPoint animates objects and saves a
   slide show as an animated GIF, and SmartArt is its diagram [10]; neither lays a diagram out from code.
 - **Charts, Typst, LaTeX, Word:** each has charts (CeTZ-plot and Lilaq, pgfplots, Insert > Chart), written in its own
-  language or drawn by hand, not from Python data code [11][12][13]; tabard's are Altair, Vega-Lite or matplotlib.
+  language or drawn by hand, not from Python data code [11], [12], [13]; tabard's are Altair, Vega-Lite or matplotlib.
 - **Equations in Word, tabard:** a Word file holds each equation as a picture with its source as the alt text, not an
   editable Word equation. **LaTeX:** pandoc writes TeX maths to Word's own equation markup (OMML) [5], as a separate step.
 - **Citations, Typst:** reads BibLaTeX `.bib` and Hayagriva files [15], which covers most BibTeX entries but is not BibTeX.
