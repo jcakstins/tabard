@@ -258,6 +258,8 @@ any Latin font. A numbered list counts from the number its first item is written
 ```python
 from pathlib import Path
 
+import tabard as tb
+
 Path("chest.svg").write_text(
     '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 240" width="400" height="240">'
     '<rect width="400" height="240" fill="#2b3340"/><ellipse cx="200" cy="130" rx="150" ry="95" fill="#8d97a8"/>'
