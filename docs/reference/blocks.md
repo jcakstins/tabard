@@ -55,3 +55,5 @@ What the functions above return, exported for type annotations. Make a block thr
 ::: tabard.References
 
 ::: tabard.PageBreak
+
+::: tabard.Marker
