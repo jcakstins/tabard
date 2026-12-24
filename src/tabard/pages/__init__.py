@@ -69,6 +69,7 @@ from ..brand import (
     ColorRole,
     as_svg,
     contrast,
+    foreign_families,
     mix,
     variant,
     view_box,
@@ -76,7 +77,7 @@ from ..brand import (
 from ..drawing import Drawing, by_font
 from ..errors import InvalidError, unknown
 from ..layouts import BODY, FLOW, REGULAR, TITLE, WORDED, Area, Art, Layout
-from ..problems import BELOW_MINIMUM, EDGE, GAP, TOO_TALL, UNCOVERED, Problem, shared, too_small
+from ..problems import BELOW_MINIMUM, EDGE, FOREIGN_FONT, GAP, TOO_TALL, UNCOVERED, Problem, shared, too_small
 
 __all__ = [
     "ASCENT",
@@ -1879,9 +1880,13 @@ def _place_image(
         build.files[file] = block.path.read_bytes()
     if block.path.suffix.lower() == ".svg" and not block.markers:
         try:
-            smallest = _smallest_text(build.files[file], width)
+            root = ElementTree.fromstring(build.files[file])  # noqa: S314  (expat caps entity expansion and fetches nothing)
         except ElementTree.ParseError as error:
             raise InvalidError(f"image {block.path}: not valid SVG: {error}") from error
+        smallest = _smallest_text(root, width)
+        for family in foreign_families(root, build.brand):
+            why = f"set in {family!r}, which this brand does not have: use one of its fonts, or outline the text"
+            build.problems.append((mark, Problem(FOREIGN_FONT, name, why)))
         minimum = build.brand.size("minimum", build.medium)
         if smallest is not None and smallest < minimum:
             build.problems.append(
@@ -2158,8 +2163,8 @@ def _svg_width(svg: str) -> float | None:
     return points(ElementTree.fromstring(svg).get("width"))  # noqa: S314  (expat caps entity expansion, fetches nothing)
 
 
-def _smallest_text(svg: bytes, width_pt: float) -> float | None:
-    """The smallest text in the SVG document `svg` drawn `width_pt` points wide, in points: each `font-size` attribute
+def _smallest_text(root: ElementTree.Element, width_pt: float) -> float | None:
+    """The smallest text in the SVG document `root` drawn `width_pt` points wide, in points: each `font-size` attribute
     in user units, scaled as the document is (its view box, else its width, to `width_pt`). None when it sets none.
 
     shortcut: reads `font-size` attributes only (not CSS: `style`, `<style>`, the `font` shorthand) and ignores
@@ -2168,7 +2173,6 @@ def _smallest_text(svg: bytes, width_pt: float) -> float | None:
     Returns:
         The size in points.
     """
-    root = ElementTree.fromstring(svg)  # noqa: S314  (expat caps entity expansion and fetches nothing)
     view = (root.get("viewBox") or "").replace(",", " ").split()
     if len(view) == 4:  # a view box is min-x, min-y, width, height
         units = float(view[2])

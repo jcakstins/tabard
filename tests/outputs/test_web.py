@@ -5,6 +5,7 @@ carries the brand's modes and only the brand's colours, and user text stays text
 Oracle: html5lib, strict (the WHATWG parsing algorithm; every parse error fails).
 """
 
+import base64
 import csv
 import hashlib
 import io
@@ -21,7 +22,7 @@ import altair as alt
 import pytest
 
 import tabard as tb
-from tabard.engine import chart_scripts
+from tabard.engine import chart_scripts, font_characters
 
 SVG = "{http://www.w3.org/2000/svg}"
 
@@ -623,3 +624,42 @@ def test_a_band_below_full_opacity_is_the_mix_of_its_colour_and_the_pages_ground
     assert (
         band.get("style") == "background-color: color-mix(in srgb, var(--color-primary) 97%, var(--color-background))"
     )
+
+
+WORDMARK = (
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 80 12" width="80" height="12">'
+    '<text x="0" y="10" font-family="Lexend" font-size="10">Zqxjk</text></svg>'
+)
+
+
+def carried_letters(page_source: str, family: str) -> set[str]:
+    """The letters of the font `family` that the one SVG picture (`<img>`) of the page carries, in its `@font-face`."""
+    [data] = re.findall(r'<img [^>]*src="data:image/svg\+xml;base64,([^"]+)"', page_source)
+    root = ElementTree.fromstring(base64.b64decode(data))  # noqa: S314  (our own output)
+    [faces] = root.iter(f"{SVG}style")
+    [font] = re.findall(rf'font-family: "{family}"; src: url\(data:font/woff2;base64,([^)]+)\)', faces.text or "")
+    return set(font_characters(base64.b64decode(font)))
+
+
+def test_the_text_of_a_logo_svg_carries_the_kit_font_it_is_set_in(tmp_path, page, light_only_kit):
+    """Brands.md: text in a logo SVG is set in the kit's fonts. A logo is an `<img>`, which cannot reach the page's
+    `@font-face`, so the picture carries the font itself, cut down to the letters it needs."""
+    kit = light_only_kit(
+        tmp_path / "kit",
+        '\n[logos]\nmark = "logos/mark.svg"\n\n[page]\nlogo = "top-left"\ntitle = "plain"\n',
+        **{"logos/mark.svg": WORDMARK},
+    )
+    report = tb.Report("Ships", brand=kit)
+    report.add("Words of the report.")
+    assert report.save(tmp_path / "r.html") == []
+    assert set("Zqxjk") <= carried_letters(page(tmp_path / "r.html").source, "Lexend")
+
+
+def test_the_text_of_an_svg_image_carries_the_kit_font_it_is_set_in(tmp_path, page, light_only_kit):
+    """An image is an `<img>` too: it cannot reach the page's `@font-face`, so the picture carries the font."""
+    picture = tmp_path / "word.svg"
+    picture.write_text(WORDMARK, encoding="utf-8")
+    report = tb.Report("Ships", brand=light_only_kit(tmp_path / "kit"))
+    report.add(tb.image(picture, alt="A word", caption="A picture"))
+    assert report.save(tmp_path / "r.html") == []
+    assert set("Zqxjk") <= carried_letters(page(tmp_path / "r.html").source, "Lexend")

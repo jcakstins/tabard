@@ -56,6 +56,7 @@ __all__ = [
     "TableStyle",
     "TextStyle",
     "contrast",
+    "foreign_families",
     "mix",
     "variant",
     "view_box",
@@ -2439,29 +2440,43 @@ def _svg_text(
     """Each logo and icon's text is set in a family the kit has (its three roles): a page has no other font, so text in
     another would not draw. A `font-family` list is met by any of its families the kit has; a list of generic families
     only names no font, so it is not a problem here."""
-    families = {brand.font(role).family for role in FONT_ROLES}
-    have, named = {family.casefold() for family in families}, ", ".join(sorted(families))
+    named = ", ".join(sorted({brand.font(role).family for role in FONT_ROLES}))
     keys = {path: f"logos.{name}.{variant}" for (name, variant), path in logos.items()}
     keys |= {path: f"icons.{name}.{variant}" for (name, variant), path in icons.items() if path not in keys}
     for path, key in keys.items():
         if path.suffix.lower() not in ICON_SUFFIXES:
             continue
-        lists: set[str] = set()
         root = ElementTree.parse(path).getroot()  # noqa: S314  (as `_picture`)
         relative = path.relative_to(kit.folder).as_posix() if path.is_relative_to(kit.folder) else str(path)
-        for element in root.iter():
-            lists.add(element.attrib.get("font-family", ""))
-            lists.update(FONT_FAMILY.findall(element.attrib.get("style", "")))
         for cut in _text_past_view(root, brand):
             kit.problems.append(f"{key} {relative!r}: {cut}")
-        for listed in sorted(lists - {""}):
-            names = [name.strip().strip("\"'") for name in listed.split(",")]
-            specific = [name for name in names if name and name.casefold() not in GENERIC_FAMILIES]
-            if specific and not any(name.casefold() in have for name in specific):
-                kit.problems.append(
-                    f"{key} {relative!r}: its text is set in {specific[0]!r}, a family the kit does not have "
-                    f"(its fonts are {named}): set the text in one of them, or outline it in the logo's editor"
-                )
+        for family in foreign_families(root, brand):
+            kit.problems.append(
+                f"{key} {relative!r}: its text is set in {family!r}, a family the kit does not have "
+                f"(its fonts are {named}): set the text in one of them, or outline it in the logo's editor"
+            )
+
+
+def foreign_families(root: ElementTree.Element, brand: Brand) -> list[str]:
+    """The family each `font-family` list of the SVG `root` (an attribute, or a declaration in a `style` attribute)
+    names first, for each list that names a family but none the brand has (its three roles): text in it is drawn in a
+    fallback font. A list is met by any of its families the brand has; a list of generic families only names no font.
+
+    Returns:
+        The families, each once, in alphabetical order.
+    """
+    have = {brand.font(role).family.casefold() for role in FONT_ROLES}
+    lists: set[str] = set()
+    for element in root.iter():
+        lists.add(element.attrib.get("font-family", ""))
+        lists.update(FONT_FAMILY.findall(element.attrib.get("style", "")))
+    found = set()
+    for listed in lists - {""}:
+        names = [name.strip().strip("\"'") for name in listed.split(",")]
+        specific = [name for name in names if name and name.casefold() not in GENERIC_FAMILIES]
+        if specific and not any(name.casefold() in have for name in specific):
+            found.add(specific[0])
+    return sorted(found)
 
 
 def _logo_sheet(brand: Brand) -> str:

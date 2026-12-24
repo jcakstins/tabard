@@ -242,7 +242,7 @@ page of its own and what `add` adds starts on the next; without one, the report 
 | `tb.card(title, text)` | a small box with a title |
 | `tb.columns(*items)` | items side by side |
 | `tb.figure(source, caption=)` | a chart, a diagram or a matplotlib figure; a caption reads `$..$` as inline maths and `@fig:name` as a reference, no other Markdown |
-| `tb.image(path, alt=, caption=, markers=)` | a PNG, JPEG or SVG; `alt` is required; `markers` number parts of it ([below](#numbered-markers-on-an-image)) |
+| `tb.image(path, alt=, caption=, markers=)` | a PNG, JPEG or SVG; `alt` is required; an SVG's text is set in the kit's fonts, and text in another family is a problem; `markers` number parts of it ([below](#numbered-markers-on-an-image)) |
 | `tb.page_break()` | what follows starts the next page (PDF, Word, a printed HTML page); two make one, none at the end |
 
 Every value shows as written: format a number as it should read (`f"{units:,}"`). There are no sizes to set: a block

@@ -882,6 +882,11 @@ page can show and encoded as WOFF2 (`engine.web_font`).
   levels, notes and breadcrumb are SVG in the page, tooltips attributes), a chart's data, plus `webfonts.ALWAYS`, what a
   script may write (ASCII, the dashes, quotes and d3-format's minus and micro). A vendored script holds every escape
   of Unicode's identifiers: it is no reader's text.
+- **A picture in an `<img>` carries its own font (logos, SVG images).** An `<img>` cannot reach the page's `@font-face`,
+  so a logo's text drew in the reader's serif. Options: inline the SVG (its `<style>`, classes and ids reach the page,
+  and its box sizes differently from an image); outline the text (a shaper in the writer, and the words stop being
+  text); embed the font in the SVG, as a saved `.svg` does (`standalone_svg`). Embedding keeps the `<img>` (its alt
+  text, its sizing, its isolation) and reuses the one routine; the cost is a few glyphs of font per picture and mode.
 - **A drawing on its own** (an embed, a saved `.svg`) carries only the files a browser picks for the weights and styles
   its text names (CSS font matching). **A page** keeps every file of the families it names: which weight its rules give
   an element is the browser's to work out, and a missing one would be faked.

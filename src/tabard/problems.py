@@ -12,6 +12,7 @@ __all__ = [
     "CUT_OFF",
     "EDGE",
     "FALLBACK",
+    "FOREIGN_FONT",
     "GAP",
     "INLINE_MATHS",
     "LABEL_ON_LABEL",
@@ -53,6 +54,10 @@ FALLBACK = "a drawing's text set whole in another font"
 """What a Mermaid drawing says of a text holding characters its font lacks and another of the brand's fonts has: in
 a PDF and a PNG the whole text is set in that font, as usvg, which draws a drawing there, falls back for a text, not a
 character."""
+
+FOREIGN_FONT = "text in a font the brand does not have"
+"""What a figure or an SVG image says of text set in a family none of the brand's fonts is: a PDF draws it in a fallback
+font, and a browser in the reader's."""
 
 BELOW_MINIMUM = "text set below the minimum size"
 """What a figure says when it cannot fit its place with its text at the brand's minimum size: a deck then gives a

@@ -21,7 +21,19 @@ from ..layouts import LINE, Art
 from ..pages import Layer, Sheet, Spot
 from ..problems import Problem
 from ..webfonts import Fonts, fallbacks, uncovered_in
-from .html import MEDIA_TYPES, Markup, asset, data_table, data_uri, head, inline_svg, mathml, scripts, stylesheet
+from .html import (
+    MEDIA_TYPES,
+    Markup,
+    asset,
+    data_table,
+    data_uri,
+    head,
+    inline_svg,
+    mathml,
+    scripts,
+    standalone_svg,
+    stylesheet,
+)
 
 __all__ = ["write"]
 
@@ -264,14 +276,20 @@ def _area(spot: Spot, brand: Brand, modes: Sequence[str], markup: Markup, tall: 
 def _logo(name: str, brand: Brand, grounds: Mapping[str, str], *, kind: str = "", more: str = "") -> str:
     """Logo `name` of the kit once for each mode of `grounds` (the colour under it, by mode), in the variant that
     ground needs, shown in its mode only: an image of class `kind` (with its trailing space) and attributes `more`.
+    An image cannot reach the page's `@font-face`, so a logo's SVG carries the kit's fonts its text is set in
+    (`standalone_svg`).
 
     Returns:
         The images, as markup.
     """
+    pictures = {
+        mode: standalone_svg(as_svg(brand.logo(name, variant(ground))), brand).encode()
+        for mode, ground in grounds.items()
+    }
     return "".join(
         f'<img class="{kind}for-{mode}"{more} alt="{_escape(brand.name)}" '
-        f'src="{data_uri(MEDIA_TYPES[".svg"], as_svg(brand.logo(name, variant(ground))))}">'
-        for mode, ground in grounds.items()
+        f'src="{data_uri(MEDIA_TYPES[".svg"], picture)}">'
+        for mode, picture in pictures.items()
     )
 
 
@@ -397,7 +415,10 @@ def _image(block: Image, brand: Brand, mode: str, width: float, number: int, liv
         live.extend(drawing.scripts)
         svg = inline_svg(drawing.svg, f"f{number}-", {"class": "drawing", "role": "img", "aria-label": block.alt})
         return f'<figure class="image">{svg}{caption}</figure>'
-    source = data_uri(MEDIA_TYPES[block.path.suffix.lower()], block.path.read_bytes())
+    data = block.path.read_bytes()
+    if block.path.suffix.lower() == ".svg":
+        data = standalone_svg(data, brand).encode()  # an <img> cannot reach the page's @font-face
+    source = data_uri(MEDIA_TYPES[block.path.suffix.lower()], data)
     return f'<figure class="image"><img src="{source}" alt="{_escape(block.alt)}">{caption}</figure>'
 
 

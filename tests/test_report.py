@@ -1905,3 +1905,26 @@ def test_an_ordered_list_keeps_the_number_it_starts_at_in_pdf(tmp_path, pdf_text
     shown = pdf_text(tmp_path / "steps.pdf")
     assert "7. fetch the lines 8. cast off" in shown
     assert "1. hoist the sail" in shown
+
+
+@pytest.mark.parametrize(
+    ("family", "problems"),
+    [
+        pytest.param("Zapfino", 1, id="a family the kit does not have"),
+        pytest.param("Zapfino, Figtree", 0, id="a list the kit meets"),
+        pytest.param("Figtree", 0, id="the kit's own font"),
+        pytest.param("serif", 0, id="only a generic family names no font"),
+    ],
+)
+def test_an_svg_images_text_in_a_font_the_brand_lacks_is_a_problem_naming_the_family(family, problems, tmp_path):
+    svg = tmp_path / "words.svg"
+    svg.write_text(
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 40" width="300" height="40">'
+        f'<text x="0" y="30" font-family="{family}" font-size="24">Hamburgefonstiv</text></svg>',
+        encoding="utf-8",
+    )
+    report = tb.Report("Fonts in an image")
+    report.add(tb.image(svg, alt="A word", caption="A picture"))
+    found = report.lint()
+    assert [one.what for one in found] == ["text in a font the brand does not have"] * problems
+    assert all("'Zapfino'" in one.why for one in found)

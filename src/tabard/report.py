@@ -381,8 +381,8 @@ class Report:
 
         Returns:
             The problems, each naming its page: a summary longer than its page, a table wider than its place, a
-            figure's own problems, text in an image set below the brand's minimum size, a warning of the layout engine.
-            An empty list when there are none.
+            figure's own problems, text in an image set below the brand's minimum size or in a family none of the
+            brand's fonts is, a warning of the layout engine. An empty list when there are none.
 
         Raises:
             InvalidError: `mode` is not light or dark, the brand has no dark mode, a link to `#id` names no heading, or
