@@ -2,7 +2,8 @@
 //! The Chicago Manual of Style 18 (three authors or more: first author and "et al."), Elsevier's guide for authors), applied by hand to the entries below.
 
 use tabard::{
-    Cite, Cited, Csl, Error, MAX_CITATION_BYTES, NumberForm, Piece, Script, bibliography_keys, citation_styles, cite,
+    Cite, Cited, Csl, Error, MAX_CITATION_BYTES, MAX_CSL_ATTRIBUTES, NumberForm, Piece, Script, bibliography_keys,
+    citation_styles, cite,
 };
 
 /// Elsevier's own example article (their guide for authors), with its authors' names made plain, and a second entry that
@@ -202,6 +203,57 @@ fn a_csl_file_is_a_style_and_a_dependent_one_is_its_bundled_parent() {
     assert!(
         matches!(cite(BIB, Csl::Xml(&orphan), NumberForm::Style, &groups), Err(Error::Citation(message)) if message.contains("no-such-style"))
     );
+}
+
+/// `CSL` with `count` attributes on its `info` tag, each `attribute(i)`.
+fn with_attributes(count: usize, attribute: impl Fn(usize) -> String) -> String {
+    let attributes: String = (0..count).map(|i| format!(" {}", attribute(i))).collect();
+    CSL.replace("<info>", &format!("<info{attributes}>"))
+}
+
+/// quick-xml 0.38 (under the CSL reader) takes time quadratic in a tag's attributes (RUSTSEC-2026-0194) and memory
+/// in its namespace declarations (RUSTSEC-2026-0195): a style is refused for a tag that crowded, before it is read.
+#[test]
+fn a_style_with_a_crowded_tag_is_refused_before_it_is_read() {
+    let groups = [cites(&["adams2005"])];
+    let refused = |xml: &str| {
+        let started = std::time::Instant::now();
+        let result = cite(BIB, Csl::Xml(xml), NumberForm::Style, &groups);
+        assert!(started.elapsed().as_secs() < 5, "refused at once, not after reading it");
+        result
+    };
+    for (what, xml) in [
+        ("attributes", with_attributes(100_000, |i| format!("a{i}=\"\""))),
+        (
+            "namespace declarations",
+            with_attributes(100_000, |i| format!("xmlns:p{i}=\"u\"")),
+        ),
+    ] {
+        assert!(
+            matches!(refused(&xml), Err(Error::Citation(message)) if message.contains("attributes")),
+            "{what}"
+        );
+    }
+    let allowed = with_attributes(MAX_CSL_ATTRIBUTES, |i| format!("a{i}=\"\""));
+    assert!(
+        refused(&allowed).is_ok(),
+        "a tag with {MAX_CSL_ATTRIBUTES} attributes is a style"
+    );
+    let over = with_attributes(MAX_CSL_ATTRIBUTES + 1, |i| format!("a{i}=\"\""));
+    assert!(matches!(refused(&over), Err(Error::Citation(message)) if message.contains("attributes")));
+}
+
+/// hayagriva reads YAML bibliographies with serde_yaml (unsafe-libyaml, RUSTSEC-2024-0449); tabard reads BibLaTeX
+/// only, so a YAML file holds no entry.
+#[test]
+fn a_yaml_bibliography_holds_no_entry() {
+    let yaml = "smith2010:\n  type: article\n  title: The art of writing\n  author: Smith, John\n  date: 2010\n";
+    assert_eq!(bibliography_keys(yaml), Ok(vec![]));
+    let groups = [cites(&["smith2010"])];
+    assert!(matches!(
+        cite(yaml, Csl::Named("ieee"), NumberForm::Style, &groups),
+        Err(Error::Citation(message)) if message.contains("smith2010")
+    ));
 }
 
 #[test]

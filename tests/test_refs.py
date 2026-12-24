@@ -210,6 +210,10 @@ def test_a_malformed_bibliography_or_style_file_is_a_citation_error(tmp_path):
     sheet.write_text("<style>", encoding="utf-8")
     with pytest.raises(CitationError, match="CSL"):
         Bibliography.load(good, str(sheet))
+    crowded = '<style xmlns="http://purl.org/net/xbiblio/csl" ' + " ".join(f'a{i}=""' for i in range(5_000)) + ">"
+    sheet.write_text(crowded, encoding="utf-8")
+    with pytest.raises(CitationError, match="attributes"):
+        Bibliography.load(good, str(sheet))
 
 
 def test_a_huge_or_hostile_equation_is_a_math_error_naming_the_problem():

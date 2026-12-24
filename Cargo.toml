@@ -25,6 +25,9 @@ typst-html = "0.15.1"
 # Citations (docs/design-decisions.md): BibLaTeX and CSL, as Typst itself formats them. Typst's own version, so no new crate.
 biblatex = "0.12.0"
 hayagriva = "0.10.1"
+# Counts a CSL style's attributes before hayagriva's reader (quick-xml 0.38) sees them (docs/design-decisions.md,
+# "Citations"). The version the tree already builds for plist, so no new crate; hayagriva's reader cannot take it.
+quick-xml = { version = "0.42", default-features = false }
 typst-layout = "0.15.1"
 typst-pdf = "0.15.1"
 typst-svg = "0.15.1"

@@ -2421,6 +2421,7 @@ dependencies = [
  "hayro",
  "proptest",
  "pulldown-cmark",
+ "quick-xml 0.42.0",
  "read-fonts 0.47.0",
  "resvg",
  "serde_json",

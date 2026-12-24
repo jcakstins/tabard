@@ -25,11 +25,14 @@ const MATHS: [&str; 12] = [
 ];
 
 /// What the safety rule keeps out, each with a part of the message that names it.
-const NOT_MATHS: [(&str, &str); 6] = [
+const NOT_MATHS: [(&str, &str); 8] = [
     ("#read(\"x\")", "#"),
     ("#while true {}", "#"),
     ("read(\"document.json\")", "read"),
     ("std.read(\"x\")", "std"),
+    // Typst's data loaders parse YAML (unsafe-libyaml) and syntax files (yaml-rust): never reachable from user text
+    ("yaml(bytes(\"a: 1\"))", "yaml"),
+    ("raw(syntaxes: \"x.sublime-syntax\", \"a\")", "raw"),
     ("speed", "speed"),
     ("a $ b", "a $ b"),
 ];

@@ -18,6 +18,8 @@ use hayagriva::{
     BibliographyDriver, BibliographyRequest, CitationItem, CitationRequest, ElemChild, ElemChildren, Entry, Library,
     LocatorPayload, SpecificLocator, io,
 };
+use quick_xml::Reader;
+use quick_xml::events::Event;
 
 use crate::Error;
 use crate::error::guarded;
@@ -25,6 +27,10 @@ use crate::latex;
 
 /// The longest bibliography file or CSL style, in bytes: a library of a few thousand entries is a few hundred KB.
 pub const MAX_CITATION_BYTES: usize = 4 * 1024 * 1024;
+
+/// The most attributes (namespace declarations included) one tag of a CSL style may carry: the CSL schema's own tags
+/// carry a dozen.
+pub const MAX_CSL_ATTRIBUTES: usize = 64;
 
 /// The language of the style's terms ("and", "pp.", "ed."): English.
 const LOCALE: &str = "en-US";
@@ -308,6 +314,7 @@ fn independent(style: Csl<'_>) -> Result<IndependentStyle, Error> {
                 )));
             }
             guarded("reading the style", || {
+                refuse_crowded_tags(xml)?;
                 let style = Style::from_xml(xml)
                     .map_err(|error| Error::Citation(format!("the CSL style is not valid: {error}")))?;
                 match style {
@@ -326,6 +333,31 @@ fn independent(style: Csl<'_>) -> Result<IndependentStyle, Error> {
                     }
                 }
             })
+        }
+    }
+}
+
+/// Refuses the CSL text `xml` when a tag of it carries more than [`MAX_CSL_ATTRIBUTES`] attributes.
+///
+/// The CSL reader (hayagriva's citationberg, on quick-xml 0.38, the newest it accepts) compares each attribute name
+/// of a tag with every one before it and keeps every namespace declaration (RUSTSEC-2026-0194, RUSTSEC-2026-0195):
+/// one crafted tag of a few MB takes minutes of CPU or hundreds of MB. quick-xml 0.42, which has no such flaw, finds
+/// the tags first, counting attributes without the comparison.
+fn refuse_crowded_tags(xml: &str) -> Result<(), Error> {
+    let mut reader = Reader::from_str(xml);
+    loop {
+        match reader.read_event() {
+            Ok(Event::Start(tag) | Event::Empty(tag)) => {
+                let name = tag.name().as_ref().to_owned();
+                if tag.attributes().with_checks(false).take(MAX_CSL_ATTRIBUTES + 1).count() > MAX_CSL_ATTRIBUTES {
+                    return Err(Error::Citation(format!(
+                        "the CSL style has a <{name}> tag with more than {MAX_CSL_ATTRIBUTES} attributes"
+                    )));
+                }
+            }
+            Ok(Event::Eof) => return Ok(()),
+            Ok(_) => {}
+            Err(error) => return Err(Error::Citation(format!("the CSL style is not valid: {error}"))),
         }
     }
 }
