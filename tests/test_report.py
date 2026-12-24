@@ -704,14 +704,19 @@ def picture(folder: Path, *, text: float | None = None, tall: int = 300) -> Path
 
 
 def image_after_lines(
-    lines: int, folder: Path, brand: tb.Brand, *, text: float | None = None, tall: int = 300
+    lines: int, folder: Path, brand: tb.Brand, *, text: float | None = None, tall: int = 300, markers: bool = False
 ) -> tuple[int, float, float, list[str]]:
     """The page the image lands on after `lines` lines of text, its width and height there in millimetres, and where
     the report says part of a page was left empty."""
     report = tb.Report("Images", brand=brand)
     report.add(
         *(f"Line {n} of the text before the image." for n in range(lines)),
-        tb.image(picture(folder, text=text, tall=tall), alt="A picture", caption="Chart"),
+        tb.image(
+            picture(folder, text=text, tall=tall),
+            alt="A picture",
+            caption="Chart",
+            markers=[tb.marker(x=0.5, y=0.5, label="1", note="The middle")] if markers else [],
+        ),
     )
     problems = report.save(folder / "r.png", ppi=PPI)
     boxes = {}
@@ -733,6 +738,15 @@ def test_an_image_that_almost_fits_at_the_foot_of_a_page_is_drawn_smaller_in_the
     assert all(height == pytest.approx(width * 3 / 4, abs=0.4) for _, width, height in landed), "its shape is kept"
     assert any(page == first and width < whole - 1 for page, width, _ in landed), "an image was drawn smaller to stay"
     assert any(page == first + 1 and width == pytest.approx(whole, abs=0.4) for page, width, _ in landed)
+
+
+def test_an_image_with_markers_at_the_foot_of_a_page_is_drawn_smaller_in_the_room_left(tmp_path):
+    """Its markers are drawn again with the picture, so they keep their size in points and the legend stays under it."""
+    landed = [image_after_lines(lines, tmp_path, tb.Brand.load(), markers=True)[:3] for lines in range(5, 45)]
+    first = min(page for page, _, _ in landed)
+    whole = max(width for _, width, _ in landed)
+    assert all(height == pytest.approx(width * 3 / 4, abs=0.4) for _, width, height in landed), "its shape is kept"
+    assert any(page == first and width < whole - 1 for page, width, _ in landed), "an image was drawn smaller to stay"
 
 
 def test_an_image_whose_text_would_fall_below_the_minimum_moves_whole_instead(tmp_path):
