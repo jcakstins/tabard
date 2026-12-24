@@ -1,7 +1,9 @@
 //! `tabard::cite` through the public API. The oracles are the reference guides of each style (IEEE Reference Guide, APA 7,
 //! The Chicago Manual of Style 18 (three authors or more: first author and "et al."), Elsevier's guide for authors), applied by hand to the entries below.
 
-use tabard::{Cite, Cited, Csl, Error, MAX_CITATION_BYTES, Piece, Script, bibliography_keys, citation_styles, cite};
+use tabard::{
+    Cite, Cited, Csl, Error, MAX_CITATION_BYTES, NumberForm, Piece, Script, bibliography_keys, citation_styles, cite,
+};
 
 /// Elsevier's own example article (their guide for authors), with its authors' names made plain, and a second entry that
 /// sorts before it by author and is cited after it.
@@ -40,7 +42,7 @@ fn plain(pieces: &[Piece]) -> String {
 }
 
 fn cited(style: &str, groups: &[Vec<Cite>]) -> Cited {
-    cite(BIB, Csl::Named(style), groups).unwrap_or_else(|error| unreachable!("{style}: {error}"))
+    cite(BIB, Csl::Named(style), NumberForm::Style, groups).unwrap_or_else(|error| unreachable!("{style}: {error}"))
 }
 
 /// `(style, the citation of smith2010 cited alone, its reference as the guide sets it, what precedes it)`
@@ -188,15 +190,17 @@ const DEPENDENT: &str = r#"<?xml version="1.0" encoding="utf-8"?>
 
 #[test]
 fn a_csl_file_is_a_style_and_a_dependent_one_is_its_bundled_parent() {
-    let own = cite(BIB, Csl::Xml(CSL), &[cites(&["adams2005"])]).unwrap_or_else(|error| unreachable!("{error}"));
+    let own = cite(BIB, Csl::Xml(CSL), NumberForm::Style, &[cites(&["adams2005"])])
+        .unwrap_or_else(|error| unreachable!("{error}"));
     assert_eq!(plain(&own.citations[0]), "‹On the shape of creep curves›");
     assert_eq!(plain(&own.references[0].body), "On the shape of creep curves");
     let groups = [cites(&["smith2010"])];
-    let dependent = cite(BIB, Csl::Xml(DEPENDENT), &groups).unwrap_or_else(|error| unreachable!("{error}"));
+    let dependent =
+        cite(BIB, Csl::Xml(DEPENDENT), NumberForm::Style, &groups).unwrap_or_else(|error| unreachable!("{error}"));
     assert_eq!(dependent, cited("elsevier-harvard", &groups));
     let orphan = DEPENDENT.replace("elsevier-harvard", "no-such-style");
     assert!(
-        matches!(cite(BIB, Csl::Xml(&orphan), &groups), Err(Error::Citation(message)) if message.contains("no-such-style"))
+        matches!(cite(BIB, Csl::Xml(&orphan), NumberForm::Style, &groups), Err(Error::Citation(message)) if message.contains("no-such-style"))
     );
 }
 
@@ -224,24 +228,32 @@ fn what_cannot_be_cited_is_refused_naming_it() {
     let refusals = [
         (
             "an unknown key",
-            cite(BIB, Csl::Named("ieee"), &[cites(&["smyth2010"])]),
+            cite(BIB, Csl::Named("ieee"), NumberForm::Style, &[cites(&["smyth2010"])]),
             "smyth2010",
         ),
-        ("an unknown style", cite(BIB, Csl::Named("iee"), &groups), "iee"),
+        (
+            "an unknown style",
+            cite(BIB, Csl::Named("iee"), NumberForm::Style, &groups),
+            "iee",
+        ),
         (
             "a malformed bibliography",
-            cite("@article{x, title = {", Csl::Named("ieee"), &groups),
+            cite("@article{x, title = {", Csl::Named("ieee"), NumberForm::Style, &groups),
             "BibLaTeX",
         ),
         (
             "a bibliography too large",
-            cite(&huge, Csl::Named("ieee"), &groups),
+            cite(&huge, Csl::Named("ieee"), NumberForm::Style, &groups),
             "bytes",
         ),
-        ("a style too large", cite(BIB, Csl::Xml(&huge), &groups), "bytes"),
+        (
+            "a style too large",
+            cite(BIB, Csl::Xml(&huge), NumberForm::Style, &groups),
+            "bytes",
+        ),
         (
             "a style that is not CSL",
-            cite(BIB, Csl::Xml("<style>"), &groups),
+            cite(BIB, Csl::Xml("<style>"), NumberForm::Style, &groups),
             "CSL",
         ),
     ];
@@ -258,7 +270,8 @@ fn what_cannot_be_cited_is_refused_naming_it() {
 fn markup_a_bibliography_holds_stays_text() {
     let bib =
         "@article{m, author = {Ann Lee}, title = {The $#read(\"x\")$ of things}, journaltitle = {J.}, date = {2001}}";
-    let cited = cite(bib, Csl::Named("apa"), &[cites(&["m"])]).unwrap_or_else(|error| unreachable!("{error}"));
+    let cited = cite(bib, Csl::Named("apa"), NumberForm::Style, &[cites(&["m"])])
+        .unwrap_or_else(|error| unreachable!("{error}"));
     assert!(
         plain(&cited.references[0].body).contains("read"),
         "{:?}",
@@ -311,7 +324,8 @@ const PAPER_BIB: &str = r#"
 /// One entry's reference text (label and body) and, for a group, its citation, in `style`.
 fn paper(style: &str, groups: &[&[&str]]) -> Cited {
     let groups: Vec<Vec<Cite>> = groups.iter().map(|keys| cites(keys)).collect();
-    cite(PAPER_BIB, Csl::Named(style), &groups).unwrap_or_else(|error| unreachable!("{style}: {error}"))
+    cite(PAPER_BIB, Csl::Named(style), NumberForm::Style, &groups)
+        .unwrap_or_else(|error| unreachable!("{style}: {error}"))
 }
 
 fn reference(style: &str, key: &str) -> String {
@@ -509,11 +523,16 @@ const MEDICINE: &str = r"
 
 fn medical(style: &str, groups: &[&[&str]]) -> Cited {
     let groups: Vec<Vec<Cite>> = groups.iter().map(|keys| cites(keys)).collect();
-    cite(MEDICINE, Csl::Named(style), &groups).unwrap_or_else(|error| unreachable!("{style}: {error}"))
+    cite(MEDICINE, Csl::Named(style), NumberForm::Style, &groups)
+        .unwrap_or_else(|error| unreachable!("{style}: {error}"))
 }
 
 fn entries(cited: &Cited) -> Vec<String> {
-    cited.references.iter().map(|entry| format!("{}{}", plain(&entry.label), plain(&entry.body))).collect()
+    cited
+        .references
+        .iter()
+        .map(|entry| format!("{}{}", plain(&entry.label), plain(&entry.body)))
+        .collect()
 }
 
 /// Citing Medicine, 2nd edition (NLM), "Journal articles" and "Authors": `Smith JAJ, Doe J, Lupton RA. Title. Journal.
@@ -557,7 +576,10 @@ fn the_medical_styles_set_a_citation_and_its_reference_as_their_guides_do() {
     for (style, number, script, first, second) in MEDICAL {
         let cited = medical(style, &[&["a"], &["b"]]);
         assert_eq!(plain(&cited.citations[0]), number, "{style}: citation");
-        assert!(cited.citations[0].iter().all(|piece| piece.script == script), "{style}: script");
+        assert!(
+            cited.citations[0].iter().all(|piece| piece.script == script),
+            "{style}: script"
+        );
         assert_eq!(entries(&cited), [first, second], "{style}: references");
     }
 }
@@ -565,7 +587,10 @@ fn the_medical_styles_set_a_citation_and_its_reference_as_their_guides_do() {
 #[test]
 fn ama_is_the_american_medical_association_style() {
     let groups = [&["a", "b"][..], &["b"]];
-    assert_eq!(medical("ama", &groups), medical("american-medical-association", &groups));
+    assert_eq!(
+        medical("ama", &groups),
+        medical("american-medical-association", &groups)
+    );
     assert!(citation_styles().iter().any(|name| name == "ama"));
 }
 
@@ -578,5 +603,50 @@ fn consecutive_numbers_are_a_range_in_the_medical_styles() {
         let cited = medical(style, &[&["a", "b", "c"], &["a", "c"]]);
         assert_eq!(plain(&cited.citations[0]), three, "{style}: three in a row");
         assert_eq!(plain(&cited.citations[1]), apart, "{style}: two apart");
+    }
+}
+
+/// `(style, form, citation of three in a row, raised)`: what a kit's choice of `[citations] form` makes of a numbered style's
+/// in-text numbers. "superscript" raises them and drops the brackets the style put round them (IEEE Editorial Style Manual,
+/// the range `[1]–[4]` is "1–4" raised); "brackets" sets them in line, in the style's own brackets (a raised number gets
+/// square ones); "style" leaves the style's own form.
+const FORMS: [(&str, NumberForm, &str, Script); 9] = [
+    ("ieee", NumberForm::Style, "[1]–[3]", Script::Normal),
+    ("ieee", NumberForm::Brackets, "[1]–[3]", Script::Normal),
+    ("ieee", NumberForm::Superscript, "1–3", Script::Super),
+    ("vancouver", NumberForm::Style, "(1–3)", Script::Normal),
+    ("vancouver", NumberForm::Superscript, "1–3", Script::Super),
+    ("ama", NumberForm::Style, "1–3", Script::Super),
+    ("ama", NumberForm::Superscript, "1–3", Script::Super),
+    ("ama", NumberForm::Brackets, "[1–3]", Script::Normal),
+    ("elsevier-with-titles", NumberForm::Superscript, "1–3", Script::Super),
+];
+
+#[test]
+fn a_kits_number_form_sets_the_numbers_of_a_numbered_style() {
+    for (style, form, read, script) in FORMS {
+        let cited = cite(MEDICINE, Csl::Named(style), form, &[cites(&["a", "b", "c"])])
+            .unwrap_or_else(|error| unreachable!("{style}: {error}"));
+        let [only] = &cited.citations[..] else { unreachable!() };
+        assert_eq!(plain(only), read, "{style} {form:?}: text");
+        assert!(
+            only.iter().all(|piece| piece.script == script),
+            "{style} {form:?}: script"
+        );
+    }
+}
+
+fn numbered(style: &str, form: NumberForm, groups: &[Vec<Cite>]) -> Cited {
+    cite(MEDICINE, Csl::Named(style), form, groups).unwrap_or_else(|error| unreachable!("{style}: {error}"))
+}
+
+#[test]
+fn a_number_form_leaves_a_style_without_numbers_alone() {
+    let groups = [cites(&["a"]), cites(&["a", "b"])];
+    for style in ["apa", "chicago-author-date", "elsevier-harvard"] {
+        let plain_form = numbered(style, NumberForm::Style, &groups);
+        for form in [NumberForm::Superscript, NumberForm::Brackets] {
+            assert_eq!(numbered(style, form, &groups), plain_form, "{style} {form:?}");
+        }
     }
 }

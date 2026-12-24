@@ -160,7 +160,7 @@ class Report:
         loaded = Brand.load(brand)
         self._brand = loaded.plain if plain else loaded
         self._plain = plain
-        self._bibliography = bibliography_of(bibliography, citation_style)
+        self._bibliography = bibliography_of(bibliography, citation_style, self._brand.citations.form)
         self._summary: list[Block] = []
         self._blocks: list[Block] = []
         self._filled: dict[str, Text | Image] = {}

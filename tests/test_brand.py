@@ -219,6 +219,11 @@ BROKEN = {
     "a style key names the closest": (with_table('[table]\nheadr = "primary"\n'), {}, "table key 'headr' .*'header'"),
     "a style section names the closest": (with_table('[tabel]\nheader = "primary"\n'), {}, "did you mean 'table'"),
     "a safe edge is millimetres, 0 or more": (with_table("[print]\ntrim = -1\n"), {}, "print.trim -1 must be a"),
+    "a citation form names a form": (
+        with_table('[citations]\nform = "raised"\n'),
+        {},
+        "citations.form 'raised' .*'superscript'",
+    ),
     "a print edge is a number": (with_table('[print]\noffice = "5 mm"\n'), {}, "print.office '5 mm'"),
     "the guide names a role": (with_table('[print]\nguide = "negativ"\n'), {}, "print.guide 'negativ' .*'negative'"),
     "a print minimum is points, 0 or more": (with_table("[print]\nminimum = -1\n"), {}, "print.minimum -1 must be a"),
@@ -515,6 +520,13 @@ def test_type_and_space_a_kit_leaves_out_come_from_the_built_in_theme(tmp_path):
         for name in ("margin", "gap", "section", "pad", "cell", "radius", "rule", "logo"):
             assert brand.space(name, medium) == THEME.space(name, medium)
     assert brand.page == THEME.page
+
+
+def test_a_kit_sets_how_citation_numbers_look_and_the_theme_leaves_each_styles_own(tmp_path):
+    assert THEME.citations.form == "style"
+    brand = Brand.load(write_kit(tmp_path, with_table('[citations]\nform = "superscript"\n')))
+    assert brand.citations.form == "superscript"
+    assert brand.plain.citations.form == "superscript"
 
 
 def test_the_safe_edges_a_kit_gives_are_kept_and_the_rest_come_from_the_built_in_theme(tmp_path):

@@ -108,7 +108,10 @@ grouped and spelled `e q`, since a run of letters is a name), `sqrt(3/2 s)`, `in
 `ieee` (the default), `apa`, `chicago-author-date`, `elsevier-harvard`, `elsevier-with-titles`, `vancouver` (NLM's Citing
 Medicine, numbers in parentheses), `vancouver-superscript`, `ama` (the American Medical Association's, raised numbers; also
 `american-medical-association`), or the path of a `.csl` file; the in-text form and the reference list both follow it.
-`tb.references(heading="References")` lists the cited entries, in the style's order. An unknown key or style is a `CitationError` naming the allowed values.
+`tb.references(heading="References")` lists the cited entries, in the style's order.
+A kit sets how a numbered style's numbers look with `[citations] form` (`style`, the default, keeps the style's own: `[1]`
+in IEEE, `(1)` in `vancouver`, raised in `ama`; `superscript` raises them without brackets; `brackets` sets them in
+line); an author-date style ignores it. An unknown key or style is a `CitationError` naming the allowed values.
 
 Known limits of the citation engine (hayagriva 0.10.1), not tabard's to fix:
 

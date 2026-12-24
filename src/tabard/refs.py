@@ -71,12 +71,14 @@ class Bibliography:
     style: str
     """A bundled style's name, or with `xml` the text of a CSL file."""
     xml: bool
+    numbers: str = "style"
+    """How a numbered style's in-text numbers are set: the kit's `[citations] form`."""
 
     @classmethod
-    def load(cls, file: str | Path, style: str = DEFAULT_STYLE) -> "Bibliography":
+    def load(cls, file: str | Path, style: str = DEFAULT_STYLE, numbers: str = "style") -> "Bibliography":
         """The BibLaTeX file `file` and the style `style`: a name of a bundled CSL style (`ieee`, `apa`,
         `chicago-author-date`, `elsevier-harvard`, `elsevier-with-titles`, `vancouver`, `ama`, ...) or the path of a
-        `.csl` file.
+        `.csl` file. `numbers` is the kit's `[citations] form`.
 
         Returns:
             The bibliography, checked: the file reads as BibLaTeX and the style exists.
@@ -96,16 +98,18 @@ class Bibliography:
                 raise CitationError(f"citation_style: no file at {sheet}")
             xml = sheet.read_text(encoding="utf-8")
             engine.cite(text, xml, [], xml=True)  # reads the style: a style that is not CSL fails here
-            return cls(text, keys, xml, xml=True)
+            return cls(text, keys, xml, xml=True, numbers=numbers)
         names = engine.citation_styles()
         if style not in names:
             raise CitationError(unknown("citation_style", style, names))
-        return cls(text, keys, style, xml=False)
+        return cls(text, keys, style, xml=False, numbers=numbers)
 
 
-def bibliography_of(bibliography: str | Path | None, citation_style: str | Path | None) -> Bibliography | None:
+def bibliography_of(
+    bibliography: str | Path | None, citation_style: str | Path | None, numbers: str = "style"
+) -> Bibliography | None:
     """The bibliography a `Report` or a `Deck` is given: `bibliography` read and set in `citation_style` (the default
-    style without one).
+    style without one), its numbers in the kit's `[citations] form` (`numbers`).
 
     Returns:
         The bibliography, checked; None when `bibliography` is None.
@@ -118,7 +122,7 @@ def bibliography_of(bibliography: str | Path | None, citation_style: str | Path 
         if citation_style is not None:
             raise InvalidError("citation_style is given without a bibliography: Report(..., bibliography='refs.bib')")
         return None
-    return Bibliography.load(bibliography, str(citation_style or DEFAULT_STYLE))
+    return Bibliography.load(bibliography, str(citation_style or DEFAULT_STYLE), numbers)
 
 
 def resolve(
@@ -220,7 +224,9 @@ def _cite(cites: Sequence[Citation], bibliography: Bibliography | None, blocks: 
     if wanted and not cites:
         raise InvalidError("references() lists what the text cites, and nothing is cited: cite a work, [@key]")
     groups = [list(cite.items) for cite in cites]
-    return engine.cite(bibliography.text, bibliography.style, groups, xml=bibliography.xml)
+    return engine.cite(
+        bibliography.text, bibliography.style, groups, xml=bibliography.xml, numbers=bibliography.numbers
+    )
 
 
 def _flat(blocks: Sequence[Block]) -> Iterator[Block]:

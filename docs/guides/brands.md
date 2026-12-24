@@ -73,6 +73,9 @@ for kit in ("fernhill", "tidewater"):
   in from a printed page's edge text is safe (`[print]`: `office` for a printer at home or work, `trim` for a print
   shop's cut, `guide` the colour of the line `show_safe` draws), and a print shop's rules `lint` checks (`minimum`,
   the smallest text in points; `avoid-white` and `avoid-black`, no pure white or black).
+- **Citation numbers:** `[citations] form` sets the in-text numbers of a numbered citation style (IEEE, Vancouver, AMA,
+  Elsevier): `style` (the default) leaves each style's own, `superscript` raises them without brackets, `brackets` sets them
+  in line. An author-date style ignores it.
 - **Each element's look** (tables, notes, cards, charts, diagrams), by role and type element, never a hex or a size.
 - **Logos and art** behind every slide or page, its boxes free to bleed off the edge (`box = [-0.2, 0, 1.4, 1]`): SVG
   is best, sharp at any size; PNG, JPEG and WebP work too. And **layouts** of its own ([Decks and layouts](decks.md)).

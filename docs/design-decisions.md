@@ -1095,6 +1095,12 @@ A paper needs equations, a bibliography and "see Eq. (1)". Decided:
   after a year-only date, so the core carries its own copy in place of the archive's (`crates/core/styles`, CC-BY-SA like
   the original, the two changes noted at the head of each file); `ama` is a name for `american-medical-association`. Tests compare each style's in-text citation and entry with strings written by hand
   from the style's guide over a hand-built `.bib`; the CSL display options (hanging indent, margin) are ignored.
+- **Citation numbers are the kit's choice.** A journal decides whether numbers are raised, so `[citations] form`
+  (`style`, `superscript`, `brackets`) is a kit key, not a `Report` argument. `style` is the default so that each style keeps
+  its own look (AMA's raised numbers win over the default; the kit has to say so to change them). The core rewrites the
+  in-text pieces of a style that says `citation-format="numeric"` (so the writers see only raised runs: PDF, HTML `<sup>`
+  and Word `vertAlign` already draw them): `superscript` drops the brackets and parentheses and raises, `brackets` lowers
+  a raised number into square brackets.
 - **MathML in HTML, SVG where MathML cannot say it.** Typst 0.15 exports MathML; it leaves out `overline`, `underline`,
   `cancel` and skewed fractions with a warning, and the core then compiles each equation alone to find which has none:
   those are drawn as SVG. Chromium needs two fixes the core makes: a combining accent draws left of its base (spacing accents

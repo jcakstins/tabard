@@ -340,6 +340,8 @@ COLOR = MappingProxyType({"kind": "color"})  # a colour, `#RRGGBB`
 SHARE = MappingProxyType({"kind": "share"})  # a number from 0 to 1
 DEGREES = MappingProxyType({"kind": "degrees"})  # a hue on the colour wheel, 0 to 360
 COUNT = MappingProxyType({"kind": "count"})  # a whole number, 1 or more
+CITATION_FORMS = ("style", "superscript", "brackets")
+CITATION_FORM = MappingProxyType({"kind": "citation-form"})  # how a numbered citation style's numbers are set
 AMOUNT = MappingProxyType({"kind": "amount"})  # a number, 0 or more
 EMS = MappingProxyType({"kind": "amount"})  # a length in ems of the element's text size: a number, 0 or more
 WEIGHT = MappingProxyType({"kind": "weight"})  # a font weight, 100 (thin) to 900 (black); 400 is regular, 700 bold
@@ -932,6 +934,16 @@ class Print:
     a rich black."""
 
 
+@dataclass(frozen=True)
+class Citations:
+    """How a report sets the numbers of a numbered citation style ([citations])."""
+
+    form: str = field(metadata=CITATION_FORM)
+    """`style`: each style's own (IEEE's and Elsevier's in square brackets, Vancouver's in parentheses, AMA's raised);
+    `superscript`: raised, without the brackets; `brackets`: in line (a raised number gets square brackets). A style
+    whose numbers are not the citation (author-date) ignores it."""
+
+
 SECTIONS = (
     "name",
     "colors",
@@ -945,6 +957,7 @@ SECTIONS = (
     "layout",
     "derive",
     "print",
+    "citations",
     *STYLES,
     "plain",
 )
@@ -984,7 +997,9 @@ names its own."""
 SLIDE, HEADLINE = "slide", "headline"
 """The layouts `Deck.slide` falls back to when it names none: `SLIDE` for a slide with items, `HEADLINE` for a title
 alone. A kit cannot hide them."""
-TYPED: Mapping[str, type[Any]] = MappingProxyType({"derive": Derivation, "print": Print, **STYLES})
+TYPED: Mapping[str, type[Any]] = MappingProxyType(
+    {"derive": Derivation, "print": Print, "citations": Citations, **STYLES}
+)
 """The sections read into a type: one key per field."""
 SETTINGS: Mapping[str, Mapping[str, Any]] = MappingProxyType(
     SYSTEM | {name: dict.fromkeys(f.name.replace("_", "-") for f in fields(kind)) for name, kind in TYPED.items()}
@@ -1013,6 +1028,9 @@ class Brand:
     print: Print
     """How far in from a page's edge print is safe (`[print]`): `office` for a printer at home or in an office, `trim`
     for a print shop's cut."""
+    citations: Citations
+    """How the numbers of a numbered citation style are set (`[citations]`): `form` is `style`, `superscript` or
+    `brackets`."""
     layouts: Mapping[str, Layout] = field(hash=False)
     """The kit's slide layouts by name: tabard's own, each pack's it names, each of its own folders' (`[layout]`), a
     later one replacing an earlier one of the same name, less those it hides. `print(brand.layouts["cover"])` lists
@@ -1559,6 +1577,7 @@ def _build(folder: Path, given: Mapping[str, Any], *, plain: bool = False) -> Br
         modes=tuple(palettes),
         page=page,
         print=Print(**_typed(kit, "print", data.get("print", {}))),
+        citations=Citations(**_typed(kit, "citations", data.get("citations", {}))),
         layouts=MappingProxyType({name: one for name, one in found.items() if one.medium == "slide"}),
         pages=MappingProxyType({name: one for name, one in found.items() if one.medium == "page"}),
         art=MappingProxyType({medium: _art(kit, f"art.{medium}", art[medium], names) for medium in (*MEDIA, "cover")}),
@@ -2539,6 +2558,7 @@ NAMES = MappingProxyType(
         "place": LEGEND_PLACES,
         "font": FONT_ROLES,
         "slant": ("normal", "italic"),
+        "citation-form": CITATION_FORMS,
     }
 )
 """What a value of each naming kind may name."""

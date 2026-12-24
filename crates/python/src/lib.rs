@@ -317,13 +317,15 @@ fn piece_facts(pieces: Vec<tabard::Piece>) -> Vec<PieceFacts> {
 }
 
 /// Formats `citations` (groups of `(key, locator)`) and the bibliography of what they cite, over the BibLaTeX text
-/// `bibliography`, in the CSL style `style`: a bundled name, or the XML of a `.csl` file when `xml` is true.
+/// `bibliography`, in the CSL style `style`: a bundled name, or the XML of a `.csl` file when `xml` is true; `numbers`
+/// is `style`, `superscript` or `brackets` (`tabard::NumberForm`).
 #[pyfunction]
 pub(crate) fn cite(
     py: Python<'_>,
     bibliography: &str,
     style: &str,
     xml: bool,
+    numbers: &str,
     citations: Vec<Vec<(String, Option<String>)>>,
 ) -> PyResult<CitedFacts> {
     let groups: Vec<Vec<tabard::Cite>> = citations
@@ -340,7 +342,16 @@ pub(crate) fn cite(
     } else {
         tabard::Csl::Named(style)
     };
-    let cited = tabard::cite(bibliography, style, &groups).map_err(|error| error::raised(py, &error))?;
+    let numbers = match numbers {
+        "style" => tabard::NumberForm::Style,
+        "superscript" => tabard::NumberForm::Superscript,
+        "brackets" => tabard::NumberForm::Brackets,
+        other => {
+            let message = format!("{other:?} is not a number form: style, superscript or brackets");
+            return Err(error::raised(py, &tabard::Error::Citation(message)));
+        }
+    };
+    let cited = tabard::cite(bibliography, style, numbers, &groups).map_err(|error| error::raised(py, &error))?;
     Ok((
         cited.citations.into_iter().map(piece_facts).collect(),
         cited

@@ -507,3 +507,37 @@ def test_a_report_numbers_its_sections_in_every_writer(tmp_path, pdf_text):
         assert "Abstract" in text
         assert not re.search(r"\d Abstract", text)  # the summary is no section
         assert "Built on Section 1." in text
+
+
+@pytest.fixture
+def raised(bib, tmp_path, light_only_kit):
+    """A report in a kit that sets `[citations] form = "superscript"`, citing a work in IEEE's style (square brackets),
+    saved as PDF, HTML and Word."""
+    kit = light_only_kit(tmp_path / "kit", '\n[citations]\nform = "superscript"\n')
+    report = tb.Report("Creep", bibliography=bib, citation_style="ieee", brand=kit)
+    report.add("The law [@smith2010] holds, and [@adams2005; @smith2010].", tb.references())
+    for kind in ("pdf", "html", "docx"):
+        report.save(tmp_path / f"raised.{kind}")
+    return tmp_path
+
+
+def test_a_kit_can_raise_the_numbers_of_a_numbered_style_in_every_writer(raised, pdf_text):
+    text = pdf_text(raised / "raised.pdf")
+    assert re.search(r"The law\s*1\s*holds", text), text
+    assert "law [1]" not in text
+    assert "[1] J. A. J. Smith" in text  # the reference list keeps the style's label
+    html = (raised / "raised.html").read_text(encoding="utf-8")
+    assert re.search(r"The law\s*<sup[^>]*>1</sup>\s*holds", html), html
+    assert re.search(r"<sup[^>]*>1, 2</sup>", html)  # IEEE's "[1], [2]", raised and without the brackets
+    with zipfile.ZipFile(raised / "raised.docx") as package:
+        document = package.read("word/document.xml").decode("utf-8")
+    assert re.search(r'<w:vertAlign w:val="superscript"/></w:rPr><w:t[^>]*>1</w:t>', document), document
+
+
+def test_a_kit_that_sets_no_form_leaves_a_styles_numbers_as_it_sets_them(bib, tmp_path):
+    report = tb.Report("Creep", bibliography=bib, citation_style="ieee")
+    report.add("The law [@smith2010] holds.")
+    report.save(tmp_path / "plain.html")
+    html = (tmp_path / "plain.html").read_text(encoding="utf-8")
+    assert re.search(r"The law\s*\[1\]\s*holds", html)
+    assert "<sup" not in html

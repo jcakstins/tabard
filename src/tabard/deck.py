@@ -146,10 +146,10 @@ class Deck:
         """
         self._front = front(title, author=author, date=date, footer=footer)
         refuse((), "a deck's titles, footer and notes", plain=astuple(self._front))
-        self._bibliography = bibliography_of(bibliography, citation_style)
         self._format = format
         self._paper = points(format)
         self._brand = Brand.load(brand)
+        self._bibliography = bibliography_of(bibliography, citation_style, self._brand.citations.form)
         self._slides: list[Slide] = []
 
     def slide(  # noqa: V105  (public API)

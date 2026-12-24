@@ -208,6 +208,7 @@ Read-only attributes and properties:
 | `Brand.modes` | The colour modes: `("light",)` or `("light", "dark")`. |
 | `Brand.page` | The `[page]` options. |
 | `Brand.print` | How far in from the page's edge print is safe (`[print]`). |
+| `Brand.citations` | How a numbered citation style's in-text numbers are set (`[citations] form`: `style`, `superscript`, `brackets`). |
 | `Brand.layouts` | The slide layouts by name. `print(brand.layouts["cover"])` lists what its areas take. |
 | `Brand.pages` | The page layouts by name (`medium = "page"`). |
 | `Brand.art` | The kit's art by medium: `slide`, `page`, `cover`. |

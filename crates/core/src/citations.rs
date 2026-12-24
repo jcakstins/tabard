@@ -8,7 +8,8 @@ use biblatex::{Bibliography, ChunksExt};
 use hayagriva::archive::{ArchivedStyle, locales};
 use hayagriva::citationberg::taxonomy::Locator;
 use hayagriva::citationberg::{
-    Collapse, FontStyle, FontVariant, FontWeight, IndependentStyle, LocaleCode, Style, VerticalAlign,
+    CitationFormat, Collapse, FontStyle, FontVariant, FontWeight, IndependentStyle, LocaleCode, Style, StyleCategory,
+    VerticalAlign,
 };
 use hayagriva::types::{
     ChunkKind, ChunkedString, EntryType, FormatString, MaybeTyped, PageRanges, PageRangesPart, Publisher, StringChunk,
@@ -96,6 +97,18 @@ pub enum Csl<'a> {
     Xml(&'a str),
 }
 
+/// How the in-text numbers of a numbered style (CSL `citation-format="numeric"`) are set; other styles ignore it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum NumberForm {
+    /// As the style sets them: IEEE and Elsevier's in square brackets, Vancouver's in parentheses, AMA's raised.
+    #[default]
+    Style,
+    /// Raised, without the brackets or parentheses the style puts round them: `1`, `1–3`.
+    Superscript,
+    /// In line, in the style's own brackets; a style that raises its numbers (AMA) gets square brackets: `[1]`.
+    Brackets,
+}
+
 /// A bundled style under a shorter name: `ama` is the American Medical Association's.
 const ALIASES: [(&str, &str); 1] = [("ama", "american-medical-association")];
 
@@ -139,17 +152,17 @@ pub fn bibliography_keys(bibliography: &str) -> Result<Vec<String>, Error> {
 }
 
 /// Formats `citations` (each a group cited together, such as `[@a; @b]`) and the bibliography of what they cite in the
-/// style `style`, over the entries of `bibliography`.
+/// style `style`, over the entries of `bibliography`; `numbers` sets the in-text numbers of a numbered style.
 ///
 /// # Errors
 ///
 /// [`Error::Citation`] when a text is larger than [`MAX_CITATION_BYTES`], the bibliography is not BibLaTeX, the style is
 /// not a bundled name or valid CSL, a dependent style's parent is not bundled, or a citation names a key the
 /// bibliography does not have; [`Error::Internal`] when a dependency fails unexpectedly.
-pub fn cite(bibliography: &str, style: Csl<'_>, citations: &[Vec<Cite>]) -> Result<Cited, Error> {
+pub fn cite(bibliography: &str, style: Csl<'_>, numbers: NumberForm, citations: &[Vec<Cite>]) -> Result<Cited, Error> {
     let library = library(bibliography)?;
     let style = independent(style)?;
-    guarded("formatting citations", || render(&library, &style, citations))
+    guarded("formatting citations", || render(&library, &style, numbers, citations))
 }
 
 fn library(bibliography: &str) -> Result<Library, Error> {
@@ -273,7 +286,10 @@ fn keep_as_written(container: &mut Entry) {
 fn independent(style: Csl<'_>) -> Result<IndependentStyle, Error> {
     match style {
         Csl::Named(name) => {
-            let name = ALIASES.iter().find(|(alias, _)| *alias == name).map_or(name, |(_, style)| *style);
+            let name = ALIASES
+                .iter()
+                .find(|(alias, _)| *alias == name)
+                .map_or(name, |(_, style)| *style);
             if let Some((_, _, xml)) = REPAIRED.iter().find(|(repaired, ..)| *repaired == name) {
                 return parsed(xml);
             }
@@ -323,7 +339,12 @@ fn parsed(xml: &str) -> Result<IndependentStyle, Error> {
     })
 }
 
-fn render(library: &Library, style: &IndependentStyle, citations: &[Vec<Cite>]) -> Result<Cited, Error> {
+fn render(
+    library: &Library,
+    style: &IndependentStyle,
+    numbers: NumberForm,
+    citations: &[Vec<Cite>],
+) -> Result<Cited, Error> {
     let locale_files = locales();
     let locale = || Some(LocaleCode(LOCALE.to_owned()));
     let mut driver = BibliographyDriver::new();
@@ -348,10 +369,21 @@ fn render(library: &Library, style: &IndependentStyle, citations: &[Vec<Cite>]) 
         locale: locale(),
         locale_files: &locale_files,
     });
+    let numeric = style.info.category.iter().any(|category| {
+        matches!(
+            category,
+            StyleCategory::CitationFormat {
+                format: CitationFormat::Numeric
+            }
+        )
+    });
     let citations = rendered
         .citations
         .iter()
-        .map(|rendered| pieces(&rendered.citation, true))
+        .map(|rendered| {
+            let cited = pieces(&rendered.citation, true);
+            if numeric { numbered(cited, numbers) } else { cited }
+        })
         .collect();
     let references = rendered
         .bibliography
@@ -376,6 +408,51 @@ fn pieces(children: &ElemChildren, citation: bool) -> Vec<Piece> {
     if citation && let Some(first) = all.first_mut() {
         first.text = first.text.trim_start().to_owned();
     }
+    merged(all)
+}
+
+/// The in-text numbers `cited` (a numbered style's citation) set in the form `numbers`.
+fn numbered(cited: Vec<Piece>, numbers: NumberForm) -> Vec<Piece> {
+    match numbers {
+        NumberForm::Superscript => merged(
+            cited
+                .into_iter()
+                .map(|mut piece| {
+                    piece.text.retain(|letter| !matches!(letter, '[' | ']' | '(' | ')'));
+                    piece.script = Script::Super;
+                    piece
+                })
+                .collect(),
+        ),
+        NumberForm::Brackets if cited.iter().all(|piece| piece.script == Script::Super) => {
+            let mut all: Vec<Piece> = cited
+                .into_iter()
+                .map(|mut piece| {
+                    piece.script = Script::Normal;
+                    piece
+                })
+                .collect();
+            if let (Some(first), Some(last)) = (all.first().cloned(), all.last().cloned()) {
+                all.insert(
+                    0,
+                    Piece {
+                        text: "[".to_owned(),
+                        ..first
+                    },
+                );
+                all.push(Piece {
+                    text: "]".to_owned(),
+                    ..last
+                });
+            }
+            merged(all)
+        }
+        NumberForm::Style | NumberForm::Brackets => cited,
+    }
+}
+
+/// `all` with neighbours set alike joined, one space between words, and no empty piece.
+fn merged(all: Vec<Piece>) -> Vec<Piece> {
     let mut merged: Vec<Piece> = Vec::new();
     for piece in all {
         match merged.last_mut() {

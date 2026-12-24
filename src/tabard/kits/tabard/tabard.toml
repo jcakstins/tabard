@@ -150,6 +150,10 @@ page = []                # behind every page of a report but a cover: [[art.page
 # behind a report's cover page (`[page] title = "cover"`), in place of page: [[art.cover]] tables, as page
 cover = []
 
+[citations]              # a numbered citation style's in-text numbers (IEEE, Vancouver, AMA, ...)
+form = "style"           # style: as each style sets them (square brackets, parentheses, raised); superscript: raised,
+                         # without brackets; brackets: in line (a raised number gets square brackets)
+
 [print]                  # what a page to print keeps to: how far in from its edge print is safe, in millimetres
 office = 5               # a home or office printer prints no nearer (they leave 3 to 6 mm blank): a plain report's
                          # title band stops here, and `lint` names a report's text or logo outside it

@@ -77,5 +77,5 @@ def bibliography_keys(bibliography: str) -> list[str]: ...
 type _Piece = tuple[str, bool, bool, bool, str, str | None]
 
 def cite(
-    bibliography: str, style: str, xml: bool, citations: Sequence[Sequence[tuple[str, str | None]]]
+    bibliography: str, style: str, xml: bool, numbers: str, citations: Sequence[Sequence[tuple[str, str | None]]]
 ) -> tuple[list[list[_Piece]], list[tuple[str, list[_Piece], list[_Piece]]]]: ...

@@ -649,6 +649,7 @@ box = [0.55, 0.2, 0.45, 0.8]
 paths = ["designs"]
 [derive]                 # the shares, hues and distances that derive the colours a mode leaves out
 soft-share = 0.12
+[citations]              # form: how a numbered citation style's numbers are set: style, superscript or brackets
 [print]                  # millimetres from a printed page's edge: office (an office printer prints no nearer), trim
 office = 5               # (text this far inside a print shop's cut), guide (the role show_safe draws its line in),
                          # minimum (smallest text, pt), avoid-white and avoid-black (lint names pure white or black)
@@ -683,7 +684,7 @@ document's top heading level, never below body text); `.space(name, medium)` (mi
 (names; pages and slides place the first, `on-light` or `on-dark` by the luminance of what it sits on);
 `.logo(name, variant="on-light")` (`[logos] mark = "logos/mark.svg"` gives one file for both variants); `.icons` and
 `.icon(name, variant="on-light")` (`[icons]`, the same form, SVG only, both variants: a diagram's own icons); `.asset(name)`;
-`.page` (the `[page]` options); `.print` (`[print]`: the safe edges and a print shop's rules); `.layouts` (slide layouts by name); `.art`
+`.page` (the `[page]` options); `.print` (`[print]`: the safe edges and a print shop's rules); `.citations` (`[citations]`: the form of a numbered citation style's numbers); `.layouts` (slide layouts by name); `.art`
 (the kit's own art by medium, `slide` and `page`); `.plain` (the plain look: `[plain]` laid over the kit, built and
 checked when it loads; a failure says `with its [plain] keys`);
 `.replace(changes)`, a new brand with `changes` (the structure of a

@@ -320,17 +320,23 @@ def bibliography_keys(bibliography: str) -> tuple[str, ...]:
 
 
 def cite(
-    bibliography: str, style: str, groups: Sequence[Sequence[tuple[str, str | None]]], *, xml: bool = False
+    bibliography: str,
+    style: str,
+    groups: Sequence[Sequence[tuple[str, str | None]]],
+    *,
+    xml: bool = False,
+    numbers: str = "style",
 ) -> Cited:
     """`groups` (each a citation: the `(key, locator)` of what it cites) set in the CSL style `style` (a bundled name,
     or with `xml` the text of a `.csl` file, a dependent one resolving to its bundled parent), with the bibliography of
-    what they cite, over the BibLaTeX text `bibliography`. A `CitationError` names a key, a style or a text that is
-    not valid or is too large.
+    what they cite, over the BibLaTeX text `bibliography`. `numbers` (`style`, `superscript` or `brackets`) sets the
+    in-text numbers of a numbered style. A `CitationError` names a key, a style or a text that is not valid or is
+    too large.
 
     Returns:
         The citations and the references.
     """
-    citations, references = _core.cite(bibliography, style, xml, [list(group) for group in groups])
+    citations, references = _core.cite(bibliography, style, xml, numbers, [list(group) for group in groups])
     return Cited(
         tuple(tuple(Piece(*piece) for piece in citation) for citation in citations),
         tuple(
