@@ -91,6 +91,10 @@ body { position: relative; }
   background-size: 100% auto;
   background-repeat: repeat-y;
 }
+/* A page layout's own art (`once`, `_layout_art`): the paper's shape once, from the top, at the page's width, its pieces
+   in their boxes. A band under areas is the `.band` around them instead. */
+.art.once { bottom: auto; }
+.art.once > div { position: absolute; background-size: 100% 100%; }
 .title-block[data-title="cover"] { position: relative; z-index: 0; }
 .title-block > .art { background-size: cover; background-repeat: no-repeat; background-position: bottom; }
 

@@ -83,6 +83,7 @@ __all__ = [
     "OVERFLOW",
     "Box",
     "Laid",
+    "Layer",
     "Pages",
     "Piece",
     "Placed",
@@ -239,6 +240,16 @@ class Piece:
 
 
 @dataclass(frozen=True)
+class Layer:
+    """A piece of a page layout's own art as the layout names it, for a writer that draws each mode itself (a colour
+    role, an SVG by variant), placed on the paper."""
+
+    art: Art
+    box: tuple[float, float, float, float]
+    """Left, top, width and height from the paper's top-left corner, in points."""
+
+
+@dataclass(frozen=True)
 class Laid:
     """A deck's slide as laid out: its areas, in the order drawn (one set over an image area after it), its number and
     its logo, its background and its art (the kit's and its layout's, in order)."""
@@ -286,6 +297,8 @@ class Spot:
     """The colour behind a document page's area, `#RRGGBB`; None: the page's."""
     inset: float = 0.0
     """How far in from its box a filled area's content sits, in points: `[space] band`, scaled with its layout."""
+    band: int | None = None
+    """The index, among the layout's own art (`Sheet.layers`), of the band it sits on (`Layout.band`); None: none."""
 
 
 @dataclass(frozen=True)
@@ -306,6 +319,10 @@ class Sheet:
     corner: str
     """Where the kit's first logo sits on these pages (`[page] logo`): a layout in the kit's margins (a flow without a
     box) with no logo area of its own takes the kit's corner; none on any other."""
+    kit_art: bool = True
+    """Whether the layout takes the kit's own art (`Sheet.art` has it first), else `kit-art = false`."""
+    layers: tuple[Layer, ...] = ()
+    """The layout's own `[[art]]` (not the kit's), as it names it: `art` has it in the sheet's one mode."""
 
 
 @dataclass(frozen=True)
@@ -642,10 +659,14 @@ def _sheet(
         fill = None if area.fill is None else _color(area.fill, brand, mode)
         inset = 0.0 if fill is None else brand.space("band", build.medium) * POINTS_PER_MM * scale
         under = ground  # what the area sits on: the page, a band of art over it, a filled area drawn before it
-        if (band := layout.band(area, paper, margin)) is not None:
+        band = layout.band(area, paper, margin)
+        if band is not None:
             under = mix(under, _color(cast(str, band[1].color), brand, mode), band[1].opacity)
         under = next((one.fill for one in reversed(spots) if one.fill is not None and _holds(one.box, box)), under)
-        spot = Spot(area.name, area.takes, box, align, voice, area.color, under, edge=area.edge, fill=fill, inset=inset)
+        spot = Spot(
+            area.name, area.takes, box, align, voice, area.color, under,
+            edge=area.edge, fill=fill, inset=inset, band=None if band is None else band[0],
+        )  # fmt: skip
         given = filled.get(area.name)
         if area.takes == "text" and (given is not None or area.text is not None):
             shown_text = cast(Text, given) if given is not None else markdown(cast(str, area.text))
@@ -661,9 +682,7 @@ def _sheet(
             if lines:
                 spots.append(replace(spot, lines=lines))
     pieces = (*((brand.art["cover" if cover else "page"]) if layout.kit_art else ()), *layout.art)
-    art = [
-        _art(piece, build, ground, tuple(side * POINTS_PER_MM for side in piece.on(paper, scale))) for piece in pieces
-    ]
+    art = [_art(piece, build, ground, _points(piece, paper, scale)) for piece in pieces]
     # the kit's corner logo on its own pages: a layout in its margins with no logo area to place one
     own = flowing is not None and flowing.box is None and not any(one.takes == "logo" for one in layout.areas.values())
     corner = brand.page.logo if own else "none"
@@ -676,9 +695,17 @@ def _sheet(
             title=layout.title,
             ground=ground,
             corner=corner,
+            kit_art=layout.kit_art,
+            layers=tuple(Layer(piece, _points(piece, paper, scale)) for piece in layout.art),
         ),
         art,
     )
+
+
+def _points(piece: Art, paper: tuple[float, float], scale: float) -> tuple[float, float, float, float]:
+    """`piece`'s box on `paper` (millimetres), in points: left, top, width and height."""
+    left, top, width, height = piece.on(paper, scale)
+    return left * POINTS_PER_MM, top * POINTS_PER_MM, width * POINTS_PER_MM, height * POINTS_PER_MM
 
 
 def _bled(sheet: dict[str, Any], paper: tuple[float, float], bleed: float) -> dict[str, Any]:

@@ -540,3 +540,86 @@ def test_an_ordered_list_starts_at_its_number_and_one_from_one_has_no_start(tmp_
     page = (tmp_path / "steps.html").read_text(encoding="utf-8")
     assert page.count('<ol start="7"><li><p>fetch the lines</p></li><li><p>cast off</p></li></ol>') == 1
     assert page.count("<ol><li><p>hoist the sail</p></li></ol>") == 1
+
+
+def band_kit(folder: Path, art: str, color: str, top: str = "") -> tb.Brand:
+    """A made-up kit with both modes and a page layout `banded` whose title, in `color`, and flow sit as `art` (the
+    layout's `[[art]]` tables) says."""
+    files = {
+        "tabard.toml": 'name = "Quay"\n[colors.light]\nprimary = "#1F7A8C"\n[colors.dark]\nprimary = "#7FD1E0"\n'
+        '[layout]\npaths = ["layouts"]\n[[art.page]]\nshape = "rect"\ncolor = "sunken"\nbox = [0, 0, 1, 0.2]\n',
+        "layouts/banded.toml": (
+            'format = 1\nmedium = "page"\ndescription = "The title on a band, the flow under it."\n' + top + art + "\n"
+            '[areas.title]\ntakes = "report"\nshow = ["title"]\nbox = [20, 20, 170, 30]\n'
+            f'color = "{color}"\n'
+            '[areas.body]\ntakes = "flow"\nbox = [20, 70, -20, -20]\n'
+        ),
+    }
+    for name, text in files.items():
+        (folder / name).parent.mkdir(parents=True, exist_ok=True)
+        (folder / name).write_text(text, encoding="utf-8")
+    return tb.Brand.load(folder)
+
+
+def banded_page(tmp_path: Path, page, art: str, color: str, top: str = ""):
+    """A report in layout `banded` of `band_kit` (art `art`, title in `color`), saved as HTML and parsed."""
+    report = tb.Report(
+        "Berth fees for 2027", brand=band_kit(tmp_path / "kit", art, color, top), layout="banded", plain=False
+    )
+    report.add("Hold the inner berths at this year's rates.")
+    assert report.save(tmp_path / "r.html") == []
+    return page(tmp_path / "r.html")
+
+
+BAND = '[[art]]\nshape = "rect"\ncolor = "primary"\nbox = [0, 0, 210, 60]\n'
+
+
+def test_a_title_on_a_band_of_the_layouts_art_sits_in_the_bands_colour_in_each_mode(tmp_path, page):
+    # the title's colour (on-primary) is chosen for the band: the band is on the page, behind the areas it holds, in
+    # the colour role the page defines for each mode
+    saved = banded_page(tmp_path, page, BAND, "on-primary")
+    [band] = saved.having("class", "band")
+    assert "var(--color-primary)" in band.get("style", "")
+    assert [area.get("data-area") for area in band.iter() if area.get("data-area")] == ["title"]
+    brand = tb.Brand.load(tmp_path / "kit")
+    for mode in ("light", "dark"):
+        assert f"--color-primary: {brand.color('primary', mode)}" in saved.css
+
+
+def test_art_that_is_no_band_is_drawn_once_from_the_top_in_each_mode(tmp_path, page):
+    # a circle holds no area: it is decoration, in its box as a share of the paper, in each mode's colour
+    circle = '[[art]]\nshape = "circle"\ncolor = "primary"\nbox = [150, 200, 40, 40]\nopacity = 0.5\n'
+    saved = banded_page(tmp_path, page, circle, "text")
+    assert saved.having("class", "band") == []
+    brand = tb.Brand.load(tmp_path / "kit")
+    for mode in ("light", "dark"):
+        [layer] = [one for one in saved.having("class", f"for-{mode}") if "once" in (one.get("class") or "").split()]
+        [piece] = list(layer)
+        style = dict(part.split(": ", 1) for part in (piece.get("style") or "").split("; ") if part)
+        assert style["background-color"].upper() == brand.color("primary", mode).upper()
+        assert style["opacity"] == "0.5"
+        assert style["border-radius"] == "50%"
+        assert [float(style[name].rstrip("%")) for name in ("left", "top", "width", "height")] == pytest.approx(
+            [100 * 150 / 210, 100 * 200 / 297, 100 * 40 / 210, 100 * 40 / 297], abs=0.001
+        )
+
+
+@pytest.mark.parametrize(
+    ("top", "layers"),
+    [
+        pytest.param("", 1, id="a layout takes the kit's page art, once for each mode"),
+        pytest.param("kit-art = false\n", 0, id="kit-art = false: none of the kit's art under the page"),
+    ],
+)
+def test_the_kits_page_art_is_drawn_unless_the_first_pages_layout_has_none(top, layers, tmp_path, page):
+    saved = banded_page(tmp_path, page, BAND, "on-primary", top)
+    kits = [one for one in saved.having("class", "art") if "once" not in (one.get("class") or "").split()]
+    assert len(kits) == 2 * layers
+
+
+def test_a_band_below_full_opacity_is_the_mix_of_its_colour_and_the_pages_ground(tmp_path, page):
+    thin = BAND.replace("box = [0, 0, 210, 60]", "opacity = 0.97\nbox = [0, 0, 210, 60]")
+    [band] = banded_page(tmp_path, page, thin, "on-primary").having("class", "band")
+    assert (
+        band.get("style") == "background-color: color-mix(in srgb, var(--color-primary) 97%, var(--color-background))"
+    )

@@ -202,6 +202,31 @@ MARK = (
     '<svg xmlns="http://www.w3.org/2000/svg" width="48" height="12"><rect width="12" height="12" rx="3" '
     'fill="{}"/><rect x="16" y="3" width="32" height="6" fill="{}"/></svg>'
 )
+BANDED = """\
+format = 1
+medium = "page"
+description = "A report's first page: the title in on-primary on a primary band, the flow under it."
+
+[[art]]                    # a band a little thin: drawn as a mix with the page's ground, which the check must read
+shape = "rect"
+color = "primary"
+opacity = 0.97
+box = [0, 0, 210, 60]
+
+[areas.title]
+takes = "report"
+show = ["title"]
+box = [20, 20, 170, 30]
+size = "title"
+font = "heading"
+color = "on-primary"
+align = "bottom-left"
+
+[areas.body]
+takes = "flow"
+box = [20, 70, -20, -20]
+"""
+
 QUAY = """\
 name = "Quay"
 
@@ -232,6 +257,7 @@ def footer_kit(folder: Path) -> Path:
     for name, ink in (("on-light", "#1F7A8C"), ("on-dark", "#E6F4F7")):
         (folder / f"{name}.svg").write_text(MARK.format(ink, ink), encoding="utf-8")
     (folder / ".tabard" / "layouts" / "report-quiet.toml").write_text(FOOTER, encoding="utf-8")
+    (folder / ".tabard" / "layouts" / "banded.toml").write_text(BANDED, encoding="utf-8")
     return folder
 
 
@@ -244,6 +270,10 @@ def documents(folder: Path) -> dict[str, Path]:
     """
     footer = tb.Report("Berth fees", brand=footer_kit(folder / "kit"))
     footer.add("## Proposal", "Hold the inner berths at this year's rates; raise the outer berths from April. " * 120)
+    banded = tb.Report(
+        "Berth fees", brand=footer_kit(folder / "kit"), layout="banded"
+    )  # a title on its band, both modes
+    banded.add("## Proposal", "Hold the inner berths at this year's rates; raise the outer berths from April.")
     report = tb.Report("Payments")
     report.add("## How it works", tb.figure(diagram(), caption="Open the API"))
     report.add("## Refunds", tb.figure(narrow(), caption="One reviewer"))
@@ -270,6 +300,7 @@ def documents(folder: Path) -> dict[str, Path]:
         "deck": folder / "deck.html",
         "variants": folder / "variants.html",
         "footer": folder / "footer.html",
+        "banded": folder / "banded.html",
         "tall": folder / "tall.html",
     }
     kinds, slides = tb.Report("Mermaid"), tb.Deck("Mermaid")
@@ -296,6 +327,7 @@ def documents(folder: Path) -> dict[str, Path]:
     deck.save(files["deck"])
     variants.save(files["variants"])
     footer.save(files["footer"])
+    banded.save(files["banded"])
     embedded = [
         tb.embed(diagram(), width=COLUMN, view="readable", mode="auto"),
         tb.embed(narrow(), width=COLUMN, mode="auto"),

@@ -16,9 +16,9 @@ from typing import cast
 
 from .. import markers
 from ..blocks import POINTS_PER_MM, Block, FigureBlock, Front, Image, top_level
-from ..brand import Brand, as_svg, variant
+from ..brand import Brand, ColorRole, as_svg, variant
 from ..layouts import LINE, Art
-from ..pages import Sheet, Spot
+from ..pages import Layer, Sheet, Spot
 from ..problems import Problem
 from ..webfonts import Fonts, fallbacks, uncovered_in
 from .html import MEDIA_TYPES, Markup, asset, data_table, data_uri, head, inline_svg, mathml, scripts, stylesheet
@@ -127,11 +127,17 @@ def write(
         if len(modes) > 1
         else ""
     )
-    art = _art(brand.art["page"], brand, {mode: brand.color("background", mode) for mode in modes}, paper)
+    grounds = {mode: brand.color("background", mode) for mode in modes}
+    art = _art(brand.art["page"] if first.kit_art else (), brand, grounds, paper)  # a layout may take none
+    held = {
+        spot.band for spot in first.spots
+    }  # a band travels with the areas it holds (`_areas`), not scaled with the page
+    art += _layout_art([layer for index, layer in enumerate(first.layers) if index not in held], brand, grounds, paper)
     title = "" if first.title is None else _title_block(front, brand, modes, first, paper)
+    over, under = (_areas(spots, first.layers, brand, modes, markup) for spots in (above, below))
     body = (
-        f"<body>{art}{switch}{_line(header, 'div', brand, modes, markup)}{_areas(above, brand, modes, markup)}{title}"
-        f'<main class="measure">{content}</main>{_areas(below, brand, modes, markup)}'
+        f"<body>{art}{switch}{_line(header, 'div', brand, modes, markup)}{over}{title}"
+        f'<main class="measure">{content}</main>{under}'
         f"{_line(footer, 'footer', brand, modes, markup)}"
         f"<script>{asset('mode.js')}</script>{scripts(live)}</body>"
     )
@@ -164,7 +170,7 @@ def _title_block(front: Front, brand: Brand, modes: Sequence[str], first: Sheet,
     logo = ""
     if first.corner != "none":
         logo = _logo(brand.logos[0], brand, grounds, kind="logo ", more=f' data-place="{first.corner}"')
-    art = _art(brand.art["cover"], brand, grounds, paper) if first.title == "cover" else ""
+    art = _art(brand.art["cover"], brand, grounds, paper) if first.title == "cover" and first.kit_art else ""
     subtitle = "" if front.subtitle is None else f'<p class="subtitle">{_escape(front.subtitle)}</p>'
     meta = "".join(
         f'<span class="line">{"".join(f"<span>{_escape(part)}</span>" for part in line)}</span>'
@@ -177,14 +183,37 @@ def _title_block(front: Front, brand: Brand, modes: Sequence[str], first: Sheet,
     )
 
 
-def _areas(spots: Sequence[Spot], brand: Brand, modes: Sequence[str], markup: Markup) -> str:
-    """A page's areas, a block each in the order given (`_area`).
+def _areas(spots: Sequence[Spot], layers: Sequence[Layer], brand: Brand, modes: Sequence[str], markup: Markup) -> str:
+    """A page's areas, a block each in the order given (`_area`); those on a band of the layout's art (`layers`, by
+    `Spot.band`) together in a full-width block in the band's colour (a role is each mode's own), as they sit on it on
+    paper.
 
     Returns:
         The areas, as markup; nothing when none shows anything here.
     """
-    found = "".join(_area(spot, brand, modes, markup, f"{spot.box.height:g}") for spot in spots)
-    return f'<div class="areas measure">{found}</div>' if found else ""
+    groups = []
+    for band, group in itertools.groupby(spots, key=lambda spot: spot.band):
+        found = "".join(_area(spot, brand, modes, markup, f"{spot.box.height:g}") for spot in group)
+        if found:
+            block = f'<div class="areas measure">{found}</div>'
+            groups.append(
+                block if band is None else f'<div class="band" style="{_band(layers[band].art)}">{block}</div>'
+            )
+    return "".join(groups)
+
+
+def _band(art: Art) -> str:
+    """The style that colours a band of art: its colour, a role as the page's own variable, at its opacity over the
+    page's background.
+
+    Returns:
+        The declaration.
+    """
+    color = cast(str, art.color)
+    named = color if color.startswith("#") else f"var(--color-{color})"
+    if art.opacity == 1:
+        return f"background-color: {named}"
+    return f"background-color: color-mix(in srgb, {named} {art.opacity:.0%}, var(--color-background))"
 
 
 def _line(spots: Sequence[Spot], tag: str, brand: Brand, modes: Sequence[str], markup: Markup) -> str:
@@ -273,9 +302,7 @@ def _art(pieces: Sequence[Art], brand: Brand, grounds: Mapping[str, str], paper:
                     f'preserveAspectRatio="xMidYMid slice" href="{data_uri(MEDIA_TYPES[".svg"], svg.encode())}"/>'
                 )
                 continue
-            fill = (
-                art.color if str(art.color).startswith("#") else brand.color(str(art.color), mode)
-            )  # own, else a role
+            fill = _fill(art, brand, mode)
             paint = f'fill="{fill}" opacity="{art.opacity:g}"'
             if art.shape == "circle":
                 drawn.append(f'<circle cx="{x + w / 2:g}" cy="{y + h / 2:g}" r="{min(w, h) / 2:g}" {paint}/>')
@@ -284,6 +311,57 @@ def _art(pieces: Sequence[Art], brand: Brand, grounds: Mapping[str, str], paper:
         sheet = f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {width:g} {height:g}">{"".join(drawn)}</svg>'
         source = data_uri(MEDIA_TYPES[".svg"], sheet.encode())
         layers.append(f'<div class="art for-{mode}" aria-hidden="true" style="background-image: url({source})"></div>')
+    return "".join(layers)
+
+
+def _fill(art: Art, brand: Brand, mode: str) -> str:
+    """A shape's colour in `mode`: its own, else a role of the brand's."""
+    color = cast(str, art.color)
+    return color if color.startswith("#") else brand.color(cast(ColorRole, color), mode)
+
+
+def _layout_art(pieces: Sequence[Layer], brand: Brand, grounds: Mapping[str, str], paper: tuple[float, float]) -> str:
+    """A page layout's own art as one layer behind the first page's areas, hidden from assistive technology: for each
+    mode of `grounds` (the colour the art sits on, by mode), a box the paper's shape, at the page's width, from the
+    top, a piece in each of its boxes (shares of the paper) at its opacity: a shape an element in its colour, an SVG in
+    the variant the ground needs a picture, cropped or whole as the piece's `fit` says. A band under areas is not here:
+    it goes with them (`_areas`), as the page's flow does not follow the paper's.
+
+    Returns:
+        The layers, as markup; nothing when there is no art.
+    """
+    if not pieces:
+        return ""
+    width, height = paper
+    layers = []
+    for mode, ground in grounds.items():
+        drawn: list[str] = []
+        for layer in pieces:
+            art = layer.art
+            x, y, w, h = layer.box
+            if art.shape == "circle":  # the largest circle in the box
+                x, y, w, h = x + (w - min(w, h)) / 2, y + (h - min(w, h)) / 2, min(w, h), min(w, h)
+            place = f"left: {x / width:.4%}; top: {y / height:.4%}; width: {w / width:.4%}; height: {h / height:.4%}"
+            if art.asset is not None:
+                fit = "xMidYMid slice" if art.fit == "cover" else "xMidYMid meet"
+                svg = inline_svg(
+                    as_svg(brand.folder / art.asset[variant(ground)]), f"a{len(drawn)}-", {"preserveAspectRatio": fit}
+                )
+                source = data_uri(MEDIA_TYPES[".svg"], svg.encode())
+                sheet = (
+                    f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {w:g} {h:g}"><image width="{w:g}" '
+                    f'height="{h:g}" preserveAspectRatio="{fit}" href="{source}"/></svg>'
+                )
+                paint = f"background-image: url({data_uri(MEDIA_TYPES['.svg'], sheet.encode())})"
+            else:
+                paint = f"background-color: {_fill(art, brand, mode)}" + (
+                    "; border-radius: 50%" if art.shape == "circle" else ""
+                )
+            drawn.append(f'<div style="{place}; {paint}; opacity: {art.opacity:g}"></div>')
+        layers.append(
+            f'<div class="art once for-{mode}" aria-hidden="true" style="aspect-ratio: {width:g} / {height:g}">'
+            f"{''.join(drawn)}</div>"
+        )
     return "".join(layers)
 
 
