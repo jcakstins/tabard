@@ -491,6 +491,48 @@ BROKEN = {
         "derive.background-light 'white' is not a colour",
     ),
     "a font file must exist": (KIT.replace("fonts/Mono.ttf", "fonts/Missing.ttf"), {}, "no file 'fonts/Missing.ttf'"),
+    "a style's role is a name, not a list: the layouts read after it see no list": (
+        with_table("[running]\ntext = []\n"),
+        {},
+        r"running.text \[\] is not one of",
+    ),
+    "a TOML key has at most a thousand parts": (
+        "[" + ".".join(["a"] * 1200) + "]\n" + KIT,
+        {},
+        "not valid TOML",
+    ),
+    "a number is finite": (with_table("[text]\nline-spacing = nan\n"), {}, r"text.line-spacing nan must be a number"),
+    "a type step too large for a size is a problem, not an OverflowError": (
+        with_table("[type.steps]\nheading = 1e308\n"),
+        {},
+        r"type.steps.heading .* larger than",
+    ),
+    "a type size above the limit is a problem": (
+        with_table("[type.page]\nbase = 1e300\n"),
+        {},
+        r"type.page.base 1e\+300 must be a number .*at most",
+    ),
+    "the type table is a table": ('type = "0"\n' + KIT, {}, r"type must be a table, not '0'"),
+    "a font name too long for the system is refused, not an OSError": (
+        KIT.replace("fonts/Mono.ttf", "fonts/" + "a" * 300 + ".ttf"),
+        {},
+        "fonts.mono 'fonts/a+.ttf' is not a path this system can look up",
+    ),
+    "a font name with a NUL is refused, not a ValueError": (
+        KIT.replace("fonts/Mono.ttf", "fonts/M\\u0000.ttf"),
+        {},
+        "fonts.mono 'fonts/M.x00.ttf' is not a path this system can look up",
+    ),
+    "a layout folder too long for the system is refused": (
+        with_table('[layout]\npaths = ["' + "a" * 300 + '"]\n'),
+        {},
+        "layout.paths 'a+' is not a path this system can look up",
+    ),
+    "a layout folder of an unknown user's home is refused": (
+        with_table('[layout]\npaths = ["~no-such-user-here/designs"]\n'),
+        {},
+        "layout.paths '~no-such-user-here/designs' is not a path this system can look up",
+    ),
     "a font is a ttf or otf file": (KIT.replace("fonts/Mono.ttf", "logos/mark.svg"), {}, "not a .ttf or .otf file"),
     "a font file holds a font": (
         KIT.replace("fonts/Mono.ttf", "fonts/Broken.ttf"),

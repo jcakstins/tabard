@@ -1564,13 +1564,35 @@ class _Kit:
         if not isinstance(value, str):
             raise self.fail(f"{key} must be a path, not {value!r}")
         path = self.folder / value
-        if Path(value).is_absolute() or not path.resolve().is_relative_to(self.folder.resolve()):
+        if Path(value).is_absolute() or not self.looked_up(key, value, path.resolve).is_relative_to(
+            self.folder.resolve()
+        ):
             raise self.fail(f"{key} {value!r} is outside the kit; give a path relative to {self.folder}")
-        if not path.is_file():
+        if not self.looked_up(key, value, path.is_file):
             raise self.fail(f"{key}: no file {value!r} in the kit")
         if path.suffix.lower() not in suffixes:
             raise self.fail(f"{key} {value!r} is not a {' or '.join(suffixes)} file")
         return path
+
+    def folders(self, key: str, values: Sequence[str]) -> list[Path]:
+        """The folders the kit's paths `values` at `key` name: relative to the kit, or absolute, `~` the home folder."""
+        folders = [self.folder / self.looked_up(key, value, Path(value).expanduser) for value in values]
+        for value, folder in zip(values, folders, strict=True):
+            if not self.looked_up(key, value, folder.is_dir):
+                raise self.fail(f"{key}: no folder {value!r} ({folder})")
+        return folders
+
+    def looked_up(self, key: str, value: str, look: Callable[[], T]) -> T:
+        """`look()`, which asks the file system about the kit's path `value` at `key`: a name the system cannot look up
+        (too long, a NUL, a home folder it cannot find) is a problem of the kit, not an error of the system's.
+
+        Returns:
+            What `look()` returns.
+        """
+        try:
+            return look()
+        except (OSError, ValueError, RuntimeError) as error:
+            raise self.fail(f"{key} {value!r} is not a path this system can look up: {error}") from error
 
     def color(self, key: str, value: object) -> str:
         if not isinstance(value, str) or not HEX.fullmatch(value):
@@ -1583,7 +1605,7 @@ class _Kit:
         """`value` at `key`: a number, at least `least` when given (more than it when `above`), at most `most`."""
         bound = "" if least is None else f" {'above' if above else 'of at least'} {least:g}"
         bound += "" if most is None else f" and at most {most:g}"
-        if isinstance(value, bool) or not isinstance(value, int | float):
+        if isinstance(value, bool) or not isinstance(value, int | float) or not math.isfinite(value):
             raise self.fail(f"{key} {value!r} must be a number{bound}")
         if least is not None and (value < least or (above and value == least)):
             raise self.fail(f"{key} {value!r} must be a number{bound}")
@@ -1604,6 +1626,9 @@ CHARACTER = (
 """Ordinary English running text, spaces counted: one character of `[page] measure` is the mean advance of its
 characters in the body font, the way typographers count characters to a line (Bringhurst, *The Elements of Typographic
 Style*, 2.1.2)."""
+MAX_TYPE_POINTS = 10_000.0
+"""The largest type size in points, a medium's base and minimum included: an A0 poster is 3370 pt tall, so no text is
+set larger than three of them."""
 MIN_MEASURE = 20.0
 """The least `[page] measure`, in characters: a narrower line is no longer a column of text (a newspaper's narrowest
 holds about 25)."""
@@ -1665,7 +1690,7 @@ def _load(folder: Path) -> Brand:
         raise BrandError(f"{folder}: not a brand kit (no {KIT_FILE})")
     try:
         data = tomllib.loads(toml.read_text(encoding="utf-8"))
-    except (tomllib.TOMLDecodeError, UnicodeDecodeError) as error:
+    except (tomllib.TOMLDecodeError, UnicodeDecodeError, RecursionError) as error:  # tomllib stops a key of 1000 parts
         raise BrandError(f"{toml}: not valid TOML: {error}") from error
     return _build(folder, data)
 
@@ -1711,7 +1736,8 @@ def _build(folder: Path, given: Mapping[str, Any], *, plain: bool = False) -> Br
     icon_table = kit.check(NOTHING, kit.keys, "icons", data.get("icons", {}), None)
     icons: dict[tuple[str, str], Path] = kit.check({}, _icons, kit, icon_table, logos)
     spaces = _settings(kit, "space", data.get("space", {}))
-    types = _settings(kit, "type", data.get("type", {}))
+    given_types = data.get("type", {})
+    types = _settings(kit, "type", given_types)
     ratio = kit.check(1.0, kit.number, "type.ratio", types["ratio"], least=1)
     styles = {element: _typed(kit, element, data.get(element, {})) for element in STYLES}
     page = kit.check(
@@ -1739,7 +1765,7 @@ def _build(folder: Path, given: Mapping[str, Any], *, plain: bool = False) -> Br
         art_under_content=kit.check(0.0, kit.number, "art.under-content", art["under-content"], least=0, most=1),
         _colors=MappingProxyType({mode: MappingProxyType(colors) for mode, (colors, _) in palettes.items()}),
         _series=MappingProxyType({mode: series for mode, (_, series) in palettes.items()}),
-        _sizes=MappingProxyType(_sizes(kit, types, ratio, data.get("type", {}))),
+        _sizes=MappingProxyType(_sizes(kit, types, ratio, given_types if isinstance(given_types, dict) else {})),
         _ratio=ratio,
         _spaces=MappingProxyType(
             {
@@ -1956,8 +1982,18 @@ def _sizes(
     shared: Mapping[str, Any] = given["steps"] if isinstance(given.get("steps"), dict) else {}
     sizes = {}
     for medium in MEDIA:
-        base = kit.check(1.0, kit.number, f"type.{medium}.base", settings[medium]["base"], least=0, above=True)
-        minimum = kit.check(1.0, kit.number, f"type.{medium}.minimum", settings[medium]["minimum"], least=0, above=True)
+        base = kit.check(
+            1.0, kit.number, f"type.{medium}.base", settings[medium]["base"], least=0, above=True, most=MAX_TYPE_POINTS
+        )
+        minimum = kit.check(
+            1.0,
+            kit.number,
+            f"type.{medium}.minimum",
+            settings[medium]["minimum"],
+            least=0,
+            above=True,
+            most=MAX_TYPE_POINTS,
+        )
         sizes[medium, "minimum"] = minimum
         own = isinstance(given.get(medium), dict) and "steps" in given[medium]
         steps = kit.check(NOTHING, kit.keys, f"type.{medium}.steps", settings[medium]["steps"], TYPE_ELEMENTS)
@@ -1965,7 +2001,13 @@ def _sizes(
             key, step = f"type.steps.{element}", settings["steps"][element]
             if element in steps and (own or element not in shared):
                 key, step = f"type.{medium}.steps.{element}", steps[element]
-            size = base * ratio ** kit.check(0.0, kit.number, key, step)
+            step = kit.check(0.0, kit.number, key, step)
+            if step * math.log(ratio) > math.log(MAX_TYPE_POINTS / base):  # `ratio ** step` may overflow a float
+                kit.problems.append(
+                    f"{key} {step:g} sets {element} text larger than {MAX_TYPE_POINTS:g} pt on a {medium}"
+                )
+                step = 0.0
+            size = base * ratio**step
             if size < minimum:
                 kit.problems.append(
                     f"{key} sets {element} text at {size:.2f} pt on a {medium}, below "
@@ -2462,10 +2504,7 @@ def _places(kit: _Kit, where: Mapping[str, Any]) -> list[Path]:
     elif not isinstance(paths, list) or not all(isinstance(path, str) for path in paths):
         raise kit.fail(f"layout.paths must be a list of folders, relative to the kit or absolute, not {paths!r}")
     else:
-        own = [kit.folder / Path(path).expanduser() for path in paths]
-        for path, folder in zip(paths, own, strict=True):
-            if not folder.is_dir():
-                raise kit.fail(f"layout.paths: no folder {path!r} ({folder})")
+        own = kit.folders("layout.paths", paths)
     return [layouts.BUILT_IN, *(Path(str(resources.files(installed[pack].module))) for pack in packs), *own]
 
 
@@ -2782,12 +2821,12 @@ NAMES = MappingProxyType(
 def _typed(kit: _Kit, section: str, given: object) -> dict[str, Any]:
     """`[section]`'s values by field name (`TYPED`), each checked for its kind; the theme's for any left out."""
     settings = _settings(kit, section, given)
+    theme = _theme_settings()[section]
     values = {}
     for part in fields(TYPED[section]):
         key = part.name.replace("_", "-")
-        values[part.name] = kit.check(
-            settings[key], _value, kit, f"{section}.{key}", settings[key], part.metadata["kind"]
-        )
+        # a value that fails is replaced by the theme's, so what is read before the problems are reported never sees it
+        values[part.name] = kit.check(theme[key], _value, kit, f"{section}.{key}", settings[key], part.metadata["kind"])
     if section == "text":  # the heading levels are sized from these two, so they name type elements
         for key in ("size", "heading-size"):
             if settings[key] in LEVELS:
