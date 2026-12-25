@@ -250,7 +250,9 @@ fn refuse_runaway_references(raw: &RawBibliography<'_>) -> Result<(), Error> {
         .map(|pair| (pair.key.v, &pair.value.v))
         .collect();
     let mut links: HashMap<String, Vec<String>> = HashMap::new();
+    let mut order: Vec<&str> = Vec::new(); // the entries as the file gives them: the same file, the same refusal
     for entry in &raw.entries {
+        order.push(entry.v.key.v);
         for pair in &entry.v.fields {
             let name = pair.key.v.to_lowercase();
             if name == "crossref" || name == "xdata" {
@@ -265,7 +267,7 @@ fn refuse_runaway_references(raw: &RawBibliography<'_>) -> Result<(), Error> {
     }
     let mut resolutions: HashMap<&str, usize> = HashMap::new();
     let mut visiting: Vec<&str> = Vec::new();
-    for key in links.keys() {
+    for key in order {
         resolved(key, &links, &mut resolutions, &mut visiting)?;
     }
     Ok(())
