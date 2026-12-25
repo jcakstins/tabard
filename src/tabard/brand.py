@@ -36,7 +36,7 @@ from types import MappingProxyType
 from typing import Any, ClassVar, Literal, TypeVar, cast, get_args, overload
 from xml.sax.saxutils import escape
 
-from . import engine, formats, layouts
+from . import engine, formats, layouts, tomlfile
 from .errors import BrandError, FontError, InvalidError, unknown
 from .layouts import BODY, FLOW, REGULAR, TITLES, VARIANTS, Art, Layout, Names, Problems
 from .problems import FAINT_GRAPHIC, Problem
@@ -1689,9 +1689,9 @@ def _load(folder: Path) -> Brand:
     if not toml.is_file():
         raise BrandError(f"{folder}: not a brand kit (no {KIT_FILE})")
     try:
-        data = tomllib.loads(toml.read_text(encoding="utf-8"))
-    except (tomllib.TOMLDecodeError, UnicodeDecodeError, RecursionError) as error:  # tomllib stops a key of 1000 parts
-        raise BrandError(f"{toml}: not valid TOML: {error}") from error
+        data = tomlfile.loads(toml.read_text(encoding="utf-8"))
+    except (InvalidError, UnicodeDecodeError) as error:
+        raise BrandError(f"{toml}: {error}") from error
     return _build(folder, data)
 
 

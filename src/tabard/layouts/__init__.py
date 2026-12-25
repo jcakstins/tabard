@@ -13,14 +13,13 @@ Dependency direction: the style layer, below `brand`, which reads every kit's la
 
 import functools
 import re
-import tomllib
 from collections.abc import Callable, Collection, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 from types import MappingProxyType
 from typing import Any, cast
 
-from .. import formats
+from .. import formats, tomlfile
 from ..errors import InvalidError, unknown
 
 __all__ = [
@@ -691,9 +690,9 @@ class _Reader:
         if not LAYOUT_NAME.fullmatch(name):
             self.problems.append(f"the file's name {name!r} must be lowercase words joined by hyphens")
         try:
-            data = tomllib.loads(file.read_text(encoding="utf-8"))
-        except (tomllib.TOMLDecodeError, UnicodeDecodeError) as error:
-            raise Problems([f"{file}: not valid TOML: {error}"]) from error
+            data = tomlfile.loads(file.read_text(encoding="utf-8"))
+        except (InvalidError, UnicodeDecodeError) as error:
+            raise Problems([f"{file}: {error}"]) from error
         version = data.get("format")
         if version not in FORMATS:
             supported = ", ".join(map(str, FORMATS))

@@ -105,6 +105,10 @@ text unreadable. `Brand.lint()` lists them, each `save()` and `lint()` of a repo
 per document, for the mode it draws), and `tabard brand check` prints them and exits 1. Outlines, grid lines and
 decoration are left out. `tabard brand check` draws a specimen of it.
 
+A kit's `tabard.toml` and its layout files nest tables, inline tables and arrays at most 32 levels deep (a dotted key
+counts a level for each part; the built-in kits reach 4). A deeper file does not load: `not valid TOML: tables and keys
+nest at most 32 levels`, the same on every Python.
+
 ## The logos as images
 
 `brand.logo(name, variant)` is the path of one logo file. `brand.save_logos(folder)` writes all of them as PNG files to

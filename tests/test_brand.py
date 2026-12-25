@@ -496,10 +496,25 @@ BROKEN = {
         {},
         r"running.text \[\] is not one of",
     ),
-    "a TOML key has at most a thousand parts": (
+    "a table header nests at most 32 levels, however the parser would fare": (
+        "[" + ".".join(["a"] * 40) + "]\n" + KIT,
+        {},
+        "not valid TOML: tables and keys nest at most 32 levels",
+    ),
+    "a TOML key of a thousand parts is the same refusal on every Python": (
         "[" + ".".join(["a"] * 1200) + "]\n" + KIT,
         {},
-        "not valid TOML",
+        "not valid TOML: tables and keys nest at most 32 levels",
+    ),
+    "inline tables nest at most 32 levels": (
+        KIT + "\nx = " + "{a = " * 40 + "1" + "}" * 40 + "\n",
+        {},
+        "not valid TOML: tables and keys nest at most 32 levels",
+    ),
+    "inline tables too deep for the parser's stack are the same refusal": (
+        KIT + "\nx = " + "{a = " * 5000 + "1" + "}" * 5000 + "\n",
+        {},
+        "not valid TOML: tables and keys nest at most 32 levels",
     ),
     "a number is finite": (with_table("[text]\nline-spacing = nan\n"), {}, r"text.line-spacing nan must be a number"),
     "a type step too large for a size is a problem, not an OverflowError": (

@@ -496,7 +496,7 @@ layers = [
     "layouts",  # style: slide layouts, the file format read and checked alone (brand reads a kit's)
     "engine",  # native: the only door to the Rust extension and the JavaScript engine
     "_native",  # the Rust extension's home (`_native._core`); it imports only `errors`, to raise them
-    "formats | icons",  # shared: paper and slide sizes by name; the Lucide icons by name
+    "formats | icons | tomlfile",  # shared: paper and slide sizes by name; the Lucide icons by name; the reader of a user's TOML
     "problems | errors",  # shared: the values every layer passes up; they import nothing from tabard
 ]
 

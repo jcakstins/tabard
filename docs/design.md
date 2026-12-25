@@ -1080,6 +1080,7 @@ in the change when you reach for it.
 | native | `engine` | The only door to the native and JavaScript engines | see "The engine interface" | The `_native` binding, the Typst compiler, mini-racer, elkjs, Vega, Mermaid and its DOM, pulldown-cmark |
 | shared | `formats` | Paper and slide sizes by name, and how a size is written | `FORMATS`, `size(value)` (millimetres), `points(value)` | The catalogue and its sources, the string a format is written as |
 | shared | `icons` | The Lucide icons by name | `lucide()` (each icon's SVG shapes), `GRID`, `STROKE` | The vendored set, how it is read |
+| shared | `tomlfile` | A user's TOML, read with one limit on nesting | `loads(text) -> dict`, `MAX_DEPTH` | Which depth `tomllib` stops at on this Python, how a `RecursionError` becomes the one refusal |
 | shared | `problems`, `errors` | Values every layer passes up: what went wrong where | `Problem(what, where, why)`, `shared(box, box)` (the one overlap rule, print and browser); `TabardError` and its subclasses; `unknown()`, the one did-you-mean message | — |
 
 Writers dispatch with `functools.singledispatch` on the block type, one function per block per output module.

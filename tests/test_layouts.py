@@ -343,6 +343,11 @@ BAD = {  # the layout file, the files the kit needs beside it, what the problem 
         {},
         "areas.point.bleed: only an image or a fill runs to the edge",
     ),
+    "a layout file nests tables at most 32 levels": (
+        GOOD + "\n[" + ".".join(["a"] * 40) + "]\n",
+        {},
+        "not valid TOML: tables and keys nest at most 32 levels",
+    ),
     "a placed logo needs the kit's logo": (
         good('logo = "top-left"\n'),
         {},
