@@ -135,7 +135,13 @@ def test_a_job_that_a_dry_run_skips_is_the_only_one_with_the_release_key_or_a_py
     release = load("release.yml")
     text = {name: json.dumps(job) for name, job in release["jobs"].items()}
     assert [name for name, job in text.items() if "RELEASE_DEPLOY_KEY" in job] == ["release"]
-    assert [name for name, job in text.items() if "test.pypi.org" in job] == ["publish-testpypi"]
+    uploads_to = {
+        name: step["with"].get("repository-url")
+        for name, job in release["jobs"].items()
+        for step in job.get("steps", [])
+        if "with" in step and "repository-url" in step["with"]
+    }
+    assert uploads_to == {"publish-testpypi": "https://test.pypi.org/legacy/"}
     assert release["jobs"]["publish-testpypi"]["environment"]["name"] == "testpypi"
     assert release["jobs"]["publish-testpypi"]["permissions"] == {"id-token": "write"}
     assert "id-token" not in release["jobs"]["dry-run-prepare"]["permissions"]
