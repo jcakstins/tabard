@@ -221,6 +221,26 @@ def test_a_malformed_bibliography_or_style_file_is_a_citation_error(tmp_path):
         Bibliography.load(good, str(sheet))
 
 
+def test_a_bibliography_whose_strings_name_themselves_is_a_citation_error_not_a_crash(tmp_path):
+    looping = tmp_path / "looping.bib"
+    looping.write_text("@string{a = a # {x}}\n@article{k, title = a}", encoding="utf-8")
+    with pytest.raises(CitationError, match="nest"):
+        Bibliography.load(looping)
+
+
+def test_a_csl_file_with_a_document_type_declaration_is_a_citation_error(tmp_path):
+    good = tmp_path / "good.bib"
+    good.write_text(BIB, encoding="utf-8")
+    sheet = tmp_path / "x.csl"
+    sheet.write_text(
+        '<style xmlns="http://purl.org/net/xbiblio/csl" class="in-text" version="1.0"><info><id>x<!DOCTYPE y>z</id>'
+        "</info></style>",
+        encoding="utf-8",
+    )
+    with pytest.raises(CitationError, match="DOCTYPE"):
+        Bibliography.load(good, str(sheet))
+
+
 def test_a_huge_or_hostile_equation_is_a_math_error_naming_the_problem():
     for source, named in [("a" * 10_000, "bytes"), ('#read("x")', "#"), ('read("document.json")', "read")]:
         with pytest.raises(MathError, match=named):

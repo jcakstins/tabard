@@ -4,7 +4,9 @@
 //! Nothing the bibliography holds is evaluated: the markup a style hands over (a title's maths) is read as LaTeX, as a
 //! BibTeX field is (`latex`), never as Typst.
 
-use biblatex::{Bibliography, ChunksExt};
+use std::collections::HashMap;
+
+use biblatex::{Bibliography, ChunksExt, RawBibliography, RawChunk};
 use hayagriva::archive::{ArchivedStyle, locales};
 use hayagriva::citationberg::taxonomy::Locator;
 use hayagriva::citationberg::{
@@ -31,6 +33,9 @@ pub const MAX_CITATION_BYTES: usize = 4 * 1024 * 1024;
 /// The most attributes (namespace declarations included) one tag of a CSL style may carry: the CSL schema's own tags
 /// carry a dozen.
 pub const MAX_CSL_ATTRIBUTES: usize = 64;
+
+/// The deepest chain of BibTeX `@string`s that name one another (`a = b`, `b = c`, ...): real files nest one or two.
+pub const MAX_STRING_DEPTH: usize = 32;
 
 /// The language of the style's terms ("and", "pp.", "ed."): English.
 const LOCALE: &str = "en-US";
@@ -183,12 +188,79 @@ fn library(bibliography: &str) -> Result<Library, Error> {
             let reasons: Vec<String> = errors.iter().map(ToString::to_string).collect();
             Error::Citation(format!("the bibliography is not BibLaTeX: {}", reasons.join("; ")))
         };
-        let written =
-            Bibliography::parse(bibliography).map_err(|error| not_biblatex(vec![io::BibLaTeXError::Parse(error)]))?;
+        let parse_error = |error| not_biblatex(vec![io::BibLaTeXError::Parse(error)]);
+        let raw = RawBibliography::parse(bibliography).map_err(parse_error)?;
+        refuse_runaway_strings(&raw)?;
+        let written = Bibliography::from_raw(raw).map_err(parse_error)?;
         let library = io::from_biblatex(&written)
             .map_err(|errors| not_biblatex(errors.into_iter().map(io::BibLaTeXError::Type).collect()))?;
         Ok(repaired(&library, &written))
     })
+}
+
+/// Refuses a bibliography whose `@string`s nest deeper than [`MAX_STRING_DEPTH`] (a string that names itself nests
+/// without end) or whose fields, strings put in, hold more than [`MAX_CITATION_BYTES`] bytes.
+///
+/// biblatex resolves a string by recursion and copies its text into every field that uses it: a self-naming string
+/// or a chain of a hundred thousand overflows the stack and ends the process, and a string that doubles itself forty
+/// times takes the memory of the machine. The sizes are summed from the unresolved fields, a string's once.
+fn refuse_runaway_strings(raw: &RawBibliography<'_>) -> Result<(), Error> {
+    let defined: HashMap<&str, _> = raw
+        .abbreviations
+        .iter()
+        .map(|pair| (pair.key.v, &pair.value.v))
+        .collect();
+    let mut sizes: HashMap<&str, usize> = HashMap::new();
+    let mut total = 0_usize;
+    let fields = raw
+        .entries
+        .iter()
+        .flat_map(|entry| entry.v.fields.iter().map(|pair| &pair.value.v));
+    for field in raw.abbreviations.iter().map(|pair| &pair.value.v).chain(fields) {
+        total = total.saturating_add(field_bytes(field, &defined, &mut sizes, 0)?);
+        if total > MAX_CITATION_BYTES {
+            return Err(Error::Citation(format!(
+                "the bibliography's fields, with their strings put in, hold more than {MAX_CITATION_BYTES} bytes"
+            )));
+        }
+    }
+    Ok(())
+}
+
+/// The bytes of `field` with the strings it names put in, each string's counted once and kept in `sizes`; `depth` is
+/// how many strings deep `field` is.
+fn field_bytes<'s>(
+    field: &[biblatex::Spanned<RawChunk<'s>>],
+    defined: &HashMap<&'s str, &Vec<biblatex::Spanned<RawChunk<'s>>>>,
+    sizes: &mut HashMap<&'s str, usize>,
+    depth: usize,
+) -> Result<usize, Error> {
+    let mut bytes = 0_usize;
+    for chunk in field {
+        bytes = bytes.saturating_add(match chunk.v {
+            RawChunk::Normal(text) => text.len(),
+            RawChunk::Abbreviation(name) => match (sizes.get(name), defined.get(name)) {
+                (Some(known), _) => *known,
+                (None, Some(own)) => {
+                    if depth >= MAX_STRING_DEPTH {
+                        return Err(Error::Citation(format!(
+                            "the bibliography's strings nest more than {MAX_STRING_DEPTH} deep (or name themselves): {name}"
+                        )));
+                    }
+                    let size = field_bytes(own, defined, sizes, depth + 1)?;
+                    sizes.insert(name, size);
+                    size
+                }
+                (None, None) => name.len(), // a month's name, or a string never defined: the parser says which
+            },
+        });
+        if bytes > MAX_CITATION_BYTES {
+            return Err(Error::Citation(format!(
+                "a field of the bibliography holds more than {MAX_CITATION_BYTES} bytes once its strings are put in"
+            )));
+        }
+    }
+    Ok(bytes)
 }
 
 /// IEEE's style with the range its Editorial Style Manual writes for consecutive numbers, `[1]–[4]` (the CSL file has no
@@ -337,7 +409,8 @@ fn independent(style: Csl<'_>) -> Result<IndependentStyle, Error> {
     }
 }
 
-/// Refuses the CSL text `xml` when a tag of it carries more than [`MAX_CSL_ATTRIBUTES`] attributes.
+/// Refuses the CSL text `xml` when a tag of it carries more than [`MAX_CSL_ATTRIBUTES`] attributes, or when it holds a
+/// DOCTYPE declaration.
 ///
 /// The CSL reader (hayagriva's citationberg, on quick-xml 0.38, the newest it accepts) compares each attribute name
 /// of a tag with every one before it and keeps every namespace declaration (RUSTSEC-2026-0194, RUSTSEC-2026-0195):
@@ -354,6 +427,12 @@ fn refuse_crowded_tags(xml: &str) -> Result<(), Error> {
                         "the CSL style has a <{name}> tag with more than {MAX_CSL_ATTRIBUTES} attributes"
                     )));
                 }
+            }
+            // quick-xml 0.38's deserializer reaches `unreachable!` on one inside an element; a CSL file has none
+            Ok(Event::DocType(_)) => {
+                return Err(Error::Citation(
+                    "the CSL style has a DOCTYPE declaration: a CSL file has none".to_owned(),
+                ));
             }
             Ok(Event::Eof) => return Ok(()),
             Ok(_) => {}

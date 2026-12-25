@@ -1,9 +1,10 @@
 //! `tabard::cite` through the public API. The oracles are the reference guides of each style (IEEE Reference Guide, APA 7,
 //! The Chicago Manual of Style 18 (three authors or more: first author and "et al."), Elsevier's guide for authors), applied by hand to the entries below.
 
+use std::fmt::Write as _;
 use tabard::{
-    Cite, Cited, Csl, Error, MAX_CITATION_BYTES, MAX_CSL_ATTRIBUTES, NumberForm, Piece, Script, bibliography_keys,
-    citation_styles, cite,
+    Cite, Cited, Csl, Error, MAX_CITATION_BYTES, MAX_CSL_ATTRIBUTES, MAX_STRING_DEPTH, NumberForm, Piece, Script,
+    bibliography_keys, citation_styles, cite,
 };
 
 /// Elsevier's own example article (their guide for authors), with its authors' names made plain, and a second entry that
@@ -245,6 +246,75 @@ fn a_style_with_a_crowded_tag_is_refused_before_it_is_read() {
     );
     let over = with_attributes(MAX_CSL_ATTRIBUTES + 1, |i| format!("a{i}=\"\""));
     assert!(matches!(refused(&over), Err(Error::Citation(message)) if message.contains("attributes")));
+}
+
+/// quick-xml 0.38's deserializer reaches `unreachable!` on a document type declaration inside an element (found by
+/// fuzzing): a CSL file has none, so a style that holds one is refused before it is read, with an error that names it.
+#[test]
+fn a_style_with_a_document_type_declaration_is_refused_not_a_panic() {
+    let groups = [cites(&["adams2005"])];
+    for declaration in ["<!DOCTYPE x>", "<!DOCTYPE x [<!ENTITY a \"b\">]>"] {
+        let xml = CSL.replace("<title>Titles</title>", &format!("<title>Ti{declaration}tles</title>"));
+        let result = cite(BIB, Csl::Xml(&xml), NumberForm::Style, &groups);
+        assert!(
+            matches!(&result, Err(Error::Citation(message)) if message.contains("DOCTYPE")),
+            "{declaration}: {result:?}"
+        );
+    }
+}
+
+/// A BibTeX `@string` is another string's part: biblatex resolves them by recursion and copies (found by fuzzing). A
+/// string that names itself, or a chain of a hundred thousand, overflowed the stack and ended the process; a string
+/// that doubles itself forty times (each `s{i+1} = s{i} # s{i}`) took the memory of the machine.
+#[test]
+fn a_bibliography_whose_strings_loop_nest_or_multiply_is_refused_before_they_are_resolved() {
+    let chain = |depth: usize| {
+        let mut strings = String::new();
+        for i in 0..depth {
+            writeln!(strings, "@string{{s{i} = s{}}}", i + 1).unwrap_or_else(|error| unreachable!("{error}"));
+        }
+        format!("{strings}@string{{s{depth} = {{x}}}}\n@article{{k, title = s0}}")
+    };
+    let doubling = |levels: usize| {
+        let mut strings = String::new();
+        for i in 0..levels {
+            writeln!(strings, "@string{{s{} = s{i} # s{i}}}", i + 1).unwrap_or_else(|error| unreachable!("{error}"));
+        }
+        format!("@string{{s0 = {{x}}}}\n{strings}@article{{k, title = s{levels}}}")
+    };
+    let repeated = format!(
+        "@string{{a = {{{}}}}}\n@article{{k, title = a{}}}",
+        "x".repeat(60_000),
+        " # a".repeat(200)
+    );
+    for (what, bibliography, named) in [
+        (
+            "a string that names itself",
+            "@string{a = a # {x}}\n@article{k, title = a}".to_owned(),
+            "nest",
+        ),
+        (
+            "two that name each other",
+            "@string{a = b}\n@string{b = a}\n@article{k, title = a}".to_owned(),
+            "nest",
+        ),
+        ("a chain a hundred thousand long", chain(100_000), "nest"),
+        ("a string doubled forty times", doubling(40), "bytes"),
+        ("a string doubled twenty-five times", doubling(25), "bytes"),
+        ("a long string used two hundred times", repeated, "bytes"),
+    ] {
+        let result = bibliography_keys(&bibliography);
+        assert!(
+            matches!(&result, Err(Error::Citation(message)) if message.contains(named)),
+            "{what}: {result:?}"
+        );
+    }
+    let allowed = chain(MAX_STRING_DEPTH - 1);
+    assert_eq!(
+        bibliography_keys(&allowed),
+        Ok(vec!["k".to_owned()]),
+        "a chain within the limit is read"
+    );
 }
 
 /// hayagriva reads YAML bibliographies with `serde_yaml` (unsafe-libyaml, RUSTSEC-2024-0449); tabard reads BibLaTeX
