@@ -776,3 +776,74 @@ fn a_number_form_leaves_a_style_without_numbers_alone() {
         }
     }
 }
+
+/// biblatex resolves an entry's `crossref` and `xdata` parents by recursion, a copy for each (found by fuzzing): an
+/// entry that names itself, two that name each other, or a chain of fifty thousand overflowed the stack and ended
+/// the process, and links that fan out took a number of steps that doubles at every level. Links a real file has pass.
+#[test]
+fn a_bibliography_whose_links_loop_chain_deep_or_fan_out_is_refused_before_they_are_resolved() {
+    let chain = |length: usize| {
+        let mut entries = String::new();
+        for i in 0..length {
+            writeln!(
+                entries,
+                "@inproceedings{{e{i}, title = {{T}}, crossref = {{e{}}}}}",
+                i + 1
+            )
+            .unwrap_or_else(|error| unreachable!("{error}"));
+        }
+        format!("{entries}@proceedings{{e{length}, title = {{P}}}}")
+    };
+    let fan_out = |levels: usize| {
+        let mut entries = String::from("@book{f0, title = {T}}\n");
+        for i in 1..=levels {
+            writeln!(
+                entries,
+                "@book{{f{i}, title = {{T}}, xdata = {{f{}, f{}}}}}",
+                i - 1,
+                i - 1
+            )
+            .unwrap_or_else(|error| unreachable!("{error}"));
+        }
+        entries
+    };
+    for (what, bibliography, named) in [
+        (
+            "an entry that names itself",
+            "@article{k, title = {T}, crossref = {k}}".to_owned(),
+            "loop",
+        ),
+        (
+            "two entries that name each other",
+            "@article{a, title = {T}, crossref = {b}}\n@article{b, title = {U}, xdata = {a}}".to_owned(),
+            "loop",
+        ),
+        (
+            "a cycle through a string",
+            "@string{p = {k}}\n@article{k, title = {T}, crossref = p}".to_owned(),
+            "loop",
+        ),
+        ("a chain of fifty thousand", chain(50_000), "chain"),
+        ("links that fan out", fan_out(40), "resolve"),
+    ] {
+        let result = bibliography_keys(&bibliography);
+        assert!(
+            matches!(&result, Err(Error::Citation(message)) if message.contains(named)),
+            "{what}: {result:?}"
+        );
+    }
+    for (what, bibliography) in [
+        ("an inproceedings and its proceedings", chain(1)),
+        ("a chain of ten", chain(10)),
+        (
+            "a key that is not an entry",
+            "@article{k, title = {T}, crossref = {nowhere}}".to_owned(),
+        ),
+    ] {
+        let keys = bibliography_keys(&bibliography).unwrap_or_else(|error| unreachable!("{what}: {error}"));
+        assert!(
+            keys.contains(&"k".to_owned()) || keys.contains(&"e0".to_owned()),
+            "{what}: {keys:?}"
+        );
+    }
+}

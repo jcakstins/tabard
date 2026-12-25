@@ -228,6 +228,23 @@ def test_a_bibliography_whose_strings_name_themselves_is_a_citation_error_not_a_
         Bibliography.load(looping)
 
 
+@pytest.mark.parametrize(
+    "entries",
+    [
+        pytest.param("@article{k, title = {T}, crossref = {k}}", id="an entry that names itself"),
+        pytest.param(
+            "@article{a, title = {T}, crossref = {b}}\n@article{b, title = {U}, xdata = {a}}",
+            id="two entries that name each other",
+        ),
+    ],
+)
+def test_a_bibliography_whose_links_loop_is_a_citation_error_not_a_crash(tmp_path, entries):
+    looping = tmp_path / "looping.bib"
+    looping.write_text(entries, encoding="utf-8")
+    with pytest.raises(CitationError, match="loop"):
+        Bibliography.load(looping)
+
+
 def test_a_csl_file_with_a_document_type_declaration_is_a_citation_error(tmp_path):
     good = tmp_path / "good.bib"
     good.write_text(BIB, encoding="utf-8")

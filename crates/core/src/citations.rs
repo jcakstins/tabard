@@ -37,6 +37,14 @@ pub const MAX_CSL_ATTRIBUTES: usize = 64;
 /// The deepest chain of BibTeX `@string`s that name one another (`a = b`, `b = c`, ...): real files nest one or two.
 pub const MAX_STRING_DEPTH: usize = 32;
 
+/// The longest chain of entries that name one another as `crossref` or `xdata` (an inproceedings, its proceedings, a
+/// series): real files chain two.
+const MAX_CROSSREF_DEPTH: usize = 32;
+
+/// The most entries one entry's `crossref` and `xdata` links may resolve, each counted as often as it is reached: an
+/// entry that names two entries that each name two more resolves in a number of steps that doubles at every level.
+const MAX_CROSSREF_RESOLUTIONS: usize = 1000;
+
 /// The language of the style's terms ("and", "pp.", "ed."): English.
 const LOCALE: &str = "en-US";
 
@@ -191,6 +199,7 @@ fn library(bibliography: &str) -> Result<Library, Error> {
         let parse_error = |error| not_biblatex(vec![io::BibLaTeXError::Parse(error)]);
         let raw = RawBibliography::parse(bibliography).map_err(parse_error)?;
         refuse_runaway_strings(&raw)?;
+        refuse_runaway_references(&raw)?;
         let written = Bibliography::from_raw(raw).map_err(parse_error)?;
         let library = io::from_biblatex(&written)
             .map_err(|errors| not_biblatex(errors.into_iter().map(io::BibLaTeXError::Type).collect()))?;
@@ -225,6 +234,98 @@ fn refuse_runaway_strings(raw: &RawBibliography<'_>) -> Result<(), Error> {
         }
     }
     Ok(())
+}
+
+/// Refuses a bibliography whose `crossref` and `xdata` links form a cycle (an entry that names itself, or two that name
+/// each other), chain deeper than [`MAX_CROSSREF_DEPTH`], or make one entry resolve more than
+/// [`MAX_CROSSREF_RESOLUTIONS`] entries.
+///
+/// biblatex resolves an entry's links by recursion with a copy of each parent: a cycle overflows the stack and ends the
+/// process, and links that fan out take a number of steps that doubles at every level. Run after
+/// [`refuse_runaway_strings`], which bounds the text a link's key may be put together from.
+fn refuse_runaway_references(raw: &RawBibliography<'_>) -> Result<(), Error> {
+    let defined: HashMap<&str, _> = raw
+        .abbreviations
+        .iter()
+        .map(|pair| (pair.key.v, &pair.value.v))
+        .collect();
+    let mut links: HashMap<String, Vec<String>> = HashMap::new();
+    for entry in &raw.entries {
+        for pair in &entry.v.fields {
+            let name = pair.key.v.to_lowercase();
+            if name == "crossref" || name == "xdata" {
+                let text = field_text(&pair.value.v, &defined, 0);
+                let parents = text.split(',').map(str::trim).filter(|key| !key.is_empty());
+                links
+                    .entry(entry.v.key.v.to_owned())
+                    .or_default()
+                    .extend(parents.map(str::to_owned));
+            }
+        }
+    }
+    let mut resolutions: HashMap<&str, usize> = HashMap::new();
+    let mut visiting: Vec<&str> = Vec::new();
+    for key in links.keys() {
+        resolved(key, &links, &mut resolutions, &mut visiting)?;
+    }
+    Ok(())
+}
+
+/// How many entries resolving `key`'s links takes (itself counted), kept in `resolutions`; `visiting` holds the keys
+/// being resolved, the chain that led here.
+fn resolved<'k>(
+    key: &'k str,
+    links: &'k HashMap<String, Vec<String>>,
+    resolutions: &mut HashMap<&'k str, usize>,
+    visiting: &mut Vec<&'k str>,
+) -> Result<usize, Error> {
+    if let Some(known) = resolutions.get(key) {
+        return Ok(*known);
+    }
+    if visiting.contains(&key) {
+        return Err(Error::Citation(format!(
+            "the bibliography's crossref and xdata links loop back to {key}"
+        )));
+    }
+    if visiting.len() >= MAX_CROSSREF_DEPTH {
+        return Err(Error::Citation(format!(
+            "the bibliography's crossref and xdata links chain more than {MAX_CROSSREF_DEPTH} deep, at {key}"
+        )));
+    }
+    visiting.push(key);
+    let mut steps = 1_usize;
+    for parent in links.get(key).into_iter().flatten() {
+        steps = steps.saturating_add(resolved(parent, links, resolutions, visiting)?);
+        if steps > MAX_CROSSREF_RESOLUTIONS {
+            return Err(Error::Citation(format!(
+                "the links of {key} resolve more than {MAX_CROSSREF_RESOLUTIONS} entries"
+            )));
+        }
+    }
+    visiting.pop();
+    resolutions.insert(key, steps);
+    Ok(steps)
+}
+
+/// The text of `field` with the strings it names put in; `depth` is how many strings deep it is. Only for a bibliography
+/// [`refuse_runaway_strings`] passed: a string nested past [`MAX_STRING_DEPTH`] adds nothing.
+fn field_text<'s>(
+    field: &[biblatex::Spanned<RawChunk<'s>>],
+    defined: &HashMap<&'s str, &Vec<biblatex::Spanned<RawChunk<'s>>>>,
+    depth: usize,
+) -> String {
+    let mut text = String::new();
+    for chunk in field {
+        match chunk.v {
+            RawChunk::Normal(normal) => text.push_str(normal),
+            RawChunk::Abbreviation(name) => match defined.get(name) {
+                Some(own) if depth < MAX_STRING_DEPTH => text.push_str(&field_text(own, defined, depth + 1)),
+                Some(_) => {}
+                None => text.push_str(name),
+            },
+        }
+    }
+    text
 }
 
 /// The bytes of `field` with the strings it names put in, each string's counted once and kept in `sizes`; `depth` is
