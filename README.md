@@ -16,7 +16,7 @@
 <img src="https://img.shields.io/badge/status-early-C23A2B" alt="Status: early">
 </p>
 
-**tabard writes your reports, papers and slide decks in your brand, with the charts and diagrams: a LaTeX alternative that also makes Word, PowerPoint and the web.** Write the content; the brand does the rest. Like a herald's tabard, one coat of arms on everything.
+**Tabard turns your Markdown, charts and diagrams into finished, on-brand documents**: reports, slide decks, papers, letters and invoices, in PDF, HTML, Word and PowerPoint. A brand kit sets the look, and the same source produces every format. Like a herald's tabard, one coat of arms on everything.
 
 <p align="center">
 <img src="docs/images/desk-return.gif" alt="An animated sequence diagram: a reader hands a book in at the desk, the desk scans it, the catalogue answers with a shelf mark, and the book goes to its shelf, one message at a time with a note under each" width="100%">
