@@ -290,6 +290,7 @@ markers = [
     "gate: proves a gate fails on a known-bad input in a copy of the workspace; slow, so `poe test` and `poe check` leave it out; `poe gate-tests`, `poe full` and CI run it",
     "control: a gate proof's known-good side (the gate passes on the unchanged copy); it runs with the proofs (`poe gate-tests`)",
     "tooling: tests a shared tool of the template (the same file in every project, tested in the template too); `poe test` leaves it out, `poe gate-tests` runs it with the proofs",
+    "fuzz: dynamic analysis: generated and mutated inputs at every boundary (tests/test_fuzz.py); part of `poe test`, widened by the scheduled Fuzz workflow (`-m fuzz`, `TABARD_FUZZ_SCALE`)",
     "typecheck: type-checks the package with mypy; `poe check-min-deps` leaves it out",
 ]
 # Every warning fails the test that raised it: a leaked file or process (ResourceWarning), a deprecated call, and, when

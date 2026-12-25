@@ -99,5 +99,6 @@ here, below them; this file is the project's and an update never changes it.
   `save(path, True)` says nothing at the call site; a boolean parameter is keyword-only.
 - **Portable tests:** expect what the run itself derives (Typst's box against Word's, a file saved twice), with a stated
   tolerance; exact only for what tabard computes from its inputs. Never a value captured on one machine (hash, pixel, size).
+- **Fuzz tests are one file:** `tests/test_fuzz.py` holds every boundary's input fuzzing (the default "a new test file only for a new module" is overridden: the file is about one concern, dynamic analysis, across modules, with one set of generators); a finding's regression test goes in its module's test file.
 - **Name guard:** `tools/check_names.py` (in `poe check`) fails on tokens whose SHA-256 is in its blocklist. Never add the
   words themselves to the repository, only their hashes.
