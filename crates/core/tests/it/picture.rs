@@ -231,7 +231,7 @@ fn an_svg_nested_deeper_than_the_limit_is_refused_by_every_reader_and_one_at_it_
 /// An SVG whose one filter chains `primitives` blurs (found by fuzzing: a hundred of them took 1.3 GB in a PDF).
 fn filtered(primitives: usize) -> String {
     format!(
-        r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><defs><filter id="f">{}</filter></defs><rect width="10" height="10" filter="url(#f)"/></svg>"##,
+        r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><defs><filter id="f">{}</filter></defs><rect width="10" height="10" filter="url(#f)"/></svg>"#,
         r#"<feGaussianBlur stdDeviation="1"/>"#.repeat(primitives)
     )
 }
@@ -285,10 +285,10 @@ fn blurred_rectangles(rects: usize, by_style_sheet: bool) -> String {
     let (style, attribute) = if by_style_sheet {
         ("<style>rect { filter: url(#f) }</style>", "")
     } else {
-        ("", r##" filter="url(#f)""##)
+        ("", r#" filter="url(#f)""#)
     };
     format!(
-        r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10">{style}<defs><filter id="f"><feGaussianBlur stdDeviation="1"/></filter></defs>{}</svg>"##,
+        r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10">{style}<defs><filter id="f"><feGaussianBlur stdDeviation="1"/></filter></defs>{}</svg>"#,
         format!(r#"<rect width="10" height="10"{attribute}/>"#).repeat(rects)
     )
 }
