@@ -47,7 +47,8 @@ means in practice.
 Every push to `main` and every pull request runs the whole gate on GitHub, builds the Rust core in every job that
 imports the package, and builds the sdist and a wheel per platform (Linux x86_64 and aarch64, macOS arm64 and x86_64,
 Windows x86_64), each installed and run before anything is released. A release is started on GitHub (*Actions*,
-*Release*, *Run workflow*, choosing patch, minor or major) and publishes only if everything passes. How it works, how to
+*Release*, *Run workflow*, choosing patch, minor or major) and publishes only if everything passes; with *dry-run* ticked
+it rehearses the upload to TestPyPI and releases nothing. How it works, how to
 approve and recover, and the one-time setup are in [docs/releasing.md](docs/releasing.md).
 
 ## Design decisions

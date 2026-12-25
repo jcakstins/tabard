@@ -84,11 +84,16 @@ def jobs_needed(workflow: dict[str, Any], job: str) -> set[str]:
     return set(direct).union(*(jobs_needed(workflow, other) for other in direct))
 
 
+DRY_RUN_JOBS = {"dry-run-prepare", "dry-run-build", "publish-testpypi"}  # the rehearsal: nothing is released
+
+
 def unguarded_publishers(release: dict[str, Any]) -> list[str]:
     """The jobs that push the release, publish or release files and do not wait, directly or not, for `ci` and for
-    `platforms`."""
+    `platforms`. The dry run's own jobs are not among them: they release nothing (see the tests below)."""
     publishers = [
-        name for name in release["jobs"] if name.startswith("publish-") or name in {"release", "github-release"}
+        name
+        for name in release["jobs"]
+        if name not in DRY_RUN_JOBS and (name.startswith("publish-") or name in {"release", "github-release"})
     ]
     assert publishers, "no job publishes, so this test would check nothing"
     return [name for name in publishers if not {"ci", "platforms"} <= jobs_needed(release, name)]
@@ -106,3 +111,38 @@ def test_a_publish_job_that_does_not_wait_for_platforms_is_found():
     release["jobs"]["release"]["needs"] = ["ci"]
     # every job after it waits for platforms only through it
     assert unguarded_publishers(release) == ["release", "github-release", "publish-pypi"]
+
+
+def skipped_by_a_dry_run(release: dict[str, Any]) -> set[str]:
+    """The jobs that do not run when `dry-run` is true: those with a condition of `!inputs.dry-run`, and every job that
+    waits for one of them (GitHub skips a job whose need was skipped)."""
+    skipped = {name for name, job in release["jobs"].items() if "!inputs.dry-run" in str(job.get("if", ""))}
+    return {name for name in release["jobs"] if name in skipped or skipped & jobs_needed(release, name)}
+
+
+def test_a_dry_run_skips_every_job_that_releases_and_runs_only_its_own():
+    release = load("release.yml")
+    trigger = next(value for key, value in release.items() if key in {"on", True})  # YAML 1.1 reads `on` as True
+    assert trigger["workflow_dispatch"]["inputs"]["dry-run"]["default"] is False
+    skipped = skipped_by_a_dry_run(release)
+    assert {"ci", "platforms", "release", "build", "github-release", "publish-pypi"} <= skipped
+    assert not skipped & DRY_RUN_JOBS
+    assert release["jobs"]["dry-run-prepare"]["if"] == "${{ inputs.dry-run }}"  # the others wait for it
+    assert jobs_needed(release, "publish-testpypi") == {"main-only", "dry-run-prepare", "dry-run-build"}
+
+
+def test_a_job_that_a_dry_run_skips_is_the_only_one_with_the_release_key_or_a_pypi_upload():
+    release = load("release.yml")
+    text = {name: json.dumps(job) for name, job in release["jobs"].items()}
+    assert [name for name, job in text.items() if "RELEASE_DEPLOY_KEY" in job] == ["release"]
+    assert [name for name, job in text.items() if "test.pypi.org" in job] == ["publish-testpypi"]
+    assert release["jobs"]["publish-testpypi"]["environment"]["name"] == "testpypi"
+    assert release["jobs"]["publish-testpypi"]["permissions"] == {"id-token": "write"}
+    assert "id-token" not in release["jobs"]["dry-run-prepare"]["permissions"]
+
+
+def test_a_release_job_that_a_dry_run_does_not_skip_is_found():
+    release = copy.deepcopy(load("release.yml"))
+    for name in ("ci", "platforms"):
+        del release["jobs"][name]["if"]
+    assert skipped_by_a_dry_run(release) == set()

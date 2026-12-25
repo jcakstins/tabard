@@ -1,6 +1,8 @@
 # Build the distributions once, check them as PyPI would, keep them as the `dist` artifact (release.yml publishes
 # exactly these files), and prove each works when installed on its own, away from the checkout. Called by platforms.yml
 # (not part of the gate); can also be started by hand (only release.yml publishes, and only what its own build made).
+# release.yml's dry run passes `patch`: the files a release would commit, applied to each checkout, so the build has the
+# version the release will make without a tag to build from.
 #
 # The sdist and one abi3 wheel per platform; which platforms, and why: docs/template-decisions.md, "Platforms". No job
 # here restores a build cache: what it builds may be published. A release builds twice in one run (platforms.yml checks
@@ -12,6 +14,10 @@ on:
     inputs:
       ref:
         description: "What to build: a tag (release.yml passes the one it made); by default the commit the run is for"
+        type: string
+        default: ""
+      patch:
+        description: "An artifact holding release.patch, applied to every checkout before it is used: release.yml's dry run builds the files a release would commit, without a tag to build from"
         type: string
         default: ""
   workflow_dispatch:
@@ -29,6 +35,16 @@ jobs:
         with:
           ref: ${{ inputs.ref }}
           persist-credentials: false
+      - name: Fetch the release patch
+        if: inputs.patch != ''
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: ${{ inputs.patch }}
+          path: ${{ runner.temp }}/patch
+      - name: Write the release's files into the checkout
+        if: inputs.patch != ''
+        shell: bash
+        run: git apply --binary "$RUNNER_TEMP/patch/release.patch"
       - uses: astral-sh/setup-uv@07a047e608db84b3d8c06cd9a7c7dcc9c355c18e # v10.3.2
         with:
           enable-cache: false # these files may be published: nothing restored from a cache goes into them
@@ -64,6 +80,16 @@ jobs:
         with:
           ref: ${{ inputs.ref }}
           persist-credentials: false
+      - name: Fetch the release patch
+        if: inputs.patch != ''
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: ${{ inputs.patch }}
+          path: ${{ runner.temp }}/patch
+      - name: Write the release's files into the checkout
+        if: inputs.patch != ''
+        shell: bash
+        run: git apply --binary "$RUNNER_TEMP/patch/release.patch"
       # the interpreter maturin builds the abi3 wheel for (the manylinux container has its own)
       - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
         if: runner.os != 'Linux'
@@ -95,6 +121,16 @@ jobs:
         with:
           ref: ${{ inputs.ref }}
           persist-credentials: false
+      - name: Fetch the release patch
+        if: inputs.patch != ''
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: ${{ inputs.patch }}
+          path: ${{ runner.temp }}/patch
+      - name: Write the release's files into the checkout
+        if: inputs.patch != ''
+        shell: bash
+        run: git apply --binary "$RUNNER_TEMP/patch/release.patch"
       - uses: astral-sh/setup-uv@07a047e608db84b3d8c06cd9a7c7dcc9c355c18e # v10.3.2
         with:
           enable-cache: false

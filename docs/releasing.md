@@ -45,6 +45,24 @@ Release gets the changelog section as its notes, the files and a build-provenanc
 job waits for the owner's approval: open the run, *Review deployments*, tick `pypi`, *Approve and deploy*. The same
 files go to PyPI through Trusted Publishing (no token is stored anywhere), with signed attestations.
 
+**The dry run.** Before a first release, or after a change to the release itself, rehearse the upload: start the same
+workflow with *dry-run* ticked and the number that will go up. It runs `tools/release.py <bump> --dry-run` in a
+throwaway checkout of `main`: the same refusals, the same new version, the same changes to `pyproject.toml`, `uv.lock`,
+the changelog and whatever an `after-bump` hook writes, but no commit, tag or push. Those changes travel as a patch (the
+`release-patch` artifact) that `build.yml` applies to every checkout, so every wheel and the sdist are built, checked and
+installed on their own platform at the version the real run will make. `publish-testpypi` then uploads them to
+[TestPyPI](https://test.pypi.org/project/tabard/) through Trusted Publishing, with attestations, in the environment
+`testpypi` (no approval step). A dry run makes no GitHub Release, writes nothing to `main` and skips `ci` and
+`platforms` (they gate a release, not a rehearsal); the real run needs both green.
+
+TestPyPI takes a file name once, so the upload skips files already there: a second dry run of the same version (before the
+real release, which does not change the number) uploads nothing new. A dry run proves that the files build and that
+TestPyPI accepts them from this workflow; to see them install, `uv pip install --index-url https://test.pypi.org/simple/
+--extra-index-url https://pypi.org/simple/ tabard==0.5.0` in a fresh environment.
+
+To rehearse the pieces locally (nothing is pushed): `uv run python tools/release.py patch --dry-run` in a clean checkout of
+`main` changes `pyproject.toml`, `uv.lock` and `CHANGELOG.md` as the release would; put them back with `git restore .`.
+
 **The changelog section** is written by git-cliff from the Conventional Commits since the previous release: `feat`
 under Added, `fix` under Fixed, `perf` and `revert` under Changed, a subject starting with remove, drop or delete under
 Removed, the scope `security` under Security, and a breaking change (`!` or a `BREAKING CHANGE:` footer) under
@@ -60,11 +78,17 @@ changelog has a section for the new version already.
 fails, nothing reached GitHub. If a job after the push fails (the build, the GitHub Release, the upload to PyPI), the
 release commit and tag are on main: when the cause is outside the code (a runner, PyPI's settings), fix it and choose
 *Re-run failed jobs* in the same run, which publishes the same tag; when the code is at fault, fix main and release the
-next patch (nothing was uploaded to PyPI, and a version is never published twice).
+next patch (nothing was uploaded to PyPI, and a version is never published twice). A failed dry run changed nothing but
+TestPyPI: fix and run it again.
 
 **One-time setup, by the owner:**
+- test.pypi.org, *Publishing*: add a pending publisher for the project `tabard`: owner `jcakstins`, repository `tabard`,
+  workflow `release.yml`, environment `testpypi` (a separate account from pypi.org). The first dry run creates the
+  project there.
 - pypi.org, *Publishing*: add a pending publisher for the project `tabard`: owner `jcakstins`, repository `tabard`,
   workflow `release.yml`, environment `pypi`. The first upload creates the project.
+- GitHub, *Settings > Environments*: `testpypi`, deployments limited to the branch `main`, no reviewer (a dry run uploads
+  to a test index only).
 - GitHub, *Settings > Environments*: `pypi`, with the owner as required reviewer and deployments limited to the branch
   `main` and the tags `v*`.
 - GitHub, *Settings > Rules*: the ruleset on `main` requires a pull request and the status check `ci-ok` (the one job
