@@ -19,6 +19,11 @@ const PX_PER_INCH: f64 = 96.0;
 /// SVG reader here accepts (roxmltree stops at 1024), so the core refuses it first.
 pub const MAX_SVG_DEPTH: usize = 256;
 
+/// The most primitives (`feGaussianBlur`, `feOffset`, `feMergeNode`, ...) one SVG filter may hold: a drop shadow has
+/// about seven, the filters drawing programs write a dozen. Each primitive keeps its own picture while the filter is
+/// drawn (measured: a hundred blurs of a 120 by 80 picture took 1.3 GB in a PDF), and a filter may chain thousands.
+pub const MAX_FILTER_PRIMITIVES: usize = 32;
+
 /// An SVG drawn for a file that carries no fonts.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Picture {
@@ -71,15 +76,20 @@ pub fn ink(svg: &str) -> Result<[f64; 4], Error> {
     ])
 }
 
-/// The tree `svg` draws, or an error when it is nested deeper than [`MAX_SVG_DEPTH`] or is not a drawable SVG.
+/// The tree `svg` draws, or an error when it is nested deeper than [`MAX_SVG_DEPTH`], has a filter of more than
+/// [`MAX_FILTER_PRIMITIVES`] primitives, or is not a drawable SVG.
 fn parse(svg: &str, options: &Options<'_>) -> Result<Tree, Error> {
     let mut reader = Reader::from_str(svg);
     let mut open = 0_usize;
+    let mut primitives = 0_usize; // those of the filter being read
     // a document that is not XML ends the scan with an error: usvg refuses it below, naming why
     while let Ok(event) = reader.read_event() {
-        let depth = match event {
-            Event::Start(_) => {
+        let depth = match &event {
+            Event::Start(tag) => {
                 open += 1;
+                if tag.local_name().as_ref() == "filter" {
+                    primitives = 0;
+                }
                 open
             }
             Event::Empty(_) => open + 1,
@@ -94,6 +104,16 @@ fn parse(svg: &str, options: &Options<'_>) -> Result<Tree, Error> {
             return Err(Error::Svg(format!(
                 "an SVG nested more than {MAX_SVG_DEPTH} elements deep"
             )));
+        }
+        if let Event::Start(tag) | Event::Empty(tag) = &event
+            && tag.local_name().as_ref().starts_with("fe")
+        {
+            primitives += 1;
+            if primitives > MAX_FILTER_PRIMITIVES {
+                return Err(Error::Svg(format!(
+                    "an SVG filter of more than {MAX_FILTER_PRIMITIVES} primitives"
+                )));
+            }
         }
     }
     Tree::from_str(svg, options).map_err(|error| Error::Svg(format!("not a drawable SVG: {error}")))

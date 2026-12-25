@@ -1,7 +1,7 @@
 //! `tabard::picture` through the public API: an SVG for a file without fonts.
 
 use resvg::tiny_skia::Pixmap;
-use tabard::{Error, MAX_SVG_DEPTH, ink, picture, svg_texts};
+use tabard::{Error, MAX_FILTER_PRIMITIVES, MAX_SVG_DEPTH, ink, picture, svg_texts};
 
 use crate::common::font;
 
@@ -223,6 +223,41 @@ fn an_svg_nested_deeper_than_the_limit_is_refused_by_every_reader_and_one_at_it_
     ] {
         assert!(
             matches!(&result, Some(Error::Svg(message)) if message.contains("nested")),
+            "{what}: {result:?}"
+        );
+    }
+}
+
+/// An SVG whose one filter chains `primitives` blurs (found by fuzzing: a hundred of them took 1.3 GB in a PDF).
+fn filtered(primitives: usize) -> String {
+    format!(
+        r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><defs><filter id="f">{}</filter></defs><rect width="10" height="10" filter="url(#f)"/></svg>"##,
+        r#"<feGaussianBlur stdDeviation="1"/>"#.repeat(primitives)
+    )
+}
+
+/// A filter of up to the limit draws; one past it is refused by every reader, as one of the next filter is counted
+/// afresh.
+#[test]
+fn a_filter_of_more_primitives_than_the_limit_is_refused_and_one_at_it_is_drawn() {
+    let at = filtered(MAX_FILTER_PRIMITIVES);
+    assert!(picture(&at, &[], 96.0).is_ok(), "{:?}", picture(&at, &[], 96.0).err());
+    let two = at.replace(
+        "</defs>",
+        &format!(
+            r#"<filter id="g">{}</filter></defs>"#,
+            "<feOffset/>".repeat(MAX_FILTER_PRIMITIVES)
+        ),
+    );
+    assert!(ink(&two).is_ok(), "{:?}", ink(&two).err());
+    let over = filtered(MAX_FILTER_PRIMITIVES + 1);
+    for (what, result) in [
+        ("ink", ink(&over).err()),
+        ("svg_texts", svg_texts(&over, &[]).err()),
+        ("picture", picture(&over, &[], 96.0).err()),
+    ] {
+        assert!(
+            matches!(&result, Some(Error::Svg(message)) if message.contains("filter")),
             "{what}: {result:?}"
         );
     }

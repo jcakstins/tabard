@@ -1472,6 +1472,20 @@ ERRORS = {
         tb.InvalidError,
         "deep.svg: not valid SVG: .*nested more than 256 elements",
     ),
+    "an SVG image whose filter chains a hundred primitives is refused, not drawn in gigabytes": (
+        lambda report, tmp: (
+            (tmp / "filter.svg").write_text(
+                '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><defs><filter id="f">'
+                + '<feGaussianBlur stdDeviation="1"/>' * 100
+                + '</filter></defs><rect width="10" height="10" filter="url(#f)"/></svg>',
+                encoding="utf-8",
+            ),
+            report.add(tb.image(tmp / "filter.svg", alt="A blurred picture")),
+            report.save(tmp / "r.pdf"),
+        ),
+        tb.InvalidError,
+        "filter.svg: not valid SVG: .*filter of more than 32 primitives",
+    ),
     "a Word page is at most 22 in a side": (
         lambda report, tmp: tb.Report("A poster", format="a2").save(tmp / "r.docx"),
         tb.InvalidError,
