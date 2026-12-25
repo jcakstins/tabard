@@ -270,10 +270,11 @@ band, its summary running on into the body) and documents (cards, a badge, a cer
 tabard's PDF: the same pages,
 grounds and colours, every word on its page, drawings where tabard draws them; a slide's words also within their own
 height of the PDF's place and size, its drawings within a line. A Word page flows (its lines fall where the reader sets
-them), so its words are held to their page, not their place. `check_office.py unchanged BASE` holds the PDF, PNG and
-HTML to what a reader sees when a change touches an Office writer: a PDF to the render check's rules for a slide, a PNG
-page to 0.05 % of its pixels, an HTML page to its visible text and its elements' nesting (bytes may differ between two
-versions; one version gives the same bytes for the same input).
+them), so its words are held to their page, not their place. `check_office.py unchanged BASE`, when a change touches an
+Office writer, runs the examples with the tree and with the tree whose changed writers are BASE's (BASE needs no build: a change to the Rust core or to a layout is on both sides, so
+only the writers' own effect shows) and holds the PDF, PNG and HTML to what a reader sees: a PDF to the render check's
+rules for a slide, a PNG page to 0.05 % of its pixels, an HTML page to its visible text and its elements' nesting (bytes
+may differ between two versions; one version gives the same bytes for the same input).
 
 **Where it lives.** `outputs.pptx` and `outputs.docx`, side by side, over `outputs.ooxml` (the package: parts, content
 types, relationships, a zip with fixed dates and system; the theme; font names; pictures). `pages` says where everything landed

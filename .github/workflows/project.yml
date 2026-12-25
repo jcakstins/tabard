@@ -5,8 +5,8 @@
 # changes it. Replace the placeholder job with the project's own; the file needs at least one.
 #
 # The Office checks (tools/check_office.py): each built-in theme's deck and report as LibreOffice draws them, against
-# tabard's own PDF; and, when a change touches an Office writer, the examples' PDF, PNG and HTML byte-identical to the
-# commit it starts from. Linux only: they need Docker, and the outputs are the same on every system.
+# tabard's own PDF; and, when a change touches an Office writer, the examples' PDF, PNG and HTML as a reader sees them
+# with the writers of the commit it starts from and with the change's. Linux only: they need Docker, and the outputs are the same on every system.
 name: Project
 
 on:
