@@ -1,7 +1,7 @@
 //! `tabard::picture` through the public API: an SVG for a file without fonts.
 
 use resvg::tiny_skia::Pixmap;
-use tabard::{Error, ink, picture, svg_texts};
+use tabard::{Error, MAX_SVG_DEPTH, ink, picture, svg_texts};
 
 use crate::common::font;
 
@@ -196,4 +196,34 @@ fn an_svg_without_text_has_none_and_a_broken_one_is_refused() {
         svg_texts(&scaled(r#"<rect width="10" height="10"/>"#), &[]).unwrap_or_else(|error| unreachable!("{error}"));
     assert_eq!(drawn.texts.len(), 0);
     assert!(matches!(svg_texts("<svg", &[]), Err(Error::Svg(_))));
+}
+
+/// An SVG whose deepest element, a rectangle, is `depth` levels down (the root is the first level).
+fn nested(depth: usize) -> String {
+    let groups = depth - 2;
+    format!(
+        r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10">{}<rect width="1" height="1"/>{}</svg>"#,
+        "<g>".repeat(groups),
+        "</g>".repeat(groups)
+    )
+}
+
+/// A reader of the picture that recurses (the HTML writer's, in Python) fails on a document nested a thousand deep.
+#[test]
+fn an_svg_nested_deeper_than_the_limit_is_refused_by_every_reader_and_one_at_it_is_drawn() {
+    let at = nested(MAX_SVG_DEPTH);
+    assert!(ink(&at).is_ok(), "{:?}", ink(&at));
+    assert!(svg_texts(&at, &[]).is_ok());
+    assert!(picture(&at, &[], 96.0).is_ok());
+    let over = nested(MAX_SVG_DEPTH + 1);
+    for (what, result) in [
+        ("ink", ink(&over).err()),
+        ("svg_texts", svg_texts(&over, &[]).err()),
+        ("picture", picture(&over, &[], 96.0).err()),
+    ] {
+        assert!(
+            matches!(&result, Some(Error::Svg(message)) if message.contains("nested")),
+            "{what}: {result:?}"
+        );
+    }
 }

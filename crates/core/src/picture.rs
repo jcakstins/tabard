@@ -4,6 +4,8 @@
 use std::fs;
 use std::path::PathBuf;
 
+use quick_xml::Reader;
+use quick_xml::events::Event;
 use resvg::tiny_skia::{Pixmap, Transform};
 use usvg::{FontFamily, Group, Node, Options, Tree, WriteOptions, fontdb};
 
@@ -11,6 +13,11 @@ use crate::{Error, MAX_PPI};
 
 /// CSS pixels per inch: the unit usvg reads an SVG's lengths in (CSS Values and Units, "absolute lengths").
 const PX_PER_INCH: f64 = 96.0;
+
+/// The most elements one inside another an SVG may hold, the root counted: the SVGs drawing programs write nest a few
+/// dozen. A reader that recurses (the HTML writer's, in Python) fails on a document nested a thousand deep, which the
+/// SVG reader here accepts (roxmltree stops at 1024), so the core refuses it first.
+pub const MAX_SVG_DEPTH: usize = 256;
 
 /// An SVG drawn for a file that carries no fonts.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -52,8 +59,7 @@ pub fn picture(svg: &str, fonts: &[PathBuf], ppi: f64) -> Result<Picture, Error>
 ///
 /// [`Error::Svg`] when `svg` is not an SVG document or has no size.
 pub fn ink(svg: &str) -> Result<[f64; 4], Error> {
-    let tree =
-        Tree::from_str(svg, &Options::default()).map_err(|error| Error::Svg(format!("not a drawable SVG: {error}")))?;
+    let tree = parse(svg, &Options::default())?;
     let (width, height) = (f64::from(tree.size().width()), f64::from(tree.size().height()));
     let found = tree.root().abs_bounding_box();
     let share = |at: f32, whole: f64| (f64::from(at) / whole).clamp(0.0, 1.0);
@@ -63,6 +69,34 @@ pub fn ink(svg: &str) -> Result<[f64; 4], Error> {
         share(found.right(), width),
         share(found.bottom(), height),
     ])
+}
+
+/// The tree `svg` draws, or an error when it is nested deeper than [`MAX_SVG_DEPTH`] or is not a drawable SVG.
+fn parse(svg: &str, options: &Options<'_>) -> Result<Tree, Error> {
+    let mut reader = Reader::from_str(svg);
+    let mut open = 0_usize;
+    // a document that is not XML ends the scan with an error: usvg refuses it below, naming why
+    while let Ok(event) = reader.read_event() {
+        let depth = match event {
+            Event::Start(_) => {
+                open += 1;
+                open
+            }
+            Event::Empty(_) => open + 1,
+            Event::End(_) => {
+                open -= 1; // the reader ends the scan on an end tag that closes nothing
+                continue;
+            }
+            Event::Eof => break,
+            _ => continue,
+        };
+        if depth > MAX_SVG_DEPTH {
+            return Err(Error::Svg(format!(
+                "an SVG nested more than {MAX_SVG_DEPTH} elements deep"
+            )));
+        }
+    }
+    Tree::from_str(svg, options).map_err(|error| Error::Svg(format!("not a drawable SVG: {error}")))
 }
 
 /// A run of one look in a text of an SVG, as the SVG's CSS gives it.
@@ -111,8 +145,7 @@ pub struct SvgTexts {
 /// [`Error::Font`] naming the path when a font file cannot be read; [`Error::Svg`] when `svg` is not an SVG document or
 /// has no size.
 pub fn svg_texts(svg: &str, fonts: &[PathBuf]) -> Result<SvgTexts, Error> {
-    let tree =
-        Tree::from_str(svg, &options(fonts)?).map_err(|error| Error::Svg(format!("not a drawable SVG: {error}")))?;
+    let tree = parse(svg, &options(fonts)?)?;
     let mut texts = Vec::new();
     collect_texts(tree.root(), &mut texts);
     Ok(SvgTexts {
@@ -208,7 +241,7 @@ pub(crate) fn options(fonts: &[PathBuf]) -> Result<Options<'static>, Error> {
 /// drawn at that size.
 pub(crate) fn drawn(svg: &str, options: &Options<'_>, ppi: f64) -> Result<(Tree, Pixmap), Error> {
     let factor = scale(ppi)?;
-    let tree = Tree::from_str(svg, options).map_err(|error| Error::Svg(format!("not a drawable SVG: {error}")))?;
+    let tree = parse(svg, options)?;
     let size = tree.size();
     let mut pixmap = size
         .scale_by(factor)

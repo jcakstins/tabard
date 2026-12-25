@@ -340,7 +340,9 @@ def named_families(markup: str) -> set[str]:
         The families' names (a generic family such as `monospace` among them, which no kit's font is).
     """
     values = FAMILY.findall(markup) + [
-        value for found in STYLED.finditer(markup) for value in DECLARED.findall(found[1] or found[2])
+        value
+        for found in STYLED.finditer(markup)
+        for value in DECLARED.findall(found[2] if found[1] is None else found[1])
     ]
     return {
         family.strip().strip("'\"")

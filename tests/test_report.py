@@ -1460,6 +1460,18 @@ ERRORS = {
         tb.InvalidError,
         "bad.svg: not valid SVG",
     ),
+    "an SVG image nested a thousand deep is refused, not a RecursionError of the web page": (
+        lambda report, tmp: (
+            (tmp / "deep.svg").write_text(
+                '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1 1">' + "<g>" * 1000 + "</g>" * 1000 + "</svg>",
+                encoding="utf-8",
+            ),
+            report.add(tb.image(tmp / "deep.svg", alt="A deeply nested picture")),
+            report.save(tmp / "r.html"),
+        ),
+        tb.InvalidError,
+        "deep.svg: not valid SVG: .*nested more than 256 elements",
+    ),
     "a Word page is at most 22 in a side": (
         lambda report, tmp: tb.Report("A poster", format="a2").save(tmp / "r.docx"),
         tb.InvalidError,
@@ -2147,3 +2159,14 @@ def test_blocks_keep_the_whole_text_width_while_running_text_is_narrowed(tmp_pat
     prose = [line for line in lines if line["text"] in PROSE]
     assert tiles["x1"] - tiles["x0"] > max(line["x1"] - line["x0"] for line in prose) + 40  # wider than the text
     assert min(line["x0"] for line in prose) > tiles["x0"] + 20
+
+
+def test_an_svg_image_with_an_empty_style_attribute_is_a_picture_in_the_web_page(tmp_path):
+    (tmp_path / "plain.svg").write_text(
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10" style=""><text style="" y="5">Hi</text></svg>',
+        encoding="utf-8",
+    )
+    report = tb.Report("A picture")
+    report.add(tb.image(tmp_path / "plain.svg", alt="A greeting"))
+    report.save(tmp_path / "r.html")
+    assert "A greeting" in (tmp_path / "r.html").read_text(encoding="utf-8")
