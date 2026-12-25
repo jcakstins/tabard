@@ -182,13 +182,13 @@ lint-workflows = { sequence = ["uv run actionlint", "zizmor --offline .github"],
 # rustfmt follows `mod` but not `include!`: a file pulled in with `include!` is never checked unless it is named here (add it to this
 # task, as `rustfmt --check <file>`).
 rust-fmt = { cmd = "cargo fmt --all --check", help = "Check the Rust formatting (rustfmt.toml)" }
-rust-lint = { cmd = "cargo clippy --workspace --all-targets --locked --quiet -- -D warnings", help = "Lint the Rust code: clippy, dead code, missing docs, unreachable pub, unsafe ([workspace.lints] in Cargo.toml)" }
-rust-doc = { cmd = "cargo doc --workspace --no-deps --locked --quiet", env = { RUSTDOCFLAGS = "-D warnings" }, help = "Build the Rust documentation; any rustdoc warning (a broken link) fails" }
+rust-lint = { cmd = "python tools/gate_scope.py rust -- cargo clippy --workspace --all-targets --locked --quiet -- -D warnings", help = "Lint the Rust code: clippy, dead code, missing docs, unreachable pub, unsafe ([workspace.lints] in Cargo.toml)" }
+rust-doc = { cmd = "python tools/gate_scope.py rust -- cargo doc --workspace --no-deps --locked --quiet", env = { RUSTDOCFLAGS = "-D warnings" }, help = "Build the Rust documentation; any rustdoc warning (a broken link) fails" }
 rust-tools = { cmd = "python tools/rust_tools.py check", help = "Check that the cargo tools the gate runs are installed at the versions Cargo.toml pins" }
 rust-shear = { cmd = "cargo shear", help = "Find Rust dependencies no code uses (cargo-shear)" }
 rust-deny = { cmd = "cargo deny --offline --locked check bans licenses sources", help = "Check the Rust dependencies offline: banned crates, licences, sources (deny.toml)" }
 stubtest = { cmd = "python -m mypy.stubtest --mypy-config-file pyproject.toml tabard._native._core", help = "Check the stub _core.pyi against the built extension" }
-rust-test = { cmd = "python tools/run_capped.py -- cargo test --workspace --locked --quiet --no-fail-fast", help = "Run the Rust tests under the memory cap, every binary even after one fails" }
+rust-test = { cmd = "python tools/gate_scope.py rust -- python tools/run_capped.py -- cargo test --workspace --locked --quiet --no-fail-fast", help = "Run the Rust tests under the memory cap, every binary even after one fails" }
 # A crate's Rust integration tests are one binary (tests/it/main.rs); tools/check_rust_test_layout.py, the table [tool.rust-tests.own-binaries]
 rust-test-layout = { cmd = "python tools/check_rust_test_layout.py", help = "Check that the Rust integration tests are one binary per crate (tests/it/)" }
 dead-code = { cmd = "vulture src", help = "Find dead code in src (vulture)" }
@@ -232,7 +232,7 @@ fast = { sequence = ["ruff format --check .", { ref = "rust-fmt" }, "ruff check 
 # `check` skips the gate when only documentation (top-level and docs/*.md pages, docs/images pictures) differs from main, running only
 # `api-doc`; else it runs `check-all`. The push hook runs `check-all` itself
 check = { cmd = "python tools/pre_push.py check", help = "The gate before you report or push: `check-all`, or only `api-doc` when nothing but documentation differs from main" }
-check-all = { sequence = ["python tools/pre_push.py start", { ref = "gates" }, "python tools/pre_push.py pass check"], default_item_type = "cmd", help = "The gate before a push to main: every gate, without the tests of the tooling (`full` and CI run those); a pass is remembered for that tree" }
+check-all = { sequence = ["python tools/pre_push.py start", { ref = "gates" }, "python tools/pre_push.py pass check"], default_item_type = "cmd", env = { GATE_SCOPE = { default = "changed" } }, help = "The gate before a push to main: every gate, without the tests of the tooling (`full` and CI run those); a pass is remembered for that tree" }
 full = { sequence = ["python tools/pre_push.py start", { ref = "gates" }, { ref = "build-check" }, { ref = "gate-tests" }, { ref = "project-full" }, "python tools/pre_push.py pass full"], default_item_type = "cmd", help = "The gate in CI: `check`, the build of the sdist and the wheel, the proofs always, and the project's own full-only steps; a pass is remembered for that tree" }
 # A release is made on GitHub, not here (the Release workflow, docs/releasing.md); this prints what its section would say
 changelog = { cmd = "python tools/release.py --unreleased", help = "Print the changelog section the next release would write: the changes since the last release, from the commit subjects (git-cliff); changes no file" }
@@ -250,6 +250,24 @@ scope-pattern = "^[a-z0-9][a-z0-9/_-]*$"
 # tests go through, so a runaway test fails the gate instead of freezing the machine
 [tool.run-capped]
 cap-mb = 8000
+
+# Read by tools/gate_scope.py: the paths (fnmatch patterns; `*` also matches `/`) whose change makes the Rust tasks that compile
+# (rust-lint, rust-doc, rust-test) worth running in `poe check`. When none changed, `check` skips them and says so; `GATE_SCOPE=all`,
+# `poe full` and a task run by itself never skip. CI runs every check on every pull request whatever changed.
+[tool.gate-scope]
+rust = [
+    "crates/*",
+    "Cargo.toml",
+    "Cargo.lock",
+    "rust-toolchain.toml",
+    "rustfmt.toml",
+    "clippy.toml",
+    "deny.toml",
+    "pyproject.toml",
+    "tools/rust_tools.py",
+    "tools/check_rust_test_layout.py",
+    "tools/gate_scope.py",
+]
 
 # Read by tools/check_rust_test_layout.py: the Rust test files that are binaries of their own (path -> why they need a
 # process to themselves). Empty: every integration test is a module of tests/it/.
@@ -433,8 +451,8 @@ ignore_decorators = ["@_block.register", "@block.register"]  # functools.singled
 # transitive-only or development-only dependency fails. tests/ is not scanned (deptry's default): tests may use the
 # development tools.
 [tool.deptry]
-# check_release: tools/release.py imports its sibling script (a script's own folder is first on sys.path)
-known_first_party = ["tabard", "check_release"]
+# check_release, pre_push: tools/release.py and tools/gate_scope.py import their sibling scripts (a script's own folder is first on sys.path)
+known_first_party = ["tabard", "check_release", "pre_push"]
 # the agent skill's script runs on its own, with the dependencies its PEP 723 header names, never with tabard's
 extend_exclude = ["plugin"]
 

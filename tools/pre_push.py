@@ -212,13 +212,18 @@ def remote_name() -> str:
     return os.environ.get("PRE_COMMIT_REMOTE_NAME") or "origin"
 
 
-def run_check() -> int:
-    """`poe check`: skip the gate when only documentation differs from `main`, else run it all (`poe check-all`)."""
-    # against what the remote has of main, so code committed on main and not yet pushed counts; without it, against main
+def changed_from_main() -> list[str] | None:
+    """The paths that differ from `main` (see `changed_since`), None when there is no `main` to compare with. Against
+    what the remote has of main, so code committed on main and not yet pushed counts; without a remote, against main."""
     base = _git("merge-base", "HEAD", f"refs/remotes/{remote_name()}/main") or _git(
         "merge-base", "HEAD", "refs/heads/main"
     )
-    changed = changed_since(base.strip()) if base else None
+    return changed_since(base.strip()) if base else None
+
+
+def run_check() -> int:
+    """`poe check`: skip the gate when only documentation differs from `main`, else run it all (`poe check-all`)."""
+    changed = changed_from_main()
     if only_documentation(changed):
         print(f"docs only: gate skipped ({len(changed or [])} files); `poe check-all` runs it anyway", flush=True)
         return _poe("api-doc")  # the one check a page can fail (docs/api.md), and it builds nothing
