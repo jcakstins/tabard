@@ -12,6 +12,7 @@
 <a href="#under-the-hood"><img src="https://img.shields.io/badge/core-Rust-141922" alt="Core in Rust"></a>
 <a href="https://jcakstins.github.io/tabard/"><img src="https://img.shields.io/badge/docs-guides-141922" alt="Documentation"></a>
 <a href="https://scorecard.dev/viewer/?uri=github.com/jcakstins/tabard"><img src="https://api.scorecard.dev/projects/github.com/jcakstins/tabard/badge" alt="OpenSSF Scorecard"></a>
+<a href="https://www.bestpractices.dev/projects/18616"><img src="https://www.bestpractices.dev/projects/18616/badge" alt="OpenSSF Best Practices"></a>
 <img src="https://img.shields.io/badge/licence-MIT-141922" alt="Licence: MIT">
 <img src="https://img.shields.io/badge/status-early-C23A2B" alt="Status: early">
 </p>
