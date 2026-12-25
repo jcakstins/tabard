@@ -186,13 +186,22 @@ def make(folder: Path) -> list[str]:
     return problems
 
 
+def font_mounts() -> list[str]:
+    """The `docker run` arguments that give LibreOffice's container the folder of every font file a built-in theme loads
+    (a kit's own folder, or tabard's shared one): where a font lives is the brand's to say, not this tool's."""
+    from tabard.brand import BUILT_IN, Brand
+
+    folders = sorted({font.parent for name in BUILT_IN for font in Brand.load(name).font_files})
+    return [
+        argument
+        for folder in folders
+        for argument in ("-v", f"{folder}:/usr/local/share/fonts/{'-'.join(folder.relative_to(ROOT / 'src').parts)}:ro")
+    ]
+
+
 def convert(folder: Path) -> None:
     """Every .pptx and .docx under `folder` as LibreOffice prints it to PDF, beside it as `<name>.lo.pdf`."""
-    fonts = [
-        argument
-        for kit in sorted((ROOT / "src/tabard/kits").glob("*/fonts"))
-        for argument in ("-v", f"{kit}:/usr/local/share/fonts/{kit.parent.name}:ro")
-    ]
+    fonts = font_mounts()
     from tabard.preview import IMAGE  # the one pin, shared with `tabard preview`
 
     soffice = [IMAGE, "--headless", "--convert-to", "lo.pdf", "--outdir", "/work"]
