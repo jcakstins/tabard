@@ -43,8 +43,9 @@ for a false positive use `#[expect(lint, reason = "..")]`. Tools the gate runs t
   builds, makes the GitHub Release and uploads to PyPI on approval; `docs/releasing.md`). Tests read the version from
   `pyproject.toml`, never write it.
 - CI: one workflow per concern in `.github/workflows/`, joined by `ci.yml` (the gate: every check in parallel, on Linux x86-64
-  and macOS arm64 only) and `platforms.yml` (every other system, and the build; reports, never gates). `release.yml` needs both
-  green on the commit it releases, then builds and publishes the tag it makes. `ci-ok` is the only required check: a new job goes into its `needs`. A failure
+  and macOS arm64 only, once per tree) and `nightly.yml` (every other system, the builds, the gate proofs and the slow or measuring
+  checks, every night; one issue while it fails, never gates). `release.yml` needs `ci` green on the commit it releases, prints the
+  latest nightly result, then builds and publishes the tag it makes. `ci-ok` is the only required check: a new job goes into its `needs`. A failure
   on one system is noted and fixed later, not chased while it blocks nothing. Actions are pinned by
   commit SHA, jobs hold minimal permissions; `uv run poe lint-workflows` (in `poe check`) enforces it.
 - No comment marks a known shortcut (a `#`, `//`, `/*` or `--` comment that begins with the word `shortcut` or `ponytail` and a colon): a
@@ -103,12 +104,13 @@ missing attribute is one problem line.
 check` is every gate except the *tests of the tooling*: the gate proofs (marked `gate`: each copies the workspace, writes one known-bad
 input and expects the gate to fail, a cold build each) and the shared tools' own tests (marked `tooling`: the same files in every
 project, tested in the template). Those test the gates, not the change, rarely fail for a real regression, and were most of a warm
-`check`, so the local gate leaves them out: `poe gate-tests` runs them, and so do `poe full` and CI (`test.yml`, under `ci-ok`, on every
-pull request and push to `main`). When everything that differs from `main` (commits, uncommitted and untracked files) is
+`check`, so the local gate leaves them out: `poe gate-tests` runs them, and so do `poe full` and CI (`proofs.yml`: under `ci-ok` for a pull
+request that changes a gate, a tool or a workflow, and every night in `nightly.yml`). The three Rust tasks that compile (clippy, rustdoc, `cargo test`) were most of the rest, so `check` runs them only when a path under
+`[tool.gate-scope] rust` differs from `main`, and says when it skips them; `poe full`, `GATE_SCOPE=all` and a task run by itself never skip. When everything that differs from `main` (commits, uncommitted and untracked files) is
 documentation (top-level and `docs/*.md` pages, `docs/images` pictures), `check` runs only `api-doc` and records no pass; `poe
 check-all` is the gate without that skip, and what the push hook runs. `poe full` is `check` with the build and `poe gate-tests`;
 CI runs it on `main`. A change to a gate, a tool or what a proof copies: run `poe gate-tests` before the
-push. Otherwise a proof that fails shows up in CI on `main`; fix forward, as the trunk has no merge queue. A slow gate of the
+push. Otherwise a proof that fails shows up in the next nightly run; fix forward. A slow gate of the
 project's own belongs in `project-full` and `project.yml`, not `project-gates`: the push hook should stay a few minutes at most.
 
 `ruff` wants type hints and a docstring on every public function, class, method and module, and no `print` outside the CLI.

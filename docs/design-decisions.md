@@ -1321,7 +1321,7 @@ malformed data. tabard's inputs enter at two layers, so it uses the standard too
   corpus folder, so the workflow gives it `fuzz/corpus/<target>` before the seeds.
 - One property for both: the call returns, or raises a `TabardError` that is not an `InternalError`. A dependency's
   traceback, a panic that reaches Python (`InternalError`), a hang and unbounded memory are findings. `poe test` runs the
-  Hypothesis tests with a fixed seed (about half a minute); the weekly workflow runs 20 times the examples with a new
+  Hypothesis tests with a fixed seed (about half a minute); the nightly workflow runs 20 times the examples with a new
   seed and every cargo-fuzz target, under a memory cap and a deadline, and reports without gating (a finding is fixed
   forward, like any failure on a platform that blocks nothing).
 - Fuzz tests are one file, as an exception to "a test file only for a new module": the concern is one, dynamic
@@ -1352,3 +1352,37 @@ Limits that are not fixed: V8 runs a script to the end after its wait has timed 
 holds its runtime until it finishes; a large diagram (an 18 KB sequence diagram took 37 s) draws, slowly, within the
 budget. The ELK, Vega and Mermaid bundles are vendored and unmodified, so a fault inside one
 is reported to its project and bounded by the budget, not patched here.
+
+## CI in two tiers, and a gate that runs once per tree (owner, 2026-12-25)
+
+Getting one release pull request green took a day. Measured on GitHub (a green run of the release-prep pull request, 2026-12-25):
+the Linux test job took 21 minutes, 10 of them the gate proofs and 3 the Rust tests; the live-HTML job 16 minutes, the Office job
+10, CodeQL 8, macOS 6, min-deps 5; the same tree was then checked again on the push to main and in the release, with the
+platform grid beside each. Locally `poe check` took 20 to 50 minutes under load, and the shared heavy slot added 30 to 80 minutes
+of queue.
+
+- **The gate keeps what can stop a change; a schedule keeps the rest.** `ci.yml` is lint, the two reference systems' tests, the
+  package check, security and the commit hooks. The proofs (a cold build each), the other systems and Pythons, every platform's
+  wheel, the lowest dependencies, coverage and fuzzing move to `nightly.yml`; the Office and live-HTML checks run on a pull
+  request only when a path they depend on changes. *Reason:* a check that fails for a reason the change did not make, or that
+  cannot fail for the paths a change touches, only delays the merge. *Cost:* a break the gate no longer sees shows up the next
+  morning, as an issue, and a release prints the latest result instead of waiting for it. A pull request that changes a gate, a tool
+  or a workflow runs the proofs itself, since those are the changes that can break them.
+- **One decision per tree, recorded as an artifact.** `ci-ok` uploads `ci-passed-tree-<git tree>` when it passes; `plan` looks
+  it up before anything runs. *Reason:* the tree the pull request tested is the tree main gets and the tree a release starts from,
+  so a second and third run prove nothing new. The tree is the commit's, not its hash, so a squash or merge commit finds its
+  pull request's pass. *Rejected:* a third-party action for skipping duplicate runs (`fkirc/skip-duplicate-actions`): the question is one exact
+  lookup, whether this tree passed `ci-ok`, which thirty lines of `gh api` answer with the workflow's own token, and the job that
+  decides whether CI runs should not run code we do not control. *Rejected:* a merge
+  queue, which tests the merge result itself: it exists only for repositories owned by an organization. Instead the ruleset
+  requires branches to be up to date, so the merge commit's tree is the pull request's.
+- **The local gate skips the three Rust tasks that compile when no Rust differs from `main`; the Python suite always runs
+  whole.** Measured here, step by step (2026-12-25): the static gates total 80 seconds; clippy 37, rustdoc 14 and `cargo test` 152
+  seconds cannot fail for a change that touches no crate or Rust config; the suite took 326 seconds with the machine's load at
+  30 and about 190 on a CI runner. The other Rust gates (format, shear, deny, layout) take a second each and always run. *Rejected:* selecting Python tests by what changed with pytest-testmon. Tried: after an edit
+  to a kit's `tabard.toml` it ran no test, though `tests/test_brand.py` reads that file; it records only code that runs in
+  the test's own process, so tests that start `tabard` in a subprocess, read the source or the docs, or use a rebuilt extension are
+  not tracked either. Making it sound means a full run for every change but pure `.py` edits, a list of tests to run
+  always, and a database per worktree to start from (a fresh worktree has no history, which is where the agents work). The suite
+  takes 3 to 4 minutes on a CI runner, so the gain is small beside the risk of a regression that the local gate passes and CI
+  finds.

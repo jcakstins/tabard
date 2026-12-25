@@ -6,8 +6,9 @@ rules themselves are in `rules.md`; this project's own decisions are in `design-
 ## Platforms
 
 - **The gate runs two systems; everything else only reports.** `ci.yml` (`ci-ok`) tests on Linux x86-64 and macOS arm64, Python 3.12
-  (the floor, which `min-deps` and the gate proofs use too). `platforms.yml` (push to main, weekly, by hand, every release) runs the other
-  systems and Pythons and every build with its smoke installs, and its result, `platforms-ok`, is required by nothing but `release.yml`.
+  (the floor, which `min-deps` and the gate proofs use too). `nightly.yml` (every night, by hand) runs the other
+  systems and Pythons and every build with its smoke installs, with the gate proofs, `min-deps`, coverage and fuzzing; its result opens an issue and is
+  required by nothing, `release.yml` included, which prints it.
   *Reason:* image's `main` was red for eleven days with nine failures hidden in layers, half of them specific to one system (Windows
   paths, an x86-64 Vulkan crash, a memory number off by 5 KB on one runner); a failure on one system should be written down, not
   block every merge. The two systems are the ones the owner develops on. The cost: the gate no longer builds the wheels, so a
@@ -59,8 +60,8 @@ Windows, which has no cap either.
 ## Three tiers; a gate that passed is not repeated on the same tree
 
 `fast` (the inner loop), `check` (everything but the tests of the tooling: the gate proofs and the shared tools' own tests) and `full`
-(`check`, the build and those tests, for a tag and in CI; CI's `test.yml` runs them under `ci-ok` on every pull request and push to
-`main`). *Reason:* the proofs, tests that copy the workspace and build in it to show each gate fails on a known-bad input, were most of
+(`check`, the build and those tests, for a tag and in CI; CI's `proofs.yml` runs them under `ci-ok` for a pull request that changes a gate, a tool or a workflow, and
+`nightly.yml` every night). *Reason:* the proofs, tests that copy the workspace and build in it to show each gate fails on a known-bad input, were most of
 a gate that took 23 to 40 minutes in the sibling projects. A library change cannot break a gate's ability to fail, and the change-based
 trigger that ran them in `check` before (v0.7.0 and earlier) still fired on a sixth to half of the commits (`pyproject.toml`,
 `Cargo.lock`, a project's own triggers); their history shows them failing for their own upkeep, not for a regression. *Cost:* a

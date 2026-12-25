@@ -22,13 +22,15 @@ uv run poe setup       # once per clone: the git hooks, the commit-message templ
 
 ```bash
 uv run poe fast        # while working: format, lint, types, quick tests
-uv run poe check       # every gate, Python and Rust: format, lint, workflows, dead code, dependencies, build, types, tests
+uv run poe check       # every gate: format, lint, workflows, dead code, dependencies, types, tests; the Rust gates when Rust changed
 uv run poe fix         # repairs what lint and format can repair by themselves
 uv run poe audit       # known vulnerabilities in the locked dependencies (pip-audit, cargo-deny; needs the network)
 uv run pytest tests/test_cli.py -n 0  # one file or folder, in one process; `uv run poe test` runs the suite on every core
 ```
 
-`poe check` is the review: a change that passes it and follows the rules in docs/rules.md is ready. Tests describe
+`poe check` is the review: a change that passes it and follows the rules in docs/rules.md is ready. It leaves out the three Rust tasks that
+compile (clippy, rustdoc, `cargo test`) when nothing that differs from `main` is Rust or a Rust config, and says so;
+`GATE_SCOPE=all uv run poe check-all` runs them anyway, and CI runs every check on every pull request. Tests describe
 behaviour through the public API, as properties rather than golden files; the "Testing" section of docs/rules.md says what that
 means in practice.
 
@@ -46,7 +48,7 @@ uv run poe coverage-rust     # line and region coverage of the crates over their
 Each prints a table, least covered first for Python, and writes HTML (`python-html/`, `rust-html/`), XML or lcov, and JSON.
 The gate proofs and the shared tools' tests are left out of the Python run: they test `tools/`, not the package. The Rust run
 does not see what the Python suite reaches through the extension, and has no branch figure (llvm-cov's needs a nightly
-compiler). The Coverage workflow runs both weekly and by hand, and keeps the reports as an artifact; nothing is uploaded to a
+compiler). The Nightly workflow runs both every night (and by hand), and keeps the reports as an artifact; nothing is uploaded to a
 coverage service.
 
 ## Commits and branches
@@ -61,12 +63,16 @@ coverage service.
 
 ## Continuous integration and releasing
 
-Every push to `main` and every pull request runs the whole gate on GitHub, builds the Rust core in every job that
-imports the package, and builds the sdist and a wheel per platform (Linux x86_64 and aarch64, macOS arm64 and x86_64,
-Windows x86_64), each installed and run before anything is released. A release is started on GitHub (*Actions*,
-*Release*, *Run workflow*, choosing patch, minor or major) and publishes only if everything passes; with *dry-run* ticked
-it rehearses the upload to TestPyPI and releases nothing. How it works, how to
-approve and recover, and the one-time setup are in [docs/releasing.md](docs/releasing.md).
+Two tiers. Every pull request runs the gate (`ci.yml`, whose one result is `ci-ok`) on GitHub: lint, the tests on Linux and macOS,
+the sdist and wheel check, security, and, when the change can alter how a document is drawn, the Office and live-HTML checks. A
+tree that already passed is not checked again: the push to `main` that lands a pull request, and a release, wait for the pull
+request's `ci-ok` instead. Every night the Nightly workflow runs everything slower or system-dependent on `main`: the other
+systems and Pythons, a wheel per platform (Linux x86_64 and aarch64, macOS arm64 and x86_64, Windows x86_64) each installed and run,
+the gate proofs, the lowest dependencies, the Office and live-HTML checks in full, coverage and fuzzing; a failure opens one issue
+labelled `nightly`, and blocks nothing. A release is started on GitHub (*Actions*, *Release*, *Run workflow*, choosing patch, minor
+or major) and publishes only if the gate passes; it prints the latest nightly result and does not wait for it. With *dry-run* ticked
+it rehearses the upload to TestPyPI and releases nothing. How it works, how to approve and recover, and the one-time setup are in
+[docs/releasing.md](docs/releasing.md).
 
 ## Design decisions
 

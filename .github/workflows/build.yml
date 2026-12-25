@@ -1,12 +1,12 @@
 # Build the distributions once, check them as PyPI would, keep them as the `dist` artifact (release.yml publishes
-# exactly these files), and prove each works when installed on its own, away from the checkout. Called by platforms.yml
+# exactly these files), and prove each works when installed on its own, away from the checkout. Called by nightly.yml
 # (not part of the gate); can also be started by hand (only release.yml publishes, and only what its own build made).
 # release.yml's dry run passes `patch`: the files a release would commit, applied to each checkout, so the build has the
 # version the release will make without a tag to build from.
 #
 # The sdist and one abi3 wheel per platform; which platforms, and why: docs/template-decisions.md, "Platforms". No job
-# here restores a build cache: what it builds may be published. A release builds twice in one run (platforms.yml checks
-# the commit to release, then release.yml builds the tag it makes): each upload replaces the artifact of the same name.
+# here restores a build cache: what it builds may be published. A release builds the tag it makes (release.yml); the
+# nightly run builds main (nightly.yml): each run keeps its own artifacts, and an upload replaces the artifact of the same name.
 name: Build
 
 on:

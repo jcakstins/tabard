@@ -4,7 +4,7 @@
 # Run, from `crates/core`: `cargo +nightly fuzz run -O -s none markdown` (or `font`). `-O` is the build the wheels ship: with
 # debug assertions a malformed font collection trips ttf-parser's `debug_assert!` on a 32-bit offset overflow, which a
 # 64-bit release build turns into an error. Start a target from the valid inputs in `seeds/<target>`: `cargo +nightly
-# fuzz run -O -s none csl fuzz/seeds/csl`. `.github/workflows/fuzz.yml` runs every target weekly.
+# fuzz run -O -s none csl fuzz/seeds/csl`. `.github/workflows/fuzz.yml` runs every target every night.
 [package]
 name = "tabard-fuzz"
 version = "0.0.0"

@@ -42,7 +42,7 @@ tabard is before 1.0: only the latest release receives security fixes.
   is the same everywhere: the call returns, or raises a `TabardError` that is not an `InternalError`; a traceback from
   a dependency, a panic that reaches Python, a hang and unbounded memory are findings. A short seeded run of the
   Hypothesis tests is part of `poe test` (about half a minute, the same inputs every run); `.github/workflows/fuzz.yml`
-  runs every cargo-fuzz target and 20 times the Hypothesis examples, with a new seed, weekly and on demand, under a
+  runs every cargo-fuzz target and 20 times the Hypothesis examples, with a new seed, every night and on demand, under a
   memory cap and a deadline. A scheduled run reports and does not gate. Each finding is fixed where the invalid state
   starts and kept as a regression test (`tests/test_brand.py`, `tests/test_report.py`, `crates/core/tests/it`).
 - **HTML and SVG output run no one else's code.** Text is escaped; an SVG picture drawn into a page keeps only the
