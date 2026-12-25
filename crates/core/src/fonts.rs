@@ -12,6 +12,7 @@ use typst::text::{Font, FontStyle, Tag};
 use usvg::fontdb;
 
 use crate::Error;
+use crate::error::guarded;
 
 /// What a font file holds, as Typst reads it.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -114,11 +115,22 @@ pub fn uncovered(texts: &[String], fonts: &[PathBuf]) -> Result<Vec<String>, Err
 ///
 /// # Errors
 ///
-/// [`Error::Font`] naming the path when the file cannot be read, holds no font, or cannot be cut down or encoded.
+/// [`Error::Font`] naming the path when the file cannot be read, holds no font, or cannot be cut down or encoded (a
+/// font that lacks a table the cutting needs is refused so, not a panic).
 pub fn web_font(path: &Path, text: &str) -> Result<Vec<u8>, Error> {
     let refused = |error: &dyn std::fmt::Display| Error::Font(format!("{}: {error}", path.display()));
     let data = fs::read(path).map_err(|error| refused(&error))?;
-    let face = FontRef::from_index(&data, 0).map_err(|error| refused(&error))?;
+    // skera panics on a font that lacks a table it needs: such a font cannot be cut down
+    guarded("cutting the font down", || cut_down(&data, text, &refused)).map_err(|error| match error {
+        Error::Internal(message) => refused(&message),
+        other => other,
+    })
+}
+
+/// `data`, a font file, cut down to the glyphs of `text` and encoded as WOFF2 (see [`web_font`]); `refused` makes the
+/// error of a font that cannot be.
+fn cut_down(data: &[u8], text: &str, refused: &dyn Fn(&dyn std::fmt::Display) -> Error) -> Result<Vec<u8>, Error> {
+    let face = FontRef::from_index(data, 0).map_err(|error| refused(&error))?;
     // HarfBuzz's defaults (hb-subset-input.cc), as skera's own command sets them: the tables no browser reads dropped,
     // the name records of family, style and licence kept, every script, the default layout features
     let dropped: IntSet<SkeraTag> = [
@@ -182,14 +194,17 @@ pub fn font_characters(data: &[u8]) -> Result<String, Error> {
     };
     let table = ttf_parser::cmap::Table::parse(&cmap).ok_or_else(refused)?;
     let mut found = std::collections::BTreeSet::new();
-    for subtable in table.subtables {
-        if subtable.is_unicode() {
-            subtable.codepoints(|point| {
-                if subtable.glyph_index(point).is_some_and(|glyph| glyph.0 != 0) {
-                    found.extend(char::from_u32(point));
-                }
-            });
-        }
+    // not `Subtable::codepoints`: it calls back for every code point of every group, and a group may name 4 billion
+    for subtable in table
+        .subtables
+        .into_iter()
+        .filter(ttf_parser::cmap::Subtable::is_unicode)
+    {
+        found.extend((0..=u32::from(char::MAX)).filter_map(char::from_u32).filter(|point| {
+            subtable
+                .glyph_index(u32::from(*point))
+                .is_some_and(|glyph| glyph.0 != 0)
+        }));
     }
     Ok(found.into_iter().collect())
 }
@@ -316,12 +331,59 @@ pub(crate) fn load(paths: &[PathBuf]) -> Result<Vec<Font>, Error> {
 /// The faces in the file at `path`: at least one.
 fn faces(path: &Path) -> Result<Vec<Font>, Error> {
     let data = fs::read(path).map_err(|error| Error::Font(format!("{}: {error}", path.display())))?;
+    for index in 0..ttf_parser::fonts_in_collection(&data).unwrap_or(1) {
+        let cmap = ttf_parser::RawFace::parse(&data, index)
+            .ok()
+            .and_then(|face| face.table(ttf_parser::Tag::from_bytes(b"cmap")));
+        if cmap.is_some_and(|table| !groups_are_unicode(table)) {
+            return Err(Error::Font(format!(
+                "{}: its cmap has a group of code points past U+10FFFF, or out of order",
+                path.display()
+            )));
+        }
+    }
     let faces: Vec<Font> = Font::iter(Bytes::new(data)).collect();
     if faces.is_empty() {
         Err(not_a_font(path))
     } else {
         Ok(faces)
     }
+}
+
+/// Whether every format 12 and 13 subtable of the `cmap` table lists its groups of code points as the OpenType
+/// specification requires: in ascending order, none overlapping, none past U+10FFFF. Typst walks every code point of
+/// every group, and a group may name four billion (a 90 KB font filled the memory of the machine, found by fuzzing);
+/// a font that keeps the rule has at most one group entry per code point.
+fn groups_are_unicode(cmap: &[u8]) -> bool {
+    let number = |at: usize, width: usize| {
+        cmap.get(at..at + width).map(|bytes| {
+            bytes
+                .iter()
+                .fold(0_usize, |value, byte| (value << 8) | usize::from(*byte))
+        })
+    };
+    let Some(records) = number(2, 2) else { return true };
+    (0..records).all(|record| {
+        let Some(start) = number(4 + 8 * record + 4, 4) else {
+            return true;
+        };
+        if !matches!(number(start, 2), Some(12 | 13)) {
+            return true;
+        }
+        let Some(count) = number(start + 12, 4) else {
+            return true;
+        };
+        let mut next = 0; // the first code point the next group may start at
+        (0..count).all(|group| {
+            let at = start + 16 + 12 * group;
+            let (Some(first), Some(last)) = (number(at, 4), number(at + 4, 4)) else {
+                return true;
+            };
+            let ordered = first >= next && first <= last && last <= usize::try_from(u32::from(char::MAX)).unwrap_or(0);
+            next = last + 1;
+            ordered
+        })
+    })
 }
 
 /// The refusal of the file at `path`, which holds no font.
