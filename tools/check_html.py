@@ -1517,7 +1517,9 @@ def a_tooltip_leaves_the_link_labels_clear(page: Page) -> list[str]:
 
 def the_kits_logo_shows_once_in_the_title_block_and_the_footer(page: Page) -> list[str]:
     """In the page's mode, the kit's logo shows once in the title block and once in the footer's line, a row under the
-    text: there at the text's left edge, as tall as the kit's logo height. The other mode's variant shows nowhere."""
+    text: there at the left edge of the text's whole width, the margin (running text is narrowed and centred inside it
+    by the kit's measure, so a paragraph's own edge is not it; PDF puts the logo at the margin too), as tall as the
+    kit's logo height. The other mode's variant shows nowhere."""
     shown = {
         place: [logo for logo in page.locator(f"{place} img").all() if logo.is_visible()]
         for place in ("header.title-block", "footer.running")
@@ -1534,8 +1536,12 @@ def the_kits_logo_shows_once_in_the_title_block_and_the_footer(page: Page) -> li
             "'--space-logo')) * parseFloat(root.fontSize) / parseFloat(root.getPropertyValue('--base')); }"
         )
     )
-    content = page.locator("main > *").first.bounding_box()
-    left = text["x"] if content is None else content["x"]
+    left = float(
+        page.evaluate(
+            "() => { const main = document.querySelector('main'); "
+            "return main.getBoundingClientRect().left + parseFloat(getComputedStyle(main).paddingLeft); }"
+        )
+    )
     if abs(box["x"] - left) > PIXEL:
         problems.append(f"the footer's logo starts at {box['x']} px, the text at {left} px")
     if box["y"] < text["y"] + text["height"]:
@@ -3130,7 +3136,7 @@ CHECKS: dict[str, tuple[str, Callable[[Page], list[str]]]] = {
         zoom_holds_the_point_under_the_pointer,
     ),
     "after levels opened by clicks, Escape goes back up": ("report", escape_goes_up_after_a_click),
-    "the kit's logo shows once in the title block and once in the footer, at the text's start, its height": (
+    "the kit's logo shows once in the title block and once in the footer, at the margin, its height": (
         "footer",
         the_kits_logo_shows_once_in_the_title_block_and_the_footer,
     ),
