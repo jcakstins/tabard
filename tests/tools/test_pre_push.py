@@ -187,10 +187,10 @@ def test_only_pages_and_pictures_count_as_documentation(path, is_documentation):
 
 
 def test_ci_skips_a_pull_request_for_the_same_documentation_the_hook_skips_the_gate_for():
-    """ci.yml's `changes` filter is the second copy of `is_documentation` (paths-filter runs without a checkout, so it
+    """ci.yml's `plan` job filter is the second copy of `is_documentation` (paths-filter runs without a checkout, so it
     cannot ask this tool); its patterns are the ones the tool's rule spells, picture suffixes in either case."""
     ci = yaml.safe_load((ROOT / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8"))
-    [step] = [step for step in ci["jobs"]["changes"]["steps"] if step.get("id") == "filter"]
+    [step] = [step for step in ci["jobs"]["plan"]["steps"] if step.get("id") == "filter"]
     patterns = yaml.safe_load(step["with"]["filters"])["code"]
     either_case = ["".join(f"[{c}{c.upper()}]" for c in suffix[1:]) for suffix in sorted(pre_push.PICTURE_SUFFIXES)]
     assert patterns == ["**", "!*.md", "!docs/*.md", *(f"!docs/images/**/*.{suffix}" for suffix in either_case)]

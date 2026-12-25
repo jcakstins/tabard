@@ -4,11 +4,14 @@
 //! Nothing the bibliography holds is evaluated: the markup a style hands over (a title's maths) is read as LaTeX, as a
 //! BibTeX field is (`latex`), never as Typst.
 
-use biblatex::{Bibliography, ChunksExt};
+use std::collections::HashMap;
+
+use biblatex::{Bibliography, ChunksExt, RawBibliography, RawChunk};
 use hayagriva::archive::{ArchivedStyle, locales};
 use hayagriva::citationberg::taxonomy::Locator;
 use hayagriva::citationberg::{
-    Collapse, FontStyle, FontVariant, FontWeight, IndependentStyle, LocaleCode, Style, VerticalAlign,
+    CitationFormat, Collapse, FontStyle, FontVariant, FontWeight, IndependentStyle, LocaleCode, Style, StyleCategory,
+    VerticalAlign,
 };
 use hayagriva::types::{
     ChunkKind, ChunkedString, EntryType, FormatString, MaybeTyped, PageRanges, PageRangesPart, Publisher, StringChunk,
@@ -17,6 +20,8 @@ use hayagriva::{
     BibliographyDriver, BibliographyRequest, CitationItem, CitationRequest, ElemChild, ElemChildren, Entry, Library,
     LocatorPayload, SpecificLocator, io,
 };
+use quick_xml::Reader;
+use quick_xml::events::Event;
 
 use crate::Error;
 use crate::error::guarded;
@@ -24,6 +29,21 @@ use crate::latex;
 
 /// The longest bibliography file or CSL style, in bytes: a library of a few thousand entries is a few hundred KB.
 pub const MAX_CITATION_BYTES: usize = 4 * 1024 * 1024;
+
+/// The most attributes (namespace declarations included) one tag of a CSL style may carry: the CSL schema's own tags
+/// carry a dozen.
+pub const MAX_CSL_ATTRIBUTES: usize = 64;
+
+/// The deepest chain of BibTeX `@string`s that name one another (`a = b`, `b = c`, ...): real files nest one or two.
+pub const MAX_STRING_DEPTH: usize = 32;
+
+/// The longest chain of entries that name one another as `crossref` or `xdata` (an inproceedings, its proceedings, a
+/// series): real files chain two.
+const MAX_CROSSREF_DEPTH: usize = 32;
+
+/// The most entries one entry's `crossref` and `xdata` links may resolve, each counted as often as it is reached: an
+/// entry that names two entries that each name two more resolves in a number of steps that doubles at every level.
+const MAX_CROSSREF_RESOLUTIONS: usize = 1000;
 
 /// The language of the style's terms ("and", "pp.", "ed."): English.
 const LOCALE: &str = "en-US";
@@ -96,12 +116,44 @@ pub enum Csl<'a> {
     Xml(&'a str),
 }
 
+/// How the in-text numbers of a numbered style (CSL `citation-format="numeric"`) are set; other styles ignore it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum NumberForm {
+    /// As the style sets them: IEEE and Elsevier's in square brackets, Vancouver's in parentheses, AMA's raised.
+    #[default]
+    Style,
+    /// Raised, without the brackets or parentheses the style puts round them: `1`, `1–3`.
+    Superscript,
+    /// In line, in the style's own brackets; a style that raises its numbers (AMA) gets square brackets: `[1]`.
+    Brackets,
+}
+
+/// A bundled style under a shorter name: `ama` is the American Medical Association's.
+const ALIASES: [(&str, &str); 1] = [("ama", "american-medical-association")];
+
+/// Styles hayagriva's archive holds in a form it cannot draw as the style's guide says, as the CSL file with the two
+/// small changes that fix it (see the comment at the head of each file): Citing Medicine's authors and a year-only
+/// date. Each is the archive's name, the style's id and its text, and takes the archive's place.
+const REPAIRED: [(&str, &str, &str); 2] = [
+    (
+        "vancouver",
+        "http://www.zotero.org/styles/nlm-citation-sequence",
+        include_str!("../styles/nlm-citation-sequence.csl"),
+    ),
+    (
+        "vancouver-superscript",
+        "http://www.zotero.org/styles/nlm-citation-sequence-superscript",
+        include_str!("../styles/nlm-citation-sequence-superscript.csl"),
+    ),
+];
+
 /// The names of the bundled CSL styles, sorted.
 #[must_use]
 pub fn citation_styles() -> Vec<String> {
     let mut names: Vec<String> = ArchivedStyle::all()
         .iter()
         .flat_map(|style| style.names().iter().map(|name| (*name).to_owned()))
+        .chain(ALIASES.iter().map(|(alias, _)| (*alias).to_owned()))
         .collect();
     names.sort();
     names
@@ -119,17 +171,17 @@ pub fn bibliography_keys(bibliography: &str) -> Result<Vec<String>, Error> {
 }
 
 /// Formats `citations` (each a group cited together, such as `[@a; @b]`) and the bibliography of what they cite in the
-/// style `style`, over the entries of `bibliography`.
+/// style `style`, over the entries of `bibliography`; `numbers` sets the in-text numbers of a numbered style.
 ///
 /// # Errors
 ///
 /// [`Error::Citation`] when a text is larger than [`MAX_CITATION_BYTES`], the bibliography is not BibLaTeX, the style is
 /// not a bundled name or valid CSL, a dependent style's parent is not bundled, or a citation names a key the
 /// bibliography does not have; [`Error::Internal`] when a dependency fails unexpectedly.
-pub fn cite(bibliography: &str, style: Csl<'_>, citations: &[Vec<Cite>]) -> Result<Cited, Error> {
+pub fn cite(bibliography: &str, style: Csl<'_>, numbers: NumberForm, citations: &[Vec<Cite>]) -> Result<Cited, Error> {
     let library = library(bibliography)?;
     let style = independent(style)?;
-    guarded("formatting citations", || render(&library, &style, citations))
+    guarded("formatting citations", || render(&library, &style, numbers, citations))
 }
 
 fn library(bibliography: &str) -> Result<Library, Error> {
@@ -144,12 +196,174 @@ fn library(bibliography: &str) -> Result<Library, Error> {
             let reasons: Vec<String> = errors.iter().map(ToString::to_string).collect();
             Error::Citation(format!("the bibliography is not BibLaTeX: {}", reasons.join("; ")))
         };
-        let written =
-            Bibliography::parse(bibliography).map_err(|error| not_biblatex(vec![io::BibLaTeXError::Parse(error)]))?;
+        let parse_error = |error| not_biblatex(vec![io::BibLaTeXError::Parse(error)]);
+        let raw = RawBibliography::parse(bibliography).map_err(parse_error)?;
+        refuse_runaway_strings(&raw)?;
+        refuse_runaway_references(&raw)?;
+        let written = Bibliography::from_raw(raw).map_err(parse_error)?;
         let library = io::from_biblatex(&written)
             .map_err(|errors| not_biblatex(errors.into_iter().map(io::BibLaTeXError::Type).collect()))?;
         Ok(repaired(&library, &written))
     })
+}
+
+/// Refuses a bibliography whose `@string`s nest deeper than [`MAX_STRING_DEPTH`] (a string that names itself nests
+/// without end) or whose fields, strings put in, hold more than [`MAX_CITATION_BYTES`] bytes.
+///
+/// biblatex resolves a string by recursion and copies its text into every field that uses it: a self-naming string
+/// or a chain of a hundred thousand overflows the stack and ends the process, and a string that doubles itself forty
+/// times takes the memory of the machine. The sizes are summed from the unresolved fields, a string's once.
+fn refuse_runaway_strings(raw: &RawBibliography<'_>) -> Result<(), Error> {
+    let defined: HashMap<&str, _> = raw
+        .abbreviations
+        .iter()
+        .map(|pair| (pair.key.v, &pair.value.v))
+        .collect();
+    let mut sizes: HashMap<&str, usize> = HashMap::new();
+    let mut total = 0_usize;
+    let fields = raw
+        .entries
+        .iter()
+        .flat_map(|entry| entry.v.fields.iter().map(|pair| &pair.value.v));
+    for field in raw.abbreviations.iter().map(|pair| &pair.value.v).chain(fields) {
+        total = total.saturating_add(field_bytes(field, &defined, &mut sizes, 0)?);
+        if total > MAX_CITATION_BYTES {
+            return Err(Error::Citation(format!(
+                "the bibliography's fields, with their strings put in, hold more than {MAX_CITATION_BYTES} bytes"
+            )));
+        }
+    }
+    Ok(())
+}
+
+/// Refuses a bibliography whose `crossref` and `xdata` links form a cycle (an entry that names itself, or two that name
+/// each other), chain deeper than [`MAX_CROSSREF_DEPTH`], or make one entry resolve more than
+/// [`MAX_CROSSREF_RESOLUTIONS`] entries.
+///
+/// biblatex resolves an entry's links by recursion with a copy of each parent: a cycle overflows the stack and ends the
+/// process, and links that fan out take a number of steps that doubles at every level. Run after
+/// [`refuse_runaway_strings`], which bounds the text a link's key may be put together from.
+fn refuse_runaway_references(raw: &RawBibliography<'_>) -> Result<(), Error> {
+    let defined: HashMap<&str, _> = raw
+        .abbreviations
+        .iter()
+        .map(|pair| (pair.key.v, &pair.value.v))
+        .collect();
+    let mut links: HashMap<String, Vec<String>> = HashMap::new();
+    let mut order: Vec<&str> = Vec::new(); // the entries as the file gives them: the same file, the same refusal
+    for entry in &raw.entries {
+        order.push(entry.v.key.v);
+        for pair in &entry.v.fields {
+            let name = pair.key.v.to_lowercase();
+            if name == "crossref" || name == "xdata" {
+                let text = field_text(&pair.value.v, &defined, 0);
+                let parents = text.split(',').map(str::trim).filter(|key| !key.is_empty());
+                links
+                    .entry(entry.v.key.v.to_owned())
+                    .or_default()
+                    .extend(parents.map(str::to_owned));
+            }
+        }
+    }
+    let mut resolutions: HashMap<&str, usize> = HashMap::new();
+    let mut visiting: Vec<&str> = Vec::new();
+    for key in order {
+        resolved(key, &links, &mut resolutions, &mut visiting)?;
+    }
+    Ok(())
+}
+
+/// How many entries resolving `key`'s links takes (itself counted), kept in `resolutions`; `visiting` holds the keys
+/// being resolved, the chain that led here.
+fn resolved<'k>(
+    key: &'k str,
+    links: &'k HashMap<String, Vec<String>>,
+    resolutions: &mut HashMap<&'k str, usize>,
+    visiting: &mut Vec<&'k str>,
+) -> Result<usize, Error> {
+    if let Some(known) = resolutions.get(key) {
+        return Ok(*known);
+    }
+    if visiting.contains(&key) {
+        return Err(Error::Citation(format!(
+            "the bibliography's crossref and xdata links loop back to {key}"
+        )));
+    }
+    if visiting.len() >= MAX_CROSSREF_DEPTH {
+        return Err(Error::Citation(format!(
+            "the bibliography's crossref and xdata links chain more than {MAX_CROSSREF_DEPTH} deep, at {key}"
+        )));
+    }
+    visiting.push(key);
+    let mut steps = 1_usize;
+    for parent in links.get(key).into_iter().flatten() {
+        steps = steps.saturating_add(resolved(parent, links, resolutions, visiting)?);
+        if steps > MAX_CROSSREF_RESOLUTIONS {
+            return Err(Error::Citation(format!(
+                "the links of {key} resolve more than {MAX_CROSSREF_RESOLUTIONS} entries"
+            )));
+        }
+    }
+    visiting.pop();
+    resolutions.insert(key, steps);
+    Ok(steps)
+}
+
+/// The text of `field` with the strings it names put in; `depth` is how many strings deep it is. Only for a bibliography
+/// [`refuse_runaway_strings`] passed: a string nested past [`MAX_STRING_DEPTH`] adds nothing.
+fn field_text<'s>(
+    field: &[biblatex::Spanned<RawChunk<'s>>],
+    defined: &HashMap<&'s str, &Vec<biblatex::Spanned<RawChunk<'s>>>>,
+    depth: usize,
+) -> String {
+    let mut text = String::new();
+    for chunk in field {
+        match chunk.v {
+            RawChunk::Normal(normal) => text.push_str(normal),
+            RawChunk::Abbreviation(name) => match defined.get(name) {
+                Some(own) if depth < MAX_STRING_DEPTH => text.push_str(&field_text(own, defined, depth + 1)),
+                Some(_) => {}
+                None => text.push_str(name),
+            },
+        }
+    }
+    text
+}
+
+/// The bytes of `field` with the strings it names put in, each string's counted once and kept in `sizes`; `depth` is
+/// how many strings deep `field` is.
+fn field_bytes<'s>(
+    field: &[biblatex::Spanned<RawChunk<'s>>],
+    defined: &HashMap<&'s str, &Vec<biblatex::Spanned<RawChunk<'s>>>>,
+    sizes: &mut HashMap<&'s str, usize>,
+    depth: usize,
+) -> Result<usize, Error> {
+    let mut bytes = 0_usize;
+    for chunk in field {
+        bytes = bytes.saturating_add(match chunk.v {
+            RawChunk::Normal(text) => text.len(),
+            RawChunk::Abbreviation(name) => match (sizes.get(name), defined.get(name)) {
+                (Some(known), _) => *known,
+                (None, Some(own)) => {
+                    if depth >= MAX_STRING_DEPTH {
+                        return Err(Error::Citation(format!(
+                            "the bibliography's strings nest more than {MAX_STRING_DEPTH} deep (or name themselves): {name}"
+                        )));
+                    }
+                    let size = field_bytes(own, defined, sizes, depth + 1)?;
+                    sizes.insert(name, size);
+                    size
+                }
+                (None, None) => name.len(), // a month's name, or a string never defined: the parser says which
+            },
+        });
+        if bytes > MAX_CITATION_BYTES {
+            return Err(Error::Citation(format!(
+                "a field of the bibliography holds more than {MAX_CITATION_BYTES} bytes once its strings are put in"
+            )));
+        }
+    }
+    Ok(bytes)
 }
 
 /// IEEE's style with the range its Editorial Style Manual writes for consecutive numbers, `[1]–[4]` (the CSL file has no
@@ -253,6 +467,13 @@ fn keep_as_written(container: &mut Entry) {
 fn independent(style: Csl<'_>) -> Result<IndependentStyle, Error> {
     match style {
         Csl::Named(name) => {
+            let name = ALIASES
+                .iter()
+                .find(|(alias, _)| *alias == name)
+                .map_or(name, |(_, style)| *style);
+            if let Some((_, _, xml)) = REPAIRED.iter().find(|(repaired, ..)| *repaired == name) {
+                return parsed(xml);
+            }
             let archived = ArchivedStyle::by_name(name)
                 .ok_or_else(|| Error::Citation(format!("{name:?} is not a bundled citation style")))?;
             guarded("reading the style", || match archived.get() {
@@ -268,12 +489,16 @@ fn independent(style: Csl<'_>) -> Result<IndependentStyle, Error> {
                 )));
             }
             guarded("reading the style", || {
+                refuse_crowded_tags(xml)?;
                 let style = Style::from_xml(xml)
                     .map_err(|error| Error::Citation(format!("the CSL style is not valid: {error}")))?;
                 match style {
                     Style::Independent(style) => Ok(style),
                     Style::Dependent(dependent) => {
                         let parent = &dependent.parent_link.href;
+                        if let Some((_, _, xml)) = REPAIRED.iter().find(|(_, id, _)| id == parent) {
+                            return parsed(xml);
+                        }
                         match ArchivedStyle::by_id(parent).map(ArchivedStyle::get) {
                             Some(Style::Independent(style)) => Ok(style),
                             _ => Err(Error::Citation(format!(
@@ -287,7 +512,53 @@ fn independent(style: Csl<'_>) -> Result<IndependentStyle, Error> {
     }
 }
 
-fn render(library: &Library, style: &IndependentStyle, citations: &[Vec<Cite>]) -> Result<Cited, Error> {
+/// Refuses the CSL text `xml` when a tag of it carries more than [`MAX_CSL_ATTRIBUTES`] attributes, or when it holds a
+/// DOCTYPE declaration.
+///
+/// The CSL reader (hayagriva's citationberg, on quick-xml 0.38, the newest it accepts) compares each attribute name
+/// of a tag with every one before it and keeps every namespace declaration (RUSTSEC-2026-0194, RUSTSEC-2026-0195):
+/// one crafted tag of a few MB takes minutes of CPU or hundreds of MB. quick-xml 0.42, which has no such flaw, finds
+/// the tags first, counting attributes without the comparison.
+fn refuse_crowded_tags(xml: &str) -> Result<(), Error> {
+    let mut reader = Reader::from_str(xml);
+    loop {
+        match reader.read_event() {
+            Ok(Event::Start(tag) | Event::Empty(tag)) => {
+                let name = tag.name().as_ref().to_owned();
+                if tag.attributes().with_checks(false).take(MAX_CSL_ATTRIBUTES + 1).count() > MAX_CSL_ATTRIBUTES {
+                    return Err(Error::Citation(format!(
+                        "the CSL style has a <{name}> tag with more than {MAX_CSL_ATTRIBUTES} attributes"
+                    )));
+                }
+            }
+            // quick-xml 0.38's deserializer reaches `unreachable!` on one inside an element; a CSL file has none
+            Ok(Event::DocType(_)) => {
+                return Err(Error::Citation(
+                    "the CSL style has a DOCTYPE declaration: a CSL file has none".to_owned(),
+                ));
+            }
+            Ok(Event::Eof) => return Ok(()),
+            Ok(_) => {}
+            Err(error) => return Err(Error::Citation(format!("the CSL style is not valid: {error}"))),
+        }
+    }
+}
+
+/// The independent style in the CSL text `xml` of a style bundled in this crate.
+fn parsed(xml: &str) -> Result<IndependentStyle, Error> {
+    guarded("reading the style", || match Style::from_xml(xml) {
+        Ok(Style::Independent(style)) => Ok(style),
+        Ok(Style::Dependent(_)) => Err(Error::Citation("a bundled style is dependent".to_owned())),
+        Err(error) => Err(Error::Citation(format!("a bundled style is not valid: {error}"))),
+    })
+}
+
+fn render(
+    library: &Library,
+    style: &IndependentStyle,
+    numbers: NumberForm,
+    citations: &[Vec<Cite>],
+) -> Result<Cited, Error> {
     let locale_files = locales();
     let locale = || Some(LocaleCode(LOCALE.to_owned()));
     let mut driver = BibliographyDriver::new();
@@ -312,10 +583,21 @@ fn render(library: &Library, style: &IndependentStyle, citations: &[Vec<Cite>]) 
         locale: locale(),
         locale_files: &locale_files,
     });
+    let numeric = style.info.category.iter().any(|category| {
+        matches!(
+            category,
+            StyleCategory::CitationFormat {
+                format: CitationFormat::Numeric
+            }
+        )
+    });
     let citations = rendered
         .citations
         .iter()
-        .map(|rendered| pieces(&rendered.citation, true))
+        .map(|rendered| {
+            let cited = pieces(&rendered.citation, true);
+            if numeric { numbered(cited, numbers) } else { cited }
+        })
         .collect();
     let references = rendered
         .bibliography
@@ -340,6 +622,51 @@ fn pieces(children: &ElemChildren, citation: bool) -> Vec<Piece> {
     if citation && let Some(first) = all.first_mut() {
         first.text = first.text.trim_start().to_owned();
     }
+    merged(all)
+}
+
+/// The in-text numbers `cited` (a numbered style's citation) set in the form `numbers`.
+fn numbered(cited: Vec<Piece>, numbers: NumberForm) -> Vec<Piece> {
+    match numbers {
+        NumberForm::Superscript => merged(
+            cited
+                .into_iter()
+                .map(|mut piece| {
+                    piece.text.retain(|letter| !matches!(letter, '[' | ']' | '(' | ')'));
+                    piece.script = Script::Super;
+                    piece
+                })
+                .collect(),
+        ),
+        NumberForm::Brackets if cited.iter().all(|piece| piece.script == Script::Super) => {
+            let mut all: Vec<Piece> = cited
+                .into_iter()
+                .map(|mut piece| {
+                    piece.script = Script::Normal;
+                    piece
+                })
+                .collect();
+            if let (Some(first), Some(last)) = (all.first().cloned(), all.last().cloned()) {
+                all.insert(
+                    0,
+                    Piece {
+                        text: "[".to_owned(),
+                        ..first
+                    },
+                );
+                all.push(Piece {
+                    text: "]".to_owned(),
+                    ..last
+                });
+            }
+            merged(all)
+        }
+        NumberForm::Style | NumberForm::Brackets => cited,
+    }
+}
+
+/// `all` with neighbours set alike joined, one space between words, and no empty piece.
+fn merged(all: Vec<Piece>) -> Vec<Piece> {
     let mut merged: Vec<Piece> = Vec::new();
     for piece in all {
         match merged.last_mut() {

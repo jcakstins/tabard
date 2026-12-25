@@ -42,7 +42,7 @@ from . import engine, webfonts
 from .brand import ROLES, Brand, ChartStyle
 from .drawing import DataTable, Drawing, Figure
 from .errors import ExtraError, InvalidError, missing
-from .problems import BELOW_MINIMUM, CUT_OFF, EDGE, TEXT_ON_TEXT, UNCOVERED, Problem, shared, too_small
+from .problems import BELOW_MINIMUM, CUT_OFF, EDGE, FOREIGN_FONT, TEXT_ON_TEXT, UNCOVERED, Problem, shared, too_small
 
 if TYPE_CHECKING:
     import matplotlib.figure
@@ -882,7 +882,7 @@ class Plot:
         foreign = sorted(set(FAMILY.findall(svg)) - families)
         if foreign:  # Typst would draw such text in a fallback font, silently: say so where the figure is
             why = f"set in {', '.join(foreign)}, which this brand does not have; make it with tb.chart(brand=...)"
-            problems.append(Problem("text in a font the brand does not have", "matplotlib figure", why))
+            problems.append(Problem(FOREIGN_FONT, "matplotlib figure", why))
         problems += _uncovered(svg, brand, "matplotlib figure")
         return Drawing(svg, tuple(problems))
 

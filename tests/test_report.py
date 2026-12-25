@@ -7,13 +7,15 @@ Oracles are independent of tabard: pypdf reads the PDFs; A4 is 210 mm wide (ISO 
 import base64
 import hashlib
 import re
+import statistics
 import zipfile
 from collections.abc import Callable
 from pathlib import Path
-from typing import Any, cast
+from typing import Any, Literal, cast
 
+import pdfplumber
 import pytest
-from PIL import Image, ImageStat
+from PIL import Image, ImageChops, ImageStat
 from pypdf import PdfReader
 
 import tabard as tb
@@ -59,7 +61,7 @@ def every_block() -> tb.Report:
         "> Calm water ahead.",
         "```\nberth = 7\n```",
         "---",
-        "Paragraph " * 400,
+        "Paragraph " * 280,
     )
     return report
 
@@ -272,7 +274,7 @@ def test_on_a_page_text_beside_a_figure_starts_at_the_top_of_its_row(tmp_path, b
 def test_a_figures_own_problems_name_its_page_and_caption():
     report = tb.Report("Figures", title_block="band")
     report.add(
-        "Words " * 900, tb.figure(Recorder((tb.Problem("text too small", "node 'db'", "6 pt"),)), caption="Flow")
+        "Words " * 640, tb.figure(Recorder((tb.Problem("text too small", "node 'db'", "6 pt"),)), caption="Flow")
     )
     assert [str(problem) for problem in report.lint()] == ["page 2, figure 'Flow', node 'db': text too small (6 pt)"]
 
@@ -310,6 +312,45 @@ def test_text_in_an_svg_image_below_the_minimum_is_a_problem(size, problems, tmp
     found = report.lint()
     assert len(found) == problems
     assert all(problem.where == "page 1, image 'Chart'" for problem in found)
+
+
+@pytest.mark.parametrize(
+    ("body", "problems"),
+    [
+        pytest.param('<text style="font-size:8px">a</text>', 1, id="style attribute"),
+        pytest.param("<style>text{font-size:8px}</style><text>a</text>", 1, id="rule by element"),
+        pytest.param("<style>.small{font-size:8px}</style><text class='small'>a</text>", 1, id="rule by class"),
+        pytest.param("<style>#note{font-size:8px}</style><text id='note'>a</text>", 1, id="rule by id"),
+        pytest.param("<style>g > text{font-size:8px}</style><g><text>a</text></g>", 1, id="rule by child"),
+        pytest.param('<g font-size="8"><text>a</text></g>', 1, id="inherited from a group's attribute"),
+        pytest.param('<g style="font-size:8px"><g><text>a</text></g></g>', 1, id="inherited from a group's style"),
+        pytest.param(
+            '<text font-size="40"><tspan font-size="8">a</tspan></text>', 1, id="a span smaller than its text"
+        ),
+        pytest.param('<g transform="scale(0.5)"><text font-size="16">a</text></g>', 1, id="a group's scale shrinks it"),
+        pytest.param('<text style="font:8px serif">a</text>', 1, id="the font shorthand"),
+        pytest.param('<text font-size="40" style="font-size:8px">a</text>', 1, id="style beats the attribute"),
+        pytest.param(
+            '<style>text{font-size:8px}</style><text font-size="40">a</text>', 1, id="a rule beats the attribute"
+        ),
+        pytest.param("<text>a</text>", 1, id="no size: the renderer's 12 units"),
+        pytest.param('<text font-size="24">a</text>', 0, id="an attribute that reads"),
+        pytest.param('<text style="font-size:24px">a</text>', 0, id="a style that reads"),
+        pytest.param("<style>text{font-size:24px}</style><text>a</text>", 0, id="a rule that reads"),
+        pytest.param('<g font-size="24"><text>a</text></g>', 0, id="a group's size that reads"),
+        pytest.param('<g transform="scale(2)"><text font-size="12">a</text></g>', 0, id="a group's scale grows it"),
+        pytest.param('<g font-size="8"><text font-size="24">a</text></g>', 0, id="its own size beats the group's"),
+        pytest.param('<g font-size="8"><rect width="9" height="9"/></g><text font-size="24">a</text>', 0, id="no text"),
+    ],
+)
+def test_the_size_svg_text_is_drawn_at_decides_whether_it_is_a_problem(body, problems, tmp_path):
+    """The image is 1000 user units wide and drawn about 470 pt wide: a text 8 units tall is 3.8 pt, one of 24 is 11 pt,
+    the brand's minimum is 7.5 pt."""
+    svg = tmp_path / "chart.svg"
+    svg.write_text(f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 100">{body}</svg>', encoding="utf-8")
+    report = tb.Report("Images", title_block="band")
+    report.add(tb.image(svg, alt="A chart", caption="Chart"))
+    assert len(report.lint()) == problems
 
 
 @pytest.mark.parametrize(
@@ -580,6 +621,153 @@ def test_the_empty_part_of_a_page_says_how_to_be_rid_of_it():
     assert "move the figure later in the text (after the next paragraph)" in gap.why
     assert "make it shorter" in gap.why
     assert "[page] empty" in gap.why
+
+
+AFTER = "Closing words after the figure."
+
+
+def pages_of_figure_and_after(
+    tmp_path: Path, pdf_text, lines: int, place: Literal["here", "auto", "top", "bottom"]
+) -> tuple[int, int, int]:
+    """The pages of the text's first line, of a 400 pt figure that cannot be drawn shorter and of the text written
+    after it, when `lines` lines of text come before the figure."""
+    report = tb.Report("Figures", title_block="plain")
+    report.add(
+        *(f"Line {n} of the text before the figure." for n in range(lines)),
+        tb.figure(Elastic(scales=True, tall=400), caption="Chart", place=place),
+        AFTER,
+    )
+    problems = report.save(tmp_path / "r.pdf")
+    [drawn] = [problem for problem in problems if problem.what == "drawn"]
+    figure_page = int(drawn.where.split(",")[0].removeprefix("page "))
+    texts = pdf_text(tmp_path / "r.pdf", pages=True)
+    [first] = [n for n, text in enumerate(texts, start=1) if "Line 0 of" in text]
+    [after] = [n for n, text in enumerate(texts, start=1) if AFTER in text]
+    return first, figure_page, after
+
+
+@pytest.mark.parametrize("place", ["auto", "top", "bottom"])
+def test_text_after_a_floated_figure_fills_the_page_the_figure_missed(place, tmp_path, pdf_text):
+    """In one column a figure that does not fit moves to the next page; placed as a float it does too, and the text
+    after it flows up into the room it left."""
+    for lines in range(5, 40, 2):
+        first, figure_page, after_page = pages_of_figure_and_after(tmp_path, pdf_text, lines, "here")
+        if figure_page > first:  # the figure moved whole to the next page and the text after it followed
+            assert after_page == figure_page
+            break
+    else:
+        pytest.fail("no length of text made the figure miss the foot of its page")
+    assert pages_of_figure_and_after(tmp_path, pdf_text, lines, place) == (first, first + 1, first), (place, lines)
+
+
+def test_a_floated_figure_taller_than_its_page_is_a_problem_naming_it_and_the_way_out():
+    report = tb.Report("Figures", title_block="plain")
+    report.add("A line before the figure.", tb.figure(Elastic(tall=2000), caption="Chart", place="top"))
+    [found] = [problem for problem in report.lint() if problem.what == "float taller than a page"]
+    assert "figure 'Chart'" in found.where
+    assert "leave out `place`" in found.why
+
+
+@pytest.mark.parametrize("wide", [False, True])
+@pytest.mark.parametrize("columns", [1, 2])
+@pytest.mark.parametrize("place", ["top", "bottom"])
+def test_a_figure_floats_at_the_edge_it_names(place, columns, wide, tmp_path, pdf_text):
+    """On a page of text, the figure's caption reads before the text for `top` and after it for `bottom`: in one
+    column, in a column, and across the columns (`wide`)."""
+    report = tb.Report("Paper", title_block="plain", columns=columns)
+    report.add("Before. " * 5, tb.figure(Elastic(tall=100), caption="Across", wide=wide, place=place), "After. " * 5)
+    report.save(tmp_path / "r.pdf")
+    words = pdf_text(tmp_path / "r.pdf").split()
+    if place == "top":
+        assert words.index("Across") < words.index("Before.")
+    else:
+        assert words.index("Across") > words.index("After.")
+
+
+def test_a_figure_is_placed_here_unless_it_says_otherwise():
+    assert tb.figure(Elastic(), caption="Chart").place == "here"
+
+
+def test_a_figure_placed_nowhere_known_is_refused():
+    with pytest.raises(tb.InvalidError, match=r"place.*'sideways'"):
+        tb.figure(Elastic(), place="sideways")  # type: ignore[arg-type]  # a caller's wrong word, at runtime
+
+
+def picture(folder: Path, *, text: float | None = None, tall: int = 300) -> Path:
+    """An SVG filled with `INK`, 400 units wide and `tall` high, with a word set `text` units tall when given."""
+    word = "" if text is None else f'<text x="10" y="150" font-size="{text}" fill="#fff">Quay</text>'
+    path = folder / "picture.svg"
+    path.write_text(
+        f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 {tall}" width="400" height="{tall}">'
+        f'<rect width="400" height="{tall}" fill="{INK}"/>{word}</svg>',
+        encoding="utf-8",
+    )
+    return path
+
+
+def image_after_lines(
+    lines: int, folder: Path, brand: tb.Brand, *, text: float | None = None, tall: int = 300, markers: bool = False
+) -> tuple[int, float, float, list[str]]:
+    """The page the image lands on after `lines` lines of text, its width and height there in millimetres, and where
+    the report says part of a page was left empty."""
+    report = tb.Report("Images", brand=brand)
+    report.add(
+        *(f"Line {n} of the text before the image." for n in range(lines)),
+        tb.image(
+            picture(folder, text=text, tall=tall),
+            alt="A picture",
+            caption="Chart",
+            markers=[tb.marker(x=0.5, y=0.5, label="1", note="The middle")] if markers else [],
+        ),
+    )
+    problems = report.save(folder / "r.png", ppi=PPI)
+    boxes = {}
+    for page in sorted(folder.glob("r-*.png")):
+        with Image.open(page) as drawn:
+            solid = Image.new("RGB", drawn.size, tuple(int(INK[n : n + 2], 16) for n in (1, 3, 5)))
+            found = ImageChops.difference(drawn.convert("RGB"), solid).convert("L").point(lambda v: 255 if v < 3 else 0)
+            if (box := found.getbbox()) is not None:
+                boxes[int(page.stem.split("-")[1])] = box
+    [(number, (left, top, right, bottom))] = boxes.items()
+    gaps = [problem.where for problem in problems if problem.what == "part of a page left empty"]
+    return number, (right - left) / PPI * 25.4, (bottom - top) / PPI * 25.4, gaps
+
+
+def test_an_image_that_almost_fits_at_the_foot_of_a_page_is_drawn_smaller_in_the_room_left(tmp_path):
+    landed = [image_after_lines(lines, tmp_path, tb.Brand.load())[:3] for lines in range(5, 45)]
+    first = min(page for page, _, _ in landed)  # the text's first page (after a cover, if the theme has one)
+    whole = max(width for _, width, _ in landed)
+    assert all(height == pytest.approx(width * 3 / 4, abs=0.4) for _, width, height in landed), "its shape is kept"
+    assert any(page == first and width < whole - 1 for page, width, _ in landed), "an image was drawn smaller to stay"
+    assert any(page == first + 1 and width == pytest.approx(whole, abs=0.4) for page, width, _ in landed)
+
+
+def test_an_image_with_markers_at_the_foot_of_a_page_is_drawn_smaller_in_the_room_left(tmp_path):
+    """Its markers are drawn again with the picture, so they keep their size in points and the legend stays under it."""
+    landed = [image_after_lines(lines, tmp_path, tb.Brand.load(), markers=True)[:3] for lines in range(5, 45)]
+    first = min(page for page, _, _ in landed)
+    whole = max(width for _, width, _ in landed)
+    assert all(height == pytest.approx(width * 3 / 4, abs=0.4) for _, width, height in landed), "its shape is kept"
+    assert any(page == first and width < whole - 1 for page, width, _ in landed), "an image was drawn smaller to stay"
+
+
+def test_an_image_whose_text_would_fall_below_the_minimum_moves_whole_instead(tmp_path):
+    """A word 6.5 units tall in a 400-unit picture is 7.6 pt across the text of an A4 page, above the 7.5 pt minimum,
+    and below it once the picture is 2 % smaller."""
+    brand = tb.Brand.load().replace({"page": {"empty": 0}})
+    landed = [image_after_lines(lines, tmp_path, brand, text=6.5) for lines in range(5, 45)]
+    first = min(page for page, *_ in landed)
+    whole = max(width for _, width, *_ in landed)
+    assert all(width == pytest.approx(whole, abs=0.4) for _, width, *_ in landed)
+    moved = [gaps for page, _, _, gaps in landed if page > first]
+    assert moved
+    assert any(gaps == [f"page {first}, image 'Chart'"] for gaps in moved), "the empty page is said"
+
+
+def test_an_image_taller_than_its_page_is_drawn_whole_on_one_page(tmp_path):
+    _page, width, height, _ = image_after_lines(1, tmp_path, tb.Brand.load(), tall=2000)  # five times as tall as wide
+    assert height == pytest.approx(width * 5, abs=1)  # its shape is kept: all of it shows, no page margin cuts it
+    assert height < A4_HEIGHT
 
 
 @pytest.mark.parametrize("scales", [False, True], ids=["reads shorter", "too small shorter"])
@@ -935,6 +1123,33 @@ def test_a_web_cover_carries_the_logo_in_its_grounds_variant(tmp_path, light_onl
     assert (ON_DARK in cover, ON_LIGHT in cover) == (True, False)
 
 
+DARK_COVER = f"""
+[colors.dark]
+primary = "#E0E8F0"
+
+[logos]
+mark = {VARIANTS}
+
+[page]
+title = "cover"
+logo = "bottom-left"
+
+[[art.cover]]
+asset = {VARIANTS}
+box = [0, 0, 1, 1]
+
+[cover]
+background = "#0B1320"
+title = "#FFFFFF"
+text = "#EEEEEE"
+"""  # a dark mode whose primary is light, and a cover that stays dark in both modes
+
+
+def test_a_web_cover_on_a_colour_draws_that_grounds_logo_and_art_in_both_modes(tmp_path, light_only_kit):
+    cover, _ = web_cover(tmp_path, light_only_kit(tmp_path / "kit", DARK_COVER, **MARKS))
+    assert (ON_DARK in cover, ON_LIGHT in cover) == (True, False)
+
+
 INK_PAGE = '\n[[art.page]]\nshape = "rect"\ncolor = "text"\nbox = [0, 0, 1, 1]\nopacity = {}\n'  # under all text
 
 
@@ -1244,6 +1459,60 @@ ERRORS = {
         ),
         tb.InvalidError,
         "bad.svg: not valid SVG",
+    ),
+    "an SVG image nested a thousand deep is refused, not a RecursionError of the web page": (
+        lambda report, tmp: (
+            (tmp / "deep.svg").write_text(
+                '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1 1">' + "<g>" * 1000 + "</g>" * 1000 + "</svg>",
+                encoding="utf-8",
+            ),
+            report.add(tb.image(tmp / "deep.svg", alt="A deeply nested picture")),
+            report.save(tmp / "r.html"),
+        ),
+        tb.InvalidError,
+        "deep.svg: not valid SVG: .*nested more than 256 elements",
+    ),
+    "an SVG image whose filter chains a hundred primitives is refused, not drawn in gigabytes": (
+        lambda report, tmp: (
+            (tmp / "filter.svg").write_text(
+                '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><defs><filter id="f">'
+                + '<feGaussianBlur stdDeviation="1"/>' * 100
+                + '</filter></defs><rect width="10" height="10" filter="url(#f)"/></svg>',
+                encoding="utf-8",
+            ),
+            report.add(tb.image(tmp / "filter.svg", alt="A blurred picture")),
+            report.save(tmp / "r.pdf"),
+        ),
+        tb.InvalidError,
+        "filter.svg: not valid SVG: .*filter of more than 32 primitives",
+    ),
+    "an SVG image with a blur on three hundred rectangles is refused, not drawn for minutes": (
+        lambda report, tmp: (
+            (tmp / "many.svg").write_text(
+                '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><defs><filter id="f">'
+                '<feGaussianBlur stdDeviation="1"/></filter></defs>'
+                + '<rect width="10" height="10" filter="url(#f)"/>' * 300
+                + "</svg>",
+                encoding="utf-8",
+            ),
+            report.add(tb.image(tmp / "many.svg", alt="Many blurred rectangles")),
+            report.save(tmp / "r.pdf"),
+        ),
+        tb.InvalidError,
+        "many.svg: not valid SVG: .*more than 128 filter primitives",
+    ),
+    "an SVG image that undeclares a namespace prefix is refused, not a ParseError of the web page": (
+        lambda report, tmp: (
+            (tmp / "prefix.svg").write_text(
+                '<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="" viewBox="0 0 1 1"><rect width="1" height="1"/>'
+                "</svg>",
+                encoding="utf-8",
+            ),
+            report.add(tb.image(tmp / "prefix.svg", alt="A picture")),
+            report.save(tmp / "r.html"),
+        ),
+        tb.InvalidError,
+        "prefix.svg: not valid SVG: .*undeclares a namespace prefix",
     ),
     "a Word page is at most 22 in a side": (
         lambda report, tmp: tb.Report("A poster", format="a2").save(tmp / "r.docx"),
@@ -1752,13 +2021,13 @@ def test_a_kit_can_set_columns_for_every_report_of_its_own_pages(tmp_path):
     ("rows", "problems"),
     [
         pytest.param(5, [], id="a wide table that fits a page"),
-        pytest.param(90, ["block across the columns taller than a page"], id="one that would be cut"),
+        pytest.param(90, ["float taller than a page"], id="one that would be cut"),
     ],
 )
 def test_a_wide_table_taller_than_a_page_is_a_problem_naming_it(rows, problems):
     report = tb.Report("Paper", title_block="plain", columns=2)
     report.add("Before.", tb.table([{"n": n} for n in range(rows)], caption="Tests", wide=True))
-    found = [p for p in report.lint() if p.what.startswith("block across")]
+    found = [p for p in report.lint() if p.what == "float taller than a page"]
     assert [p.what for p in found] == problems
     assert all("table 'Tests'" in p.where and "wide=True" in p.why for p in found)
 
@@ -1799,3 +2068,147 @@ def test_a_caption_with_a_price_keeps_its_dollar_signs(tmp_path, pdf_text):
     report.add(captioned_block("table", "Costs $5 and $10 a head."))
     assert report.save(tmp_path / "p.pdf") == []
     assert "Costs $5 and $10 a head." in pdf_text(tmp_path / "p.pdf")
+
+
+def test_an_ordered_list_keeps_the_number_it_starts_at_in_pdf(tmp_path, pdf_text):
+    report = tb.Report("Steps", layout="report-plain")
+    report.add("7. fetch the lines\n8. cast off\n\nThen:\n\n1. hoist the sail")
+    assert report.save(tmp_path / "steps.pdf") == []
+    shown = pdf_text(tmp_path / "steps.pdf")
+    assert "7. fetch the lines 8. cast off" in shown
+    assert "1. hoist the sail" in shown
+
+
+@pytest.mark.parametrize(
+    ("family", "problems"),
+    [
+        pytest.param("Zapfino", 1, id="a family the kit does not have"),
+        pytest.param("Zapfino, Figtree", 0, id="a list the kit meets"),
+        pytest.param("Figtree", 0, id="the kit's own font"),
+        pytest.param("serif", 0, id="only a generic family names no font"),
+    ],
+)
+def test_an_svg_images_text_in_a_font_the_brand_lacks_is_a_problem_naming_the_family(family, problems, tmp_path):
+    svg = tmp_path / "words.svg"
+    svg.write_text(
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 40" width="300" height="40">'
+        f'<text x="0" y="30" font-family="{family}" font-size="24">Hamburgefonstiv</text></svg>',
+        encoding="utf-8",
+    )
+    report = tb.Report("Fonts in an image")
+    report.add(tb.image(svg, alt="A word", caption="A picture"))
+    found = report.lint()
+    assert [one.what for one in found] == ["text in a font the brand does not have"] * problems
+    assert all("'Zapfino'" in one.why for one in found)
+
+
+# --- the measure: how many characters a line of body text holds ------------------------------------------------------
+
+PROSE = (
+    "The harbour office keeps a ledger of every vessel that ties up at the north quay, and each entry "
+    "notes the hour of arrival, the berth that was given and the cargo that came ashore. In the spring "
+    "the tides run high and the pilots bring the larger ships in only at the top of the water, so the "
+    "lighters wait in the lee of the breakwater until the channel is clear. Later in the season the "
+    "traffic thins, the dredgers go back to work on the bar, and the clerks have time to copy the ledger "
+    "out fair for the town council, which reads it once a year and asks, as it always does, why the "
+    "harbour dues have not gone up. The answer has not changed in a generation: a quiet quay is worth "
+    "more to the town than a crowded one, and the dues pay for the dredging, which is all that keeps the "
+    "channel open at all."
+)
+"""One paragraph of ordinary English, long enough to fill a page's worth of lines at any measure the tests set."""
+
+
+def body_lines(path: Path, words: str = PROSE) -> list[Any]:
+    """The full lines of the paragraph `words` on the first page of the PDF at `path` (all but its last), pdfplumber's
+    text lines with their positions."""
+    with pdfplumber.open(path) as pdf:
+        lines = pdf.pages[0].extract_text_lines()
+    ours = [line for line in lines if line["text"] in words]
+    return ours[:-1]
+
+
+def median_characters(path: Path) -> float:
+    """The median number of characters (spaces counted) on a full line of `PROSE` in the PDF at `path`."""
+    return statistics.median(len(line["text"]) for line in body_lines(path))
+
+
+def saved_prose(tmp_path: Path, brand: tb.Brand, name: str = "m.pdf") -> Path:
+    """`PROSE` as a report in `brand` saved as a PDF in `tmp_path`."""
+    report = tb.Report("Measure", brand=brand, title_block="plain")
+    report.add(PROSE)
+    assert report.save(tmp_path / name) == []
+    return tmp_path / name
+
+
+def test_the_built_in_themes_body_text_runs_near_70_characters_a_line(tmp_path):
+    """Bringhurst: 66 is ideal; 45 to 75 is comfortable; WCAG 1.4.8 (AAA) asks for at most 80."""
+    path = saved_prose(tmp_path, tb.Brand.load())
+    assert 65 <= median_characters(path) <= 75
+
+
+@pytest.mark.parametrize("measure", [45, 70, 100])
+def test_a_kits_measure_is_the_characters_a_line_of_its_body_text_holds(measure, tmp_path):
+    path = saved_prose(tmp_path, tb.Brand.load().replace({"page": {"measure": measure}}))
+    assert median_characters(path) == pytest.approx(measure, rel=0.1)
+
+
+def test_running_text_is_centred_on_the_page(tmp_path):
+    """Left margin and right margin of the widest line differ by less than the ragged edge's slack (a word)."""
+    lines = body_lines(saved_prose(tmp_path, tb.Brand.load()))
+    left = min(line["x0"] for line in lines)
+    right = A4_WIDTH * MM - max(line["x1"] for line in lines)
+    assert left > tb.Brand.load().space("margin", "page") * MM + 20  # narrower than the margins alone leave
+    assert 0 <= right - left <= 20
+
+
+def test_a_measure_wider_than_the_text_leaves_it_between_the_margins(tmp_path):
+    brand = tb.Brand.load().replace({"page": {"measure": 300}})
+    lines = body_lines(saved_prose(tmp_path, brand))
+    margin = brand.space("margin", "page") * MM
+    assert min(line["x0"] for line in lines) == pytest.approx(margin, abs=2)
+    assert max(line["x1"] for line in lines) <= A4_WIDTH * MM - margin + 1
+
+
+def test_in_columns_the_column_is_the_measure_and_the_measure_does_not_apply(tmp_path):
+    """A two-column page's columns are about 80 mm, 48 characters of the built-in theme: a measure of 30 narrows
+    neither them nor the summary above them, which keeps the page's whole text width."""
+    brand = tb.Brand.load().replace({"page": {"measure": 30, "columns": 2}})
+    lines = body_lines(saved_prose(tmp_path, brand))
+    assert median_characters(saved_prose(tmp_path, brand, "n.pdf")) > 40
+    assert min(line["x0"] for line in lines) == pytest.approx(brand.space("margin", "page") * MM, abs=1)
+
+
+def test_blocks_keep_the_whole_text_width_while_running_text_is_narrowed(tmp_path):
+    """A row of four metric tiles and a figure fit the text's full width as before; the paragraphs around them run in
+    the measure: nothing that fit before the measure stops fitting."""
+    brand = tb.Brand.load()
+    full = (A4_WIDTH - 2 * brand.space("margin", "page")) * MM
+    wide = Recorder()
+    report = tb.Report("Fits", brand=brand, title_block="plain")
+    report.add(
+        PROSE,
+        tb.metrics(*(tb.metric("99.96 %", "availability", change="+0.03 pt") for _ in range(4))),
+        tb.table([{"Quay": "North", "Ships": 140}], caption="Ships"),
+        tb.note("A note.", title="Note"),
+        tb.figure(wide),
+        PROSE,
+    )
+    assert report.save(tmp_path / "f.pdf") == []  # no tile wider than its place
+    assert wide.widths == pytest.approx([full])
+    with pdfplumber.open(tmp_path / "f.pdf") as pdf:
+        lines = pdf.pages[0].extract_text_lines()
+    tiles = next(line for line in lines if "availability" in line["text"])
+    prose = [line for line in lines if line["text"] in PROSE]
+    assert tiles["x1"] - tiles["x0"] > max(line["x1"] - line["x0"] for line in prose) + 40  # wider than the text
+    assert min(line["x0"] for line in prose) > tiles["x0"] + 20
+
+
+def test_an_svg_image_with_an_empty_style_attribute_is_a_picture_in_the_web_page(tmp_path):
+    (tmp_path / "plain.svg").write_text(
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10" style=""><text style="" y="5">Hi</text></svg>',
+        encoding="utf-8",
+    )
+    report = tb.Report("A picture")
+    report.add(tb.image(tmp_path / "plain.svg", alt="A greeting"))
+    report.save(tmp_path / "r.html")
+    assert "A greeting" in (tmp_path / "r.html").read_text(encoding="utf-8")

@@ -1,7 +1,7 @@
 """Release the next version, as the release workflow does (`.github/workflows/release.yml`, started by hand on GitHub
 with the number that goes up): bump, write the changelog section, commit, tag and push main and the tag together.
 
-    python tools/release.py patch|minor|major [--github-output FILE]
+    python tools/release.py patch|minor|major [--dry-run] [--github-output FILE]
     uv run poe changelog
 
 The new version is the one in pyproject.toml with one number up and the numbers after it zero: from 0.4.2, `patch`
@@ -18,26 +18,30 @@ last argument; for the files a project keeps a version in besides pyproject.toml
 `vVERSION` and runs `git push --atomic origin main vVERSION` (never a force-push). `--github-output` appends
 `version=VERSION` to the file (the workflow passes "$GITHUB_OUTPUT").
 
-The section: one already in CHANGELOG.md for VERSION, written by hand (`## [0.5.0] - Unreleased`), is kept and its
-`Unreleased` becomes today's date. Otherwise git-cliff writes it from the Conventional Commits since the last release
-(configured in `[tool.git-cliff]` in pyproject.toml). A new section goes above the first released one, below any
-draft, and its compare link joins the link definitions at the bottom. An `## [Unreleased]` section is dropped: the
-release's section replaces it. `--unreleased` (poe changelog) only writes that section afresh, at the top, from the
-same commits git-cliff would list.
+`--dry-run` is the release without its three last steps: the same checks, the same bump, hooks and changelog section,
+then it stops, leaving those files changed in the working tree and committing, tagging and pushing nothing. What it
+leaves is what the release commit would hold, so a build of the tree is a build of the release (the workflow's dry run
+publishes that build to TestPyPI). It changes the files of the checkout it runs in: run it in a throwaway one, as the
+workflow does, or put the tree back with `git restore .`.
+
+The section: only a release writes CHANGELOG.md (tools/check_changelog.py fails a branch that changes it), so git-cliff
+writes the section from the Conventional Commits since the last release (configured in `[tool.git-cliff]` in
+pyproject.toml): the commit subject is the changelog line. It goes above the first released section, and its compare
+link joins the link definitions at the bottom. A release refuses when CHANGELOG.md has a section for VERSION already.
+`--unreleased` (poe changelog) changes no file: it prints the section the release would write for the commits so far.
 
 A hook that exits non-zero stops the release before anything is committed or tagged and puts the working tree back as it
 was. No `after-bump` key means no hooks.
 
-Run from the repository root. Exit code: 0 released, 1 refused (nothing was changed; the reasons are on stderr), 2
-failed after the version was bumped (a hook failed and the tree was restored; or the commit, the tag or the atomic push
-failed: nothing reached origin).
+Run from the repository root. Exit code: 0 released (with `--dry-run`: prepared), 1 refused (nothing was changed; the
+reasons are on stderr), 2 failed after the version was bumped (a hook failed and the tree was restored; or the commit,
+the tag or the atomic push failed: nothing reached origin).
 
 Interface for tests: `next_version(current, bump)`, the version a release makes; `literal_versions(version, folder)`,
 the scan behind the tests/ rule.
 """
 
 import argparse
-import datetime
 import re
 import subprocess
 import sys
@@ -50,8 +54,6 @@ from packaging.version import VERSION_PATTERN, InvalidVersion, Version
 CHANGELOG = Path("CHANGELOG.md")
 PYPROJECT = Path("pyproject.toml")
 TESTS = Path("tests")
-DRAFT = " - Unreleased"  # the rest of the heading of a section written by hand before its release
-UNRELEASED = "## [Unreleased]"  # the heading of the section `--unreleased` writes; a release replaces it
 BUMPS = ("patch", "minor", "major")  # the number that goes up, the workflow's choice
 # any PEP 440 spelling of a version (v1.0, 1.0-RC.1, 1.0.dev0); matching is greedy, so 11.0 never yields 1.0
 VERSION_LITERAL = re.compile(VERSION_PATTERN, re.VERBOSE | re.IGNORECASE)
@@ -149,12 +151,9 @@ def _previous_release_tag() -> str | None:
 
 
 def _changelog_with_release(changelog: str, version: str, repository: str) -> str:
-    """CHANGELOG.md's text with `version`'s section in place: the hand-written one dated, or one by git-cliff."""
-    today = datetime.datetime.now(tz=datetime.UTC).astimezone().date().isoformat()  # the local date
-    changelog = _without_unreleased(changelog)  # the release's own section replaces it
-    heading = f"## [{version}]"
+    """CHANGELOG.md's text with `version`'s section by git-cliff in place; refuse when it has one already."""
     if changelog_section(changelog, version)[0] is not None:
-        return re.sub(rf"(?m)^{re.escape(heading + DRAFT)}$", f"{heading} - {today}", changelog)
+        raise ReleaseError([f"CHANGELOG.md has a section for {version} already: only a release writes the changelog"])
     previous = _previous_release_tag()
     commits = [f"{previous}..HEAD"] if previous else []
     section = _run("git-cliff", "--config", str(PYPROJECT), "--tag", f"v{version}", "--strip", "all", *commits)
@@ -163,43 +162,21 @@ def _changelog_with_release(changelog: str, version: str, repository: str) -> st
     )
     lines = changelog.splitlines()
     first_link = next((i for i, line in enumerate(lines) if LINK_DEFINITION.fullmatch(line)), len(lines))
-    first_released = next(
-        (i for i, line in enumerate(lines) if line.startswith("## ") and not line.endswith(DRAFT)), first_link
-    )
+    first_released = next((i for i, line in enumerate(lines) if line.startswith("## ")), first_link)
     lines[first_link:first_link] = [link]
     lines[first_released:first_released] = [*section.splitlines(), ""]
     return "\n".join(lines) + "\n"
 
 
-def _without_unreleased(changelog: str) -> str:
-    """`changelog` less its Unreleased section."""
-    lines = changelog.splitlines()
-    start = next((i for i, line in enumerate(lines) if line == UNRELEASED), None)
-    if start is None:
-        return changelog
-    end = next(
-        (i for i in range(start + 1, len(lines)) if lines[i].startswith("## ") or LINK_DEFINITION.fullmatch(lines[i])),
-        len(lines),
-    )
-    return "\n".join(lines[:start] + lines[end:]) + "\n"
+def print_unreleased() -> None:
+    """Print the section a release would write for the commits since the last release (git-cliff), changing no file:
+    only a release writes CHANGELOG.md."""
+    print(_run("git-cliff", "--config", str(PYPROJECT), "--unreleased", "--strip", "all"))
 
 
-def write_unreleased() -> None:
-    """Write CHANGELOG.md's Unreleased section afresh, at the top: git-cliff's list of the changes since the last
-    release, or no section when there are none."""
-    lines = _without_unreleased(CHANGELOG.read_text(encoding="utf-8")).splitlines()
-    section = _run("git-cliff", "--config", str(PYPROJECT), "--unreleased", "--strip", "all")
-    if "\n### " in section:  # a heading alone lists nothing
-        top = next(
-            (i for i, line in enumerate(lines) if line.startswith("## ") or LINK_DEFINITION.fullmatch(line)), len(lines)
-        )
-        lines[top:top] = ["", *section.splitlines(), ""] if top and lines[top - 1] else [*section.splitlines(), ""]
-    CHANGELOG.write_text("\n".join(lines).rstrip("\n") + "\n", encoding="utf-8", newline="\n")
-
-
-def release(bump: str, github_output: Path | None) -> int:
-    """Check everything, then release the next `bump` version and push it; return the exit code. Raise ReleaseError
-    when refused."""
+def release(bump: str, github_output: Path | None, *, dry_run: bool) -> int:
+    """Check everything, then release the next `bump` version and push it; return the exit code. With `dry_run`, stop
+    after the files are changed: no commit, tag or push. Raise ReleaseError when refused."""
     pyproject = tomllib.loads(PYPROJECT.read_text(encoding="utf-8"))
     project, project_tool = pyproject["project"], pyproject.get("tool", {})
     repository = project.get("urls", {}).get("Repository")
@@ -225,17 +202,21 @@ def release(bump: str, github_output: Path | None) -> int:
                 )
                 return 2
         CHANGELOG.write_text(changelog, encoding="utf-8", newline="\n")  # as committed, also on Windows
-        _run("git", "add", "--all")  # pyproject.toml, uv.lock, CHANGELOG.md and whatever a hook changed
-        _run("git", "commit", "--quiet", "--message", f"chore(release): v{version}")
-        _run("git", "tag", "--annotate", f"v{version}", "--message", f"{project['name']} {version}")
-        _run("git", "push", "--atomic", "origin", "main", f"v{version}")
+        if not dry_run:
+            _run("git", "add", "--all")  # pyproject.toml, uv.lock, CHANGELOG.md and whatever a hook changed
+            _run("git", "commit", "--quiet", "--message", f"chore(release): v{version}")
+            _run("git", "tag", "--annotate", f"v{version}", "--message", f"{project['name']} {version}")
+            _run("git", "push", "--atomic", "origin", "main", f"v{version}")
     except ReleaseError as error:
         print(f"release: releasing v{version} failed, and nothing reached origin: {error}", file=sys.stderr)
         return 2
     if github_output:
         with github_output.open("a", encoding="utf-8") as outputs:
             outputs.write(f"version={version}\n")
-    print(f"release: v{version} is pushed")
+    if dry_run:
+        print(f"release: dry run: v{version}'s files are changed in the working tree; nothing is committed or pushed")
+    else:
+        print(f"release: v{version} is pushed")
     return 0
 
 
@@ -244,15 +225,20 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Release the next version: bump, changelog, commit, tag, push.")
     parser.add_argument("bump", nargs="?", choices=BUMPS, help="the number that goes up")
     parser.add_argument("--github-output", type=Path, help="append version= to this file")
-    parser.add_argument("--unreleased", action="store_true", help="only write CHANGELOG.md's Unreleased section")
+    parser.add_argument("--unreleased", action="store_true", help="print the changelog section a release would write")
+    parser.add_argument(
+        "--dry-run", action="store_true", help="change the files as the release does, but commit, tag and push nothing"
+    )
     args = parser.parse_args(argv)
     if (args.bump is None) != args.unreleased:
         parser.error("give patch, minor or major, or --unreleased")
+    if args.dry_run and args.unreleased:
+        parser.error("--dry-run goes with patch, minor or major; --unreleased already changes no file")
     try:
         if args.unreleased:
-            write_unreleased()
+            print_unreleased()
             return 0
-        return release(args.bump, args.github_output)
+        return release(args.bump, args.github_output, dry_run=args.dry_run)
     except ReleaseError as error:
         print("release: refused:", file=sys.stderr)
         print("\n".join(f"  - {problem}" for problem in error.problems), file=sys.stderr)

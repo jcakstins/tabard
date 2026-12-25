@@ -8,7 +8,7 @@
 // areas and art on its own ground.
 
 #import "blocks.typ": (
-  art, brand, doc, edge, figure-block, gap, hairline, headed, mark, prose, pt, render, setup, short, space, style, text-block,
+  art, brand, doc, edge, figure-block, gap, hairline, headed, image-block, mark, prose, pt, render, setup, short, space, style, text-block,
 )
 
 #let front = doc.front
@@ -172,26 +172,38 @@
 
 // the summary: the first `doc.summary` blocks, marked where they start and end (`lint` checks they share a page); after
 // a cover the rest starts on the next page, else it runs on under it
-// Where the content before figure `f` ends, which stays there when the figure moves to the next page, its height with
+// Where the content before figure or image `f` ends, which stays there when it moves to the next page, its height with
 // its caption and its caption's, each with what leads into it (`lead`: headings, a short paragraph), which moves with it
-// (the layout draws a figure that misses the page's foot again: `[page] figure-shrink`).
+// (the layout draws a figure that misses the page's foot again, and scales an image: `[page] figure-shrink`).
 #let room(f, lead: none) = place(context [#metadata((
-  figure: f.mark,
+  mark: f.mark,
   height: measure(block(width: pt(f.width), { lead; render(f) })).height.pt(),
-  caption: measure(block(width: pt(f.width), { lead; figure-block(f + (file: none)) })).height.pt(),
+  caption: measure(block(width: pt(f.width), {
+    lead
+    if f.kind == "image" { image-block(f + (file: none)) } else { figure-block(f + (file: none)) }
+  })).height.pt(),
 )) <tabard-room>])
 // Where the content before table `t` ends, which stays there when the table moves to the next page (the layout lets a
 // table that moved whole and left much of its page empty split instead: `[page] empty`).
 #let left(t) = place([#metadata(t.mark) <tabard-left>])
-#let room-of(b, lead: none) = if b.kind == "figure" { room(b, lead: lead) } else { left(b) }
+#let room-of(b, lead: none) = if b.kind in ("figure", "image") { room(b, lead: lead) } else { left(b) }
 
-// A block across the columns: a float at the top or foot of the page it lands on, as a journal's wide figure, set
-// from the left as in the flow (a float centres what it holds).
-// Its height is marked for a problem when it is taller than a page.
-#let spanning(mark, body) = place(auto, scope: "parent", float: true, clearance: gap, block(width: 100%, align(start, {
-  place(context [#metadata((mark: mark, height: measure(block(width: pt(first.flow.at(2)), body)).height.pt())) <tabard-span>])
+// A float: the block `body` at the top or foot of the page it lands on (`side`: top, bottom or auto, the nearer), or on
+// the next when it does not fit there, the text after it filling the room it leaves. It spans the columns (`scope`
+// "parent") or sits in one (the column); set from the left as in the flow (a float centres what it holds).
+// Its height, measured at `width`, is marked for a problem when it is taller than a page.
+#let floated(mark, body, side, scope, width) = place(side, scope: scope, float: true, clearance: gap, block(width: 100%, align(start, {
+  place(context [#metadata((mark: mark, height: measure(block(width: pt(width), body)).height.pt())) <tabard-span>])
   body
 })))
+
+// A block across the columns: a float, as a journal's wide figure.
+#let spanning(mark, body, side) = floated(mark, body, side, "parent", first.flow.at(2))
+
+// Where a figure floats: the edge `place` names, for a wide one `auto` when it says `here`; none: in the text.
+#let side-of(b) = if b.kind == "figure" and b.place != "here" {
+  if b.place == "auto" { auto } else if b.place == "top" { top } else { bottom }
+} else if split and b.wide { auto } else { none }
 
 // In columns, the title block and the summary (the first `doc.summary` blocks, marked where they start and end: `lint`
 // checks they share a page) span the page above them: on the first page, or alone on the page after a cover.
@@ -228,17 +240,20 @@
   }
   let before = doc.blocks.at(i - 1, default: none)
   let next = doc.blocks.at(i + 1, default: none)
+  let side = side-of(b)
   if split and b.wide {
     let lead = carried.map(prose).join()
     carried = ()
-    spanning(b.mark, { lead; render(b) })
+    spanning(b.mark, { lead; render(b) }, side)
+  } else if side != none {
+    floated(b.mark, render(b), side, "column", b.width)
   } else if split and b.kind == "text" and next != none and next.wide {
     let n = b.content.len()
     while n > 0 and b.content.at(n - 1).kind == "heading" { n -= 1 }
     carried = b.content.slice(n)
     render(b + (content: b.content.slice(0, n), keep: b.keep.slice(0, n)))
-  } else if b.kind == "text" and next != none and next.kind in ("figure", "table") and not (split and next.wide) {
-    // what leads into a figure or table moves with it: the text's last paragraph when it leads in (`keep`) and is
+  } else if b.kind == "text" and next != none and next.kind in ("figure", "image", "table") and side-of(next) == none {
+    // what leads into a figure, image or table moves with it: the text's last paragraph when it leads in (`keep`) and is
     // short, and the headings right above; its room is measured above them
     context {
       let items = b.content
@@ -253,7 +268,7 @@
       lead
     }
   } else {
-    if b.kind in ("figure", "table") and (before == none or before.kind != "text") { room-of(b) }
+    if b.kind in ("figure", "image", "table") and (before == none or before.kind != "text") { room-of(b) }
     render(b)
   }
 }

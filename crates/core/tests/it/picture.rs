@@ -1,7 +1,7 @@
 //! `tabard::picture` through the public API: an SVG for a file without fonts.
 
 use resvg::tiny_skia::Pixmap;
-use tabard::{Error, ink, picture};
+use tabard::{Error, MAX_FILTER_PRIMITIVES, MAX_FILTER_RUNS, MAX_SVG_DEPTH, ink, picture, svg_texts};
 
 use crate::common::font;
 
@@ -118,4 +118,198 @@ fn the_ink_of_a_picture_is_where_it_draws() {
         Ok([0.0; 4])
     );
     assert!(matches!(ink("not an svg"), Err(Error::Svg(_))));
+}
+
+/// An SVG 200 px wide drawn from a 100 unit view box (a scale of 2) holding `body`.
+fn scaled(body: &str) -> String {
+    format!(r#"<svg xmlns="http://www.w3.org/2000/svg" width="200" height="100" viewBox="0 0 100 50">{body}</svg>"#)
+}
+
+#[test]
+fn a_text_is_drawn_at_the_size_its_css_gives_it_scaled_by_the_view_box_and_every_transform() {
+    let fonts = [font("courier-prime/CourierPrime-Regular.ttf")];
+    // (the SVG's content, the size it is drawn at in px): the view box doubles each
+    let cases = [
+        (r#"<text font-size="10">a</text>"#, 20.0),
+        (r#"<text style="font-size:10px">a</text>"#, 20.0),
+        (r"<style>text{font-size:10px}</style><text>a</text>", 20.0),
+        (r#"<style>.s{font-size:10px}</style><text class="s">a</text>"#, 20.0),
+        (r#"<g font-size="10"><g><text>a</text></g></g>"#, 20.0),
+        (r#"<g transform="scale(3)"><text font-size="5">a</text></g>"#, 30.0),
+        (
+            r#"<g transform="translate(5 5) scale(0.5)"><text font-size="20">a</text></g>"#,
+            20.0,
+        ),
+        (r"<text>a</text>", 24.0), // no size: usvg's 12 user units
+    ];
+    for (body, expected) in cases {
+        let found = svg_texts(&scaled(body), &fonts).unwrap_or_else(|error| unreachable!("{error}"));
+        let sizes: Vec<f64> = found
+            .texts
+            .iter()
+            .flat_map(|text| text.spans.iter().map(|span| span.size))
+            .collect();
+        assert!(
+            sizes.len() == 1 && (sizes[0] - expected).abs() < 1e-3,
+            "{body}: {sizes:?}, not {expected}"
+        );
+        assert!((found.width - 200.0).abs() < 1e-3, "{body}: width {}", found.width);
+    }
+}
+
+#[test]
+fn a_texts_family_and_ink_are_those_it_is_drawn_with() {
+    let fonts = [font("courier-prime/CourierPrime-Regular.ttf")];
+    let svg = scaled(
+        r#"<style>text{font-family:'Courier Prime', serif}</style><text x="10" y="30" font-size="20">Hello</text>"#,
+    );
+    let found = svg_texts(&svg, &fonts).unwrap_or_else(|error| unreachable!("{error}"));
+    let [named] = &found.texts[..] else {
+        unreachable!("{:?}", found.texts)
+    };
+    let bare = svg_texts(&scaled(r#"<text font-size="5">No family</text>"#), &fonts)
+        .unwrap_or_else(|error| unreachable!("{error}"));
+    let [plain] = &bare.texts[..] else {
+        unreachable!("{:?}", bare.texts)
+    };
+    assert_eq!(named.text, "Hello");
+    assert_eq!(named.spans[0].families, ["Courier Prime", "serif"]);
+    assert_eq!(
+        plain.spans[0].families,
+        ["Courier Prime"],
+        "a text naming none is set in the first font"
+    );
+    // five monospace glyphs of 0.6 em (Courier Prime's advance, 1229 / 2048) at 40 px, starting at 20 px: the ink lies
+    // inside the advance box 20 .. 20 + 5 * 0.6 * 40
+    assert!(
+        named.left >= 20.0 && named.right <= 140.0 + 1e-3,
+        "{} .. {}",
+        named.left,
+        named.right
+    );
+    assert!(named.right - named.left > 100.0, "{} .. {}", named.left, named.right);
+}
+
+#[test]
+fn an_svg_without_text_has_none_and_a_broken_one_is_refused() {
+    let drawn =
+        svg_texts(&scaled(r#"<rect width="10" height="10"/>"#), &[]).unwrap_or_else(|error| unreachable!("{error}"));
+    assert_eq!(drawn.texts.len(), 0);
+    assert!(matches!(svg_texts("<svg", &[]), Err(Error::Svg(_))));
+}
+
+/// An SVG whose deepest element, a rectangle, is `depth` levels down (the root is the first level).
+fn nested(depth: usize) -> String {
+    let groups = depth - 2;
+    format!(
+        r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10">{}<rect width="1" height="1"/>{}</svg>"#,
+        "<g>".repeat(groups),
+        "</g>".repeat(groups)
+    )
+}
+
+/// A reader of the picture that recurses (the HTML writer's, in Python) fails on a document nested a thousand deep.
+#[test]
+fn an_svg_nested_deeper_than_the_limit_is_refused_by_every_reader_and_one_at_it_is_drawn() {
+    let at = nested(MAX_SVG_DEPTH);
+    assert!(ink(&at).is_ok(), "{:?}", ink(&at));
+    assert!(svg_texts(&at, &[]).is_ok());
+    assert!(picture(&at, &[], 96.0).is_ok());
+    let over = nested(MAX_SVG_DEPTH + 1);
+    for (what, result) in [
+        ("ink", ink(&over).err()),
+        ("svg_texts", svg_texts(&over, &[]).err()),
+        ("picture", picture(&over, &[], 96.0).err()),
+    ] {
+        assert!(
+            matches!(&result, Some(Error::Svg(message)) if message.contains("nested")),
+            "{what}: {result:?}"
+        );
+    }
+}
+
+/// An SVG whose one filter chains `primitives` blurs (found by fuzzing: a hundred of them took 1.3 GB in a PDF).
+fn filtered(primitives: usize) -> String {
+    format!(
+        r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><defs><filter id="f">{}</filter></defs><rect width="10" height="10" filter="url(#f)"/></svg>"#,
+        r#"<feGaussianBlur stdDeviation="1"/>"#.repeat(primitives)
+    )
+}
+
+/// A filter of up to the limit draws; one past it is refused by every reader, as one of the next filter is counted
+/// afresh.
+#[test]
+fn a_filter_of_more_primitives_than_the_limit_is_refused_and_one_at_it_is_drawn() {
+    let at = filtered(MAX_FILTER_PRIMITIVES);
+    assert!(picture(&at, &[], 96.0).is_ok(), "{:?}", picture(&at, &[], 96.0).err());
+    let two = at.replace(
+        "</defs>",
+        &format!(
+            r#"<filter id="g">{}</filter></defs>"#,
+            "<feOffset/>".repeat(MAX_FILTER_PRIMITIVES)
+        ),
+    );
+    assert!(ink(&two).is_ok(), "{:?}", ink(&two).err());
+    let over = filtered(MAX_FILTER_PRIMITIVES + 1);
+    for (what, result) in [
+        ("ink", ink(&over).err()),
+        ("svg_texts", svg_texts(&over, &[]).err()),
+        ("picture", picture(&over, &[], 96.0).err()),
+    ] {
+        assert!(
+            matches!(&result, Some(Error::Svg(message)) if message.contains("filter")),
+            "{what}: {result:?}"
+        );
+    }
+}
+
+/// Namespaces in XML 1.0 forbid `xmlns:p=""`; the SVG reader here accepts it and the HTML writer's (expat) refuses it with
+/// a `ParseError` (found by fuzzing), so the core refuses it first.
+#[test]
+fn an_svg_that_undeclares_a_namespace_prefix_is_refused_by_every_reader() {
+    let svg = r#"<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="" viewBox="0 0 10 10"><rect width="1" height="1"/></svg>"#;
+    for (what, result) in [
+        ("ink", ink(svg).err()),
+        ("svg_texts", svg_texts(svg, &[]).err()),
+        ("picture", picture(svg, &[], 96.0).err()),
+    ] {
+        assert!(
+            matches!(&result, Some(Error::Svg(message)) if message.contains("prefix")),
+            "{what}: {result:?}"
+        );
+    }
+}
+
+/// An SVG of `rects` rectangles that one filter of a single blur applies to, by attribute or by style sheet.
+fn blurred_rectangles(rects: usize, by_style_sheet: bool) -> String {
+    let (style, attribute) = if by_style_sheet {
+        ("<style>rect { filter: url(#f) }</style>", "")
+    } else {
+        ("", r#" filter="url(#f)""#)
+    };
+    format!(
+        r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10">{style}<defs><filter id="f"><feGaussianBlur stdDeviation="1"/></filter></defs>{}</svg>"#,
+        format!(r#"<rect width="10" height="10"{attribute}/>"#).repeat(rects)
+    )
+}
+
+/// Drawing a PDF runs a filter for every element it applies to (found by fuzzing: 317 blurred rectangles took 88 s):
+/// the primitives of all of them are counted, wherever the filter is applied from.
+#[test]
+fn an_svg_that_runs_more_filter_primitives_than_the_limit_is_refused_and_one_at_it_is_drawn() {
+    for by_style_sheet in [false, true] {
+        let at = blurred_rectangles(MAX_FILTER_RUNS, by_style_sheet);
+        assert!(ink(&at).is_ok(), "{by_style_sheet}: {:?}", ink(&at).err());
+        let over = blurred_rectangles(MAX_FILTER_RUNS + 1, by_style_sheet);
+        for (what, result) in [
+            ("ink", ink(&over).err()),
+            ("svg_texts", svg_texts(&over, &[]).err()),
+            ("picture", picture(&over, &[], 96.0).err()),
+        ] {
+            assert!(
+                matches!(&result, Some(Error::Svg(message)) if message.contains("filter primitives")),
+                "{what}, by style sheet {by_style_sheet}: {result:?}"
+            );
+        }
+    }
 }

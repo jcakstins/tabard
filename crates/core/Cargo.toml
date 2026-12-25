@@ -21,6 +21,7 @@ typst-eval.workspace = true
 typst-html.workspace = true
 biblatex.workspace = true
 hayagriva.workspace = true
+quick-xml.workspace = true
 typst-layout.workspace = true
 typst-pdf.workspace = true
 typst-svg.workspace = true

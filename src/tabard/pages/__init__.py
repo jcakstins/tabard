@@ -19,13 +19,14 @@ from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from dataclasses import asdict, dataclass, field, replace
 from pathlib import Path
 from types import MappingProxyType
-from typing import Any, cast
+from typing import Any, Protocol, cast
 
-from .. import engine
+from .. import engine, markers
 from ..blocks import (
+    ENTRY_HANG,
     MARKERS,
     POINTS_PER_MM,
-    SVG_UNITS,
+    RUNNING,
     Block,
     Card,
     CodeBlock,
@@ -68,19 +69,22 @@ from ..brand import (
     ColorRole,
     as_svg,
     contrast,
+    foreign_families,
     mix,
     variant,
     view_box,
 )
 from ..drawing import Drawing, by_font
 from ..errors import InvalidError, unknown
-from ..layouts import BODY, FLOW, TITLE, WORDED, Area, Art, Layout
-from ..problems import BELOW_MINIMUM, EDGE, GAP, TOO_TALL, UNCOVERED, Problem, shared, too_small
+from ..layouts import BODY, FLOW, REGULAR, TITLE, WORDED, Area, Art, Layout
+from ..problems import BELOW_MINIMUM, EDGE, FOREIGN_FONT, GAP, TOO_TALL, UNCOVERED, Problem, shared, too_small
 
 __all__ = [
     "ASCENT",
+    "OVERFLOW",
     "Box",
     "Laid",
+    "Layer",
     "Pages",
     "Piece",
     "Placed",
@@ -90,6 +94,7 @@ __all__ = [
     "Spot",
     "Voice",
     "join",
+    "kit_problems",
     "lay_out",
     "lay_out_deck",
 ]
@@ -102,11 +107,7 @@ HEADING_LABEL = "heading:"
 """What a heading's `{#id}` becomes as a label: prefixed, so it never meets the template's own (`<tabard-mark>`)."""
 type _Shaped = tuple[str, str, float, int]
 """Text to measure, as `engine.measure` takes it: (text, family, size in points, weight)."""
-REGULAR = 400
-"""The weight of table cells: regular (CSS Fonts and OpenType's usWeightClass name 400 so)."""
 SVG = "http://www.w3.org/2000/svg"
-PX = SVG_UNITS["px"]
-"""Points per SVG user unit: a user unit is a px."""
 DISPLAY = ("display", "title", "heading", *LEVELS)
 """The type elements and heading levels set as display text in a slide's area: their lines as close as a heading's."""
 FRAME_HEIGHT = re.compile(r'\bheight="[^"]*"')
@@ -115,6 +116,8 @@ FRAME_VIEW = re.compile(r'\bviewBox="[^"]*"')
 BREAKS = re.compile(r"(?<=[/-])(?=[^\W\d_])")
 """Where Typst may break a line inside a word, such as a link: after a solidus or hyphen before a letter (UAX #14:
 LB 31 allows it; LB 13 binds a solidus or hyphen to what precedes, LB 25 a digit to what precedes)."""
+OVERFLOW = "content overflows its area"
+"""What a problem says of content taller than its area."""
 FIT_SLACK = 0.5
 """Points content may run past its area before it is a problem: more than the rounding a measured height goes through
 (a figure drawn for its room comes back to within a hundredth), far less than anything that shows (half a point, beside
@@ -129,6 +132,8 @@ running line in a margin has the rest of it."""
 EDGE_SLACK = 0.01
 """Points within which a box's side is on the paper's edge, for a bleed: more than the rounding a box's millimetres go
 through, far below a printer's dot (2400 to the inch is 0.03 pt)."""
+SMALL_IMAGE_TEXT = "text below the brand's minimum size"
+"""What an image's problem is called when its SVG's text, drawn at the image's size, is below the brand's minimum."""
 ROOM_SLACK = 0.01
 """Points a figure that fills a room is drawn short of it: more than the rounding its height goes through on the way
 (a diagram writes two decimals; Typst reads an SVG's size in single precision), far less than anything that shows (a
@@ -158,6 +163,8 @@ class Placed:
     block whole); None on a report's page, which an app lays out again."""
     caption: Box | None = None
     """Where its caption landed on a slide."""
+    legend: Box | None = None
+    """Where an image's legend of its markers landed on a slide."""
     parts: tuple["Placed", ...] = ()
     """A row's items as laid out (the items of columns, the metrics of a `Metrics`), in order."""
     drawing: str | None = None
@@ -235,6 +242,16 @@ class Piece:
 
 
 @dataclass(frozen=True)
+class Layer:
+    """A piece of a page layout's own art as the layout names it, for a writer that draws each mode itself (a colour
+    role, an SVG by variant), placed on the paper."""
+
+    art: Art
+    box: tuple[float, float, float, float]
+    """Left, top, width and height from the paper's top-left corner, in points."""
+
+
+@dataclass(frozen=True)
 class Laid:
     """A deck's slide as laid out: its areas, in the order drawn (one set over an image area after it), its number and
     its logo, its background and its art (the kit's and its layout's, in order)."""
@@ -282,6 +299,8 @@ class Spot:
     """The colour behind a document page's area, `#RRGGBB`; None: the page's."""
     inset: float = 0.0
     """How far in from its box a filled area's content sits, in points: `[space] band`, scaled with its layout."""
+    band: int | None = None
+    """The index, among the layout's own art (`Sheet.layers`), of the band it sits on (`Layout.band`); None: none."""
 
 
 @dataclass(frozen=True)
@@ -302,6 +321,13 @@ class Sheet:
     corner: str
     """Where the kit's first logo sits on these pages (`[page] logo`): a layout in the kit's margins (a flow without a
     box) with no logo area of its own takes the kit's corner; none on any other."""
+    kit_art: bool = True
+    """Whether the layout takes the kit's own art (`Sheet.art` has it first), else `kit-art = false`."""
+    layers: tuple[Layer, ...] = ()
+    """The layout's own `[[art]]` (not the kit's), as it names it: `art` has it in the sheet's one mode."""
+    measured: bool = False
+    """Whether the flow runs in the kit's margins (a flow without a `box`), where running text is narrowed to the
+    kit's measure (`running_inset`); a flow with a box of its own is the layout author's choice, as wide as its box."""
 
 
 @dataclass(frozen=True)
@@ -332,6 +358,18 @@ class Pages:
     """How many columns a report's content runs in, under its title block and summary."""
     gutter: float = 0.0
     """The space between those columns, in points."""
+
+
+def kit_problems(brand: Brand, mode: str | None, files: Sequence[Path]) -> list[Problem]:
+    """The problems of the kit itself (`Brand.lint`) that a save of `files` in `mode` shows: those of its colours in
+    that mode, else of the light mode, and of every mode the kit has where `mode` is not given and an HTML file, which
+    carries them all, is among `files`. A document says them once, however many pages it has.
+
+    Returns:
+        The problems, an empty list when the kit has none.
+    """
+    every = mode is None and any(file.suffix.lower() == ".html" for file in files)
+    return list(brand.lint(mode=None if every else mode or "light"))
 
 
 def lay_out(
@@ -386,8 +424,10 @@ def lay_out(
         for index, block in enumerate(blocks)
     ]
     laid_blocks = [_block(block, build, content if span else column) for block, span in zip(blocks, wide, strict=True)]
-    for entry, span in zip(laid_blocks, wide, strict=True):
+    for entry, span, block in zip(laid_blocks, wide, blocks, strict=True):
         entry["wide"] = span
+        if isinstance(block, Text) and measure_applies(laid[0], columns):
+            _narrow(entry, block, running_inset(brand, content))
     for index, block in enumerate(blocks):  # each paragraph leading into what follows, not across the summary's end
         if isinstance(block, Text):
             after = blocks[index + 1] if index + 1 < len(blocks) and index + 1 != summary else None
@@ -445,11 +485,18 @@ def lay_out(
         for found in cast(list[dict[str, Any]], document.query("query(<tabard-wide-maths>).map(m => m.value)"))
         if found["need"] > found["have"] + FIT_SLACK
     ]
+    kinds = ("figure", "image", "table", "equation")  # the blocks that can span the columns, and so float
+    spans = {entry["mark"] for entry in laid_blocks if entry["kind"] in kinds and columns > 1 and entry["wide"]}
     problems += [
         Problem(
             TOO_TALL,
             f"page {pages[found['mark']]}, {build.names[found['mark']]}",
-            f"{found['height']:.0f} pt, a page holds {whole:.0f} pt: leave out `wide=True` to run it in the columns",
+            f"{found['height']:.0f} pt, a page holds {whole:.0f} pt: "
+            + (
+                "leave out `wide=True` to run it in the columns"
+                if found["mark"] in spans
+                else "make it shorter, or leave out `place` to set it in the text"
+            ),
         )
         for found in cast(list[dict[str, Any]], document.query("query(<tabard-span>).map(m => m.value)"))
         if found["height"] > whole + FIT_SLACK
@@ -461,7 +508,7 @@ def lay_out(
     over = cast(list[dict[str, Any]], document.query("query(<tabard-area>).map(m => m.value)"))
     problems += [
         Problem(
-            "content overflows its area",
+            OVERFLOW,
             f"page {mark['page']}, area {mark['area']!r}",
             f"needs {mark['need']:.0f} pt, has {mark['have']:.0f} pt",
         )
@@ -591,6 +638,36 @@ def _holds(outer: Box, inner: Box) -> bool:
     )
 
 
+def measure_applies(sheet: Sheet, columns: int) -> bool:
+    """Whether the kit's measure narrows the running text of a report in `columns` columns whose first page is `sheet`:
+    in one column, in the kit's margins (a flow without a `box`, `Sheet.measured`). A flow with a box of its own is the
+    layout author's choice; in several columns the column is the measure, and the summary above them, a journal's
+    abstract, has the page's whole width.
+
+    Returns:
+        Whether it does.
+    """
+    return sheet.measured and columns == 1
+
+
+def running_inset(brand: Brand, width: float) -> float:
+    """How far in from each side of a text `width` points wide running text is set where the measure applies
+    (`measure_applies`), so that its lines are no wider than the brand's measure (`Brand.measure_width`): half of what
+    the text's width has over it, none where it has less. Running text is `blocks.RUNNING`; every other block keeps
+    `width`.
+
+    Returns:
+        The distance in points.
+    """
+    return max(0.0, (width - brand.measure_width() * POINTS_PER_MM) / 2)
+
+
+def _narrow(entry: dict[str, Any], text: Text, side: float) -> None:
+    """Set `entry`, the data of the report's `text`, so that its running text is `side` points in from each side."""
+    for item, data in zip(text.content, cast(list[dict[str, Any]], entry["content"]), strict=True):
+        data["inset"] = side if isinstance(item, RUNNING) else 0.0
+
+
 def _sheet(
     layout: Layout, build: "_Build", front: Front, filled: Mapping[str, Text | Image], paper: tuple[float, float]
 ) -> tuple[Sheet, list[dict[str, object]]]:
@@ -638,10 +715,14 @@ def _sheet(
         fill = None if area.fill is None else _color(area.fill, brand, mode)
         inset = 0.0 if fill is None else brand.space("band", build.medium) * POINTS_PER_MM * scale
         under = ground  # what the area sits on: the page, a band of art over it, a filled area drawn before it
-        if (band := layout.band(area, paper, margin)) is not None:
+        band = layout.band(area, paper, margin)
+        if band is not None:
             under = mix(under, _color(cast(str, band[1].color), brand, mode), band[1].opacity)
         under = next((one.fill for one in reversed(spots) if one.fill is not None and _holds(one.box, box)), under)
-        spot = Spot(area.name, area.takes, box, align, voice, area.color, under, edge=area.edge, fill=fill, inset=inset)
+        spot = Spot(
+            area.name, area.takes, box, align, voice, area.color, under,
+            edge=area.edge, fill=fill, inset=inset, band=None if band is None else band[0],
+        )  # fmt: skip
         given = filled.get(area.name)
         if area.takes == "text" and (given is not None or area.text is not None):
             shown_text = cast(Text, given) if given is not None else markdown(cast(str, area.text))
@@ -657,9 +738,7 @@ def _sheet(
             if lines:
                 spots.append(replace(spot, lines=lines))
     pieces = (*((brand.art["cover" if cover else "page"]) if layout.kit_art else ()), *layout.art)
-    art = [
-        _art(piece, build, ground, tuple(side * POINTS_PER_MM for side in piece.on(paper, scale))) for piece in pieces
-    ]
+    art = [_art(piece, build, ground, _points(piece, paper, scale)) for piece in pieces]
     # the kit's corner logo on its own pages: a layout in its margins with no logo area to place one
     own = flowing is not None and flowing.box is None and not any(one.takes == "logo" for one in layout.areas.values())
     corner = brand.page.logo if own else "none"
@@ -672,9 +751,18 @@ def _sheet(
             title=layout.title,
             ground=ground,
             corner=corner,
+            kit_art=layout.kit_art,
+            layers=tuple(Layer(piece, _points(piece, paper, scale)) for piece in layout.art),
+            measured=flowing is not None and flowing.box is None,
         ),
         art,
     )
+
+
+def _points(piece: Art, paper: tuple[float, float], scale: float) -> tuple[float, float, float, float]:
+    """`piece`'s box on `paper` (millimetres), in points: left, top, width and height."""
+    left, top, width, height = piece.on(paper, scale)
+    return left * POINTS_PER_MM, top * POINTS_PER_MM, width * POINTS_PER_MM, height * POINTS_PER_MM
 
 
 def _bled(sheet: dict[str, Any], paper: tuple[float, float], bleed: float) -> dict[str, Any]:
@@ -759,7 +847,7 @@ def _sheet_data(sheet: Sheet, art: list[dict[str, object]], build: "_Build") -> 
             data["content"] = _block(spot.text, build, spot.box.width)
         if spot.image is not None:
             mark, _ = build.mark("image", None)
-            placed = _place_image(spot.image, build, spot.box.width, mark, f"area {spot.name!r}")
+            placed = _place_image(spot.image, build, spot.box.width, mark, f"area {spot.name!r}", spot.box.height)
             data |= {"file": placed["file"], "mark": mark}
         if spot.logo is not None:
             data["file"] = _logo(build, build.brand.logo(spot.logo, variant(spot.ground)))
@@ -807,6 +895,7 @@ def lay_out_deck(
     stacked = _stacked(slides, build, paper, rooms)
     if stacked != slides:
         slides, rooms = stacked, _rooms(build, front, stacked, paper, footer)
+    build.pictures = _pictures(build, front, slides, paper, rooms, footer)
     entries = []
     for number, (entry, name) in enumerate(zip(slides, names, strict=True), start=1):
         build.place = name
@@ -839,7 +928,7 @@ def lay_out_deck(
     areas = cast(list[dict[str, Any]], document.query("query(<tabard-area>).map(m => m.value)"))
     problems += [
         Problem(
-            "content overflows its area",
+            OVERFLOW,
             f"{names[found['slide'] - 1]}, area {found['area']}",
             f"needs {found['need']:.0f} pt, has {found['have']:.0f} pt",
         )
@@ -938,6 +1027,7 @@ def _placed(data: Mapping[str, Any], found: _Found) -> Placed:
         block,
         grid,
         found.boxes.get((number, "caption")),
+        found.boxes.get((number, "legend")),
         parts=tuple(_placed(item, found) for item in data["items"]) if data.get("kind") in ROWS else (),
         drawing=found.build.svgs.get(number),
         columns=tuple(data.get("widths", ())),
@@ -993,7 +1083,7 @@ def _laid(entry: Mapping[str, Any], marked: Mapping[tuple[int, str], Mapping[str
         else:
             placed = (Placed(found.build.blocks[data["box"]], found.boxes[data["box"], "block"]),)
         voice = None
-        if data["takes"] in WORDED:
+        if data["takes"] in WORDED or data["takes"] == BODY:
             keys = ("role", "size", "color", "weight", "leading", "label", "label_size")
             voice = Voice(*(data[key] for key in keys))
         regions.append(Region(data["name"], Box(page, x, top, width, height), placed, align, fill, line, voice=voice))
@@ -1031,6 +1121,24 @@ def _template(name: str) -> bytes:
     return (TEMPLATES / name).read_bytes()
 
 
+class _Resizable(Protocol):
+    """A block of a report's flow that can be drawn at another height: a figure drawn again, an image scaled."""
+
+    @property
+    def kind(self) -> str:
+        """What a problem calls it."""
+        ...
+
+    def resize(self, height: float, current: float, *, cut: bool) -> bool:
+        """Draw it in `height` points, where it takes `current` now (without its caption), unless its text would fall
+        below the brand's minimum there and it is not `cut` (taller than a page: drawn to fit, the text a problem).
+
+        Returns:
+            Whether it was drawn again.
+        """
+        ...
+
+
 @dataclass
 class _Build:
     """What laying out one document gathers: the files the templates read and the problems found before the layout,
@@ -1047,6 +1155,10 @@ class _Build:
     """Each table's mark, name, block, width and data, its column widths still to set (`_fit_tables`)."""
     figures: dict[int, tuple[str, FigureBlock, dict[str, object]]] = field(default_factory=dict)
     """Each figure's name, block and data, by its mark: what drawing it again needs (`_shrink_figures`)."""
+    images: dict[int, tuple[str, dict[str, object], float | None]] = field(default_factory=dict)
+    """Each image's name, data and smallest text at full size (points), by its mark: what scaling it needs."""
+    resizable: dict[int, _Resizable] = field(default_factory=dict)
+    """Each figure and image of a report's flow that can be drawn at another height, by its mark (`_shrink_figures`)."""
     names: dict[int, str] = field(default_factory=dict)
     """Each block's name in a problem (its caption, else its ordinal), by its mark."""
     marks: int = 0
@@ -1073,6 +1185,9 @@ class _Build:
     """Each block laid out, by its `box` number in the data."""
     svgs: dict[int, str] = field(default_factory=dict)
     """Each figure's SVG as drawn, by its block's `box` number."""
+    pictures: dict[tuple[int, str], tuple[float, float]] = field(default_factory=dict)
+    """The width and height in points of the box each slide's image area with markers draws its picture in, by slide
+    number and area name: measured by laying the slides out once (`_pictures`)."""
 
     def draw(self, figure: FigureBlock, width: float, height: float | None) -> Drawing:
         """`figure` drawn `width` points wide and at most `height` tall in the brand's mode, on the medium."""
@@ -1139,6 +1254,51 @@ def _rooms(
         rooms[number] = float(found["room"])
         build.captions.update(zip(filled[number], found["captions"], strict=True))
     return rooms
+
+
+def _pictures(
+    build: _Build,
+    front: Front,
+    slides: Sequence[Slide],
+    paper: tuple[float, float],
+    rooms: Mapping[int, float],
+    footer: str | None,
+) -> dict[tuple[int, str], tuple[float, float]]:
+    """The box each image area holding an image with markers draws its picture in (its size, the bleed in it), measured
+    by laying out the slides that have one: an area's height is known only once its rows are laid out, and the
+    markers are sized by the picture as drawn.
+
+    Returns:
+        The width and height in points, by slide number and area name.
+    """
+    marked = [
+        (number, entry)
+        for number, entry in enumerate(slides, start=1)
+        if any(
+            isinstance(block, Image) and block.markers
+            for name, block in entry.areas.items()
+            if entry.layout.areas[name].takes == "image"
+        )
+    ]
+    if not marked:
+        return {}
+    scratch = _Build(build.brand, build.mode, build.medium, build.headings, labels=False, boxes=True)
+    entries = [_slide(entry, number, scratch, paper, rooms.get(number), footer=footer) for number, entry in marked]
+    data = {
+        "brand": _brand(scratch, paper),
+        "front": asdict(front),
+        "slides": entries,
+        "layered": False,
+        "rooms": False,
+    }
+    found = _Found(scratch, _typeset(scratch, "deck.typ", data))
+    sizes: dict[tuple[int, str], tuple[float, float]] = {}
+    for entry in entries:
+        for area in cast(list[dict[str, Any]], entry["areas"]):
+            if area["takes"] == "image":
+                box = found.boxes[area["box"], "block"]
+                sizes[cast(int, entry["number"]), area["name"]] = (box.width, box.height)
+    return sizes
 
 
 def _stacked(
@@ -1287,8 +1447,7 @@ def _slide(
             ],
             "over": [],
         }
-        if area.takes in WORDED:
-            heading = area.font == "heading"
+        if area.takes in WORDED or area.takes == BODY:
             text = brand.style("text", mode, "slide")
             data |= {
                 "size": brand.size(area.size, "slide"),
@@ -1297,7 +1456,7 @@ def _slide(
                 "label_size": brand.style("metric", mode, "slide").label_size,
                 "font": brand.font(area.font).family,
                 "role": area.font,
-                "weight": text.heading_weight if heading else REGULAR,
+                "weight": area.weight,
                 "leading": text.heading_line_spacing if area.size in DISPLAY else text.line_spacing,
             }
         width = _width(area, layout, brand, paper)
@@ -1317,7 +1476,7 @@ def _slide(
         else:
             data["piece"] = next(pieces)
         if area.takes == "image":
-            data |= _block(cast(Image, entry.areas[name]), build, width)
+            data |= _image(cast(Image, entry.areas[name]), build, *build.pictures.get((number, name), (width, None)))
             data |= {
                 "crop": area.crop,
                 "overlay": None if area.overlay is None else _color(area.overlay, brand, mode),
@@ -1490,10 +1649,11 @@ def _over_shapes(
 def _under_kit_art(
     laid: Sequence[Laid], slides: Sequence[Slide], names: Sequence[str], brand: Brand, paper: tuple[float, float]
 ) -> list[Problem]:
-    """A problem for each area of a slide whose table, figure or metric lies under a piece of the kit's own slide art
-    drawn stronger than `[art] under-content`. Kit art is placed for every layout at once, a layout's own for its
-    areas: only the kit's is checked. Text is checked by its contrast (`_over_shapes`): its box is its area's width,
-    not its words', so a short title beside art would count as under it.
+    """A problem for each area of a slide whose table, figure or metric lies under a piece of the kit's art, or its
+    body's under a piece of its layout's, drawn stronger than `[art] under-content`: the content keeps the contrast
+    the kit's styles promise on the page, which art under it would change (a layout's own art is placed for its other
+    areas, which are read on it). Text is checked by its contrast (`_over_shapes`): its box is its area's width, not
+    its words', so a short title beside art would count as under it.
 
     Returns:
         The problems, in the slides' order.
@@ -1502,10 +1662,13 @@ def _under_kit_art(
     problems = []
     for slide, entry, name in zip(laid, slides, names, strict=True):
         for key, art in _slide_art(entry.layout, brand):
-            if not key.startswith("art.slide[") or art.opacity <= most:
+            if art.opacity <= most:
                 continue
             left, top, width, height = art.on(paper)
+            kit = key.startswith("art.slide[")
             for region in slide.regions:
+                if not kit and entry.layout.areas[region.name].takes != BODY:
+                    continue
                 boxes = [box for placed in region.placed for box in _content(placed)]
                 if any(
                     box.x < left + width
@@ -1516,7 +1679,7 @@ def _under_kit_art(
                 ):
                     problems.append(
                         Problem(
-                            "kit art lies under content",
+                            "kit art lies under content" if kit else "layout art lies under the body",
                             f"{name}, area {region.name}",
                             f"{key} at opacity {art.opacity:g} in layout {entry.layout.name!r}, above [art] "
                             f"under-content {most:g}",
@@ -1600,6 +1763,7 @@ def _brand(build: _Build, paper: tuple[float, float]) -> dict[str, object]:
         "headings": [brand.heading_size(depth, medium) for depth in range(6)],
         "lead_in": brand.page.lead_in,
         "markers": list(MARKERS),
+        "entry_hang": ENTRY_HANG,
     }
 
 
@@ -1775,10 +1939,29 @@ def _(block: FigureBlock, build: _Build, width: float, room: float | None = None
         "file": file,
         "width": width,
         "caption": _caption(block.caption, build),
+        "place": block.place,
     }
     build.figures[mark] = (name, block, data)
+    build.resizable[mark] = _ResizableFigure(build, mark)
     _draw_figure(build, mark, build.draw(block, width, height))
     return data
+
+
+@dataclass(frozen=True)
+class _ResizableFigure:
+    """A figure drawn again for the height."""
+
+    build: _Build
+    mark: int
+    kind: str = "figure"
+
+    def resize(self, height: float, current: float, *, cut: bool) -> bool:
+        _, block, data = self.build.figures[self.mark]
+        drawing = self.build.draw(block, cast(float, data["width"]), height)
+        if not cut and any(problem.what == BELOW_MINIMUM for problem in drawing.problems):
+            return False
+        _draw_figure(self.build, self.mark, drawing)
+        return True
 
 
 def _draw_figure(build: _Build, mark: int, drawing: Drawing) -> None:
@@ -1809,36 +1992,92 @@ def _draw_figure(build: _Build, mark: int, drawing: Drawing) -> None:
 
 @_block.register
 def _(block: Image, build: _Build, width: float, room: float | None = None) -> dict[str, object]:
+    return _image(block, build, width)
+
+
+def _image(block: Image, build: _Build, width: float, height: float | None = None) -> dict[str, object]:
+    """`block`'s data and files, drawn `width` points wide; `height`, where it is an image area's, the box it covers.
+
+    Returns:
+        The block's data for the template.
+    """
     mark, name = build.mark("image", block.caption)
-    return _place_image(block, build, width, mark, name)
+    data = _place_image(block, build, width, mark, name, height)
+    build.resizable[mark] = (_ResizableMarkedImage if block.markers else _ResizableImage)(build, mark)
+    return data
 
 
-def _place_image(block: Image, build: _Build, width: float, mark: int, name: str) -> dict[str, object]:
-    """`block`'s data and files for the image `mark`, called `name` in a problem."""
-    file = f"images/{mark}{block.path.suffix.lower()}"
-    build.files[file] = block.path.read_bytes()
-    if block.path.suffix.lower() == ".svg":
-        try:
-            smallest = _smallest_text(build.files[file], width)
-        except ElementTree.ParseError as error:
-            raise InvalidError(f"image {block.path}: not valid SVG: {error}") from error
-        minimum = build.brand.size("minimum", build.medium)
-        if smallest is not None and smallest < minimum:
-            build.problems.append(
-                (
-                    mark,
-                    Problem("text below the brand's minimum size", name, too_small(smallest, minimum)),
-                )
-            )
+def _place_image(
+    block: Image, build: _Build, width: float, mark: int, name: str, height: float | None = None
+) -> dict[str, object]:
+    """`block`'s data and files for the image `mark`, called `name` in a problem, drawn `width` points wide. With
+    markers it is drawn as one SVG (`markers.draw`); `height`, where it is an area's, says how large the picture shows.
+
+    Returns:
+        The block's data for the template.
+
+    Raises:
+        InvalidError: an SVG that is not valid.
+    """
+    suffix = ".svg" if block.markers else block.path.suffix.lower()
+    file = f"images/{mark}{suffix}"
     box = build.locate(block)
-    return {
+    if block.markers:
+        _draw_markers(build, mark, name, block, width, height, file, box)
+    else:
+        build.files[file] = block.path.read_bytes()
+    smallest = None
+    if block.path.suffix.lower() == ".svg" and not block.markers:
+        try:
+            drawn = engine.svg_texts(build.files[file].decode("utf-8"), build.brand.font_files)
+        except (InvalidError, UnicodeDecodeError) as error:
+            raise InvalidError(f"image {block.path}: not valid SVG: {error}") from error
+        sizes = [span.size for text in drawn.texts for span in text.spans]
+        smallest = min(sizes) * width / drawn.width if sizes else None
+        for family in foreign_families(drawn, build.brand):
+            why = f"set in {family!r}, which this brand does not have: use one of its fonts, or outline the text"
+            build.problems.append((mark, Problem(FOREIGN_FONT, name, why)))
+    data: dict[str, object] = {
         "kind": "image",
         "mark": mark,
         "box": box,
         "file": file,
         "alt": block.alt,
         "caption": _caption(block.caption, build),
+        "legend": [{"label": item.label, "note": item.note} for item in block.markers],
+        "width": width,
+        "scale": 1.0,  # the share of its place's width it is drawn at, less once scaled (`_shrink_figures`)
     }
+    build.images[mark] = (name, data, smallest)
+    _check_image_text(build, mark)
+    return data
+
+
+def _draw_markers(
+    build: _Build, mark: int, name: str, block: Image, width: float, height: float | None, file: str, box: int
+) -> None:
+    """Draw `block`, the image `mark` called `name` in a problem, with its markers (`markers.draw`) as the file `file`
+    and the figure `box`, and report what the drawing finds: the problems of a marked image are all its drawing's, so
+    a drawing again replaces them."""
+    drawing = markers.draw(block, build.brand, build.mode, build.medium, width, height)
+    build.files[file] = by_font(drawing.svg, build.brand).encode()
+    build.svgs[box] = drawing.svg
+    build.problems = [(at, problem) for at, problem in build.problems if at != mark] + [
+        (mark, Problem(problem.what, f"{name}, {problem.where}", problem.why)) for problem in drawing.problems
+    ]
+
+
+def _check_image_text(build: _Build, mark: int) -> None:
+    """Replace the small-text problem of the image `mark`, if it had one, with the one its text has at its scale now:
+    its smallest text, drawn at that scale, below the brand's minimum."""
+    name, data, smallest = build.images[mark]
+    build.problems = [(at, problem) for at, problem in build.problems if at != mark or problem.what != SMALL_IMAGE_TEXT]
+    if smallest is None:
+        return
+    shown = smallest * cast(float, data["scale"])
+    minimum = build.brand.size("minimum", build.medium)
+    if shown < minimum:
+        build.problems.append((mark, Problem(SMALL_IMAGE_TEXT, name, too_small(shown, minimum))))
 
 
 @_block.register
@@ -1849,17 +2088,28 @@ def _(block: Equation, build: _Build, width: float, room: float | None = None) -
 
 
 def _prose_data(item: Prose, build: _Build) -> dict[str, object]:
+    """`item` as data, set at the text's full width (`inset` 0: a report narrows its running text, `_narrow`)."""
+    return {"inset": 0.0, **_prose_kind(item, build)}
+
+
+def _prose_kind(item: Prose, build: _Build) -> dict[str, object]:
     match item:
-        case Paragraph(runs):
-            return {"kind": "paragraph", "runs": [_run(run, build) for run in runs]}
+        case Paragraph(runs, entry, column):
+            return {
+                "kind": "paragraph",
+                "runs": [_run(run, build) for run in runs],
+                "entry": None if entry is None else [_run(run, build) for run in entry],
+                "column": column,
+            }
         case Heading(level, runs, id):
             label = None if id is None or not build.labels else HEADING_LABEL + id
             depth = level - build.headings.top
             return {"kind": "heading", "depth": depth, "runs": [_run(run, build) for run in runs], "label": label}
-        case ListBlock(ordered, items):
+        case ListBlock(ordered, items, start):
             return {
                 "kind": "list",
                 "ordered": ordered,
+                "start": start,
                 "items": [[_prose_data(part, build) for part in entry] for entry in items],
             }
         case Quote(content):
@@ -1961,14 +2211,15 @@ def _flow_tables(
 
 
 def _shrink_figures(document: engine.Typeset, build: _Build, foot: float, whole: float) -> bool:
-    """Draw again, shorter, each of the report's own figures that moved to the next page of `document` while the room
-    it left above `foot` (the lowest a block's top edge reaches a page, in points) is at least `[page] figure-shrink`
-    of its height with its caption: to fill that room, unless its text would fall below the brand's minimum there.
-    A figure taller with its caption than `whole` (the most a page holds, in points), which a page would cut, is drawn
-    to fit `whole`, its text below the minimum a problem. shortcut: a report's own figures only, as `_split_tables`.
+    """Draw again, shorter, each figure and each image of the report's own flow (not inside a `columns` block, which
+    moves as one) that moved to the next page of `document` while the room it left above `foot` (the lowest a block's
+    top edge reaches a page, in points) is at least `[page] figure-shrink` of its height with its caption: to fill that
+    room, unless its text would fall below the brand's minimum there. A figure is drawn again for the height, an image
+    scaled in its shape. One taller with its caption than `whole` (the most a page holds, in points), which a page would
+    cut, is drawn to fit `whole`, its text below the minimum a problem.
 
     Returns:
-        Whether any figure was drawn again, so the report needs laying out again.
+        Whether any was drawn again, so the report needs laying out again.
     """
     share = build.brand.page.figure_shrink
     pages = dict(
@@ -1977,25 +2228,70 @@ def _shrink_figures(document: engine.Typeset, build: _Build, foot: float, whole:
     query = "query(<tabard-room>).map(m => (m.value, m.location().page(), m.location().position().y.pt()))"
     changed = False
     for found, page, y in cast(list[tuple[dict[str, Any], int, float]], document.query(query)):
-        mark, room, cut = found["figure"], foot - y, found["height"] > whole
+        mark, room, cut = found["mark"], foot - y, found["height"] > whole
         if cut:
             room = whole
         elif page == pages[mark] or room < share * found["height"]:
             continue
-        _, block, data = build.figures[mark]
-        drawing = build.draw(block, cast(float, data["width"]), room - found["caption"] - ROOM_SLACK)
-        if cut or all(problem.what != BELOW_MINIMUM for problem in drawing.problems):
-            _draw_figure(build, mark, drawing)
-            changed = True
+        resized = build.resizable[mark].resize(
+            room - found["caption"] - ROOM_SLACK, found["height"] - found["caption"], cut=cut
+        )
+        changed = changed or resized
     return changed
+
+
+@dataclass(frozen=True)
+class _ResizableMarkedImage:
+    """An image with markers drawn again, narrower: the picture shrinks, each marker keeps its size in points unless
+    that would crowd them (`markers.draw`), and the problems of the drawing are found again."""
+
+    build: _Build
+    mark: int
+    kind: str = "image"
+
+    def resize(self, height: float, current: float, *, cut: bool) -> bool:
+        name, data, _ = self.build.images[self.mark]
+        block = self.build.blocks[cast(int, data["box"])]
+        scale = cast(float, data["scale"]) * height / current
+        _draw_markers(
+            self.build,
+            self.mark,
+            name,
+            cast(Image, block),
+            cast(float, data["width"]) * scale,
+            None,
+            cast(str, data["file"]),
+            cast(int, data["box"]),
+        )
+        data["scale"] = scale
+        return True
+
+
+@dataclass(frozen=True)
+class _ResizableImage:
+    """An image scaled in its shape."""
+
+    build: _Build
+    mark: int
+    kind: str = "image"
+
+    def resize(self, height: float, current: float, *, cut: bool) -> bool:
+        _, data, smallest = self.build.images[self.mark]
+        scale = cast(float, data["scale"]) * height / current
+        if not cut and smallest is not None and smallest * scale < self.build.brand.size("minimum", self.build.medium):
+            return False
+        data["scale"] = scale
+        _check_image_text(self.build, self.mark)
+        return True
 
 
 def _gaps(
     document: engine.Typeset, build: _Build, foot: float, whole: float, empty: Callable[[int], float]
 ) -> list[Problem]:
-    """A problem for each of the report's own figures that moved whole to the next page of `document` and left more
-    than `[page] empty` of `whole` (the most a page holds, in points) empty above `foot`, in the final layout: one
-    `_shrink_figures` could not draw shorter to stay. A table that would leave as much splits instead (`_flow_tables`).
+    """A problem for each of the report's own figures and images that moved whole to the next page of `document` and
+    left more than `[page] empty` of `whole` (the most a page holds, in points) empty above `foot`, in the final
+    layout: one `_shrink_figures` could not draw shorter to stay. A table that would leave as much splits instead
+    (`_flow_tables`).
 
     Returns:
         The problems, each on the page the figure left.
@@ -2004,16 +2300,21 @@ def _gaps(
         cast(list[tuple[int, int]], document.query("query(<tabard-mark>).map(m => (m.value, m.location().page()))"))
     )
     query = "query(<tabard-room>).map(m => (m.value, m.location().page(), m.location().position().y.pt()))"
-    return [
-        Problem(
+
+    def gap(found: dict[str, Any], page: int, room: float) -> Problem:
+        mark, kind = found["mark"], build.resizable[found["mark"]].kind
+        return Problem(
             GAP,
-            f"page {page}, {build.figures[found['figure']][0]}",
-            f"{room:.0f} of {whole:.0f} pt: the figure, {found['height']:.0f} pt with its caption, moved whole to page "
-            f"{pages[found['figure']]}. To fill the page, move the figure later in the text (after the next paragraph) "
-            "or make it shorter; to allow the gap, set the kit's `[page] empty` higher (1 never reports it)",
+            f"page {page}, {build.names[mark]}",
+            f"{room:.0f} of {whole:.0f} pt: the {kind}, {found['height']:.0f} pt with its caption, moved whole to "
+            f"page {pages[mark]}. To fill the page, move the {kind} later in the text (after the next paragraph) or "
+            "make it shorter; to allow the gap, set the kit's `[page] empty` higher (1 never reports it)",
         )
+
+    return [
+        gap(found, page, room)
         for found, page, y in cast(list[tuple[dict[str, Any], int, float]], document.query(query))
-        if page != pages[found["figure"]] and (room := foot - y) > empty(page)
+        if page != pages[found["mark"]] and (room := foot - y) > empty(page)
     ]
 
 
@@ -2091,29 +2392,6 @@ def _framed(svg: str) -> str:
 def _svg_width(svg: str) -> float | None:
     """The width in points of the SVG document `svg` (its `width` attribute), None when it gives none in a length."""
     return points(ElementTree.fromstring(svg).get("width"))  # noqa: S314  (expat caps entity expansion, fetches nothing)
-
-
-def _smallest_text(svg: bytes, width_pt: float) -> float | None:
-    """The smallest text in the SVG document `svg` drawn `width_pt` points wide, in points: each `font-size` attribute
-    in user units, scaled as the document is (its view box, else its width, to `width_pt`). None when it sets none.
-
-    shortcut: reads `font-size` attributes only (not CSS: `style`, `<style>`, the `font` shorthand) and ignores
-    transforms; upgrade when a real image needs it.
-
-    Returns:
-        The size in points.
-    """
-    root = ElementTree.fromstring(svg)  # noqa: S314  (expat caps entity expansion and fetches nothing)
-    view = (root.get("viewBox") or "").replace(",", " ").split()
-    if len(view) == 4:  # a view box is min-x, min-y, width, height
-        units = float(view[2])
-    else:
-        width = points(root.get("width"))
-        if width is None:
-            return None
-        units = width / PX
-    sizes = [size / PX for size in (points(element.get("font-size")) for element in root.iter()) if size is not None]
-    return min(sizes) * width_pt / units if sizes else None
 
 
 # --- joining documents ------------------------------------------------------------------------------------------------

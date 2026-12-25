@@ -5,6 +5,7 @@ carries the brand's modes and only the brand's colours, and user text stays text
 Oracle: html5lib, strict (the WHATWG parsing algorithm; every parse error fails).
 """
 
+import base64
 import csv
 import hashlib
 import io
@@ -18,10 +19,11 @@ from pathlib import Path
 from typing import Any
 
 import altair as alt
+import pdfplumber
 import pytest
 
 import tabard as tb
-from tabard.engine import chart_scripts
+from tabard.engine import chart_scripts, font_characters
 
 SVG = "{http://www.w3.org/2000/svg}"
 
@@ -65,7 +67,7 @@ def a_report(folder: Path, brand: tb.Brand | Path | None = None) -> tb.Report:
     """A report holding every kind of block, two figures that use the same id inside, and two images."""
     (folder / "photo.png").write_bytes(png())
     (folder / "plan.svg").write_text(
-        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><rect width="10" height="10"/></svg>',
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 4"><rect width="10" height="4"/></svg>',
         encoding="utf-8",
     )
     report = tb.Report("Harbour review", subtitle="Tides and berths", author="Harbour office", date="Q3", brand=brand)
@@ -531,3 +533,197 @@ def test_maths_in_a_caption_is_mathml_in_the_page(kind, page, tmp_path):
     assert [math.find(f"{MATH}msup") is not None for math in caption.iter(f"{MATH}math")] == [True]
     assert "$" not in "".join(caption.itertext())
     assert "".join(caption.itertext()).endswith(" in " + ("Fig. 1." if kind == "figure" else "Table 1."))
+
+
+def test_an_ordered_list_starts_at_its_number_and_one_from_one_has_no_start(tmp_path):
+    report = tb.Report("Steps", layout="report-plain")
+    report.add("7. fetch the lines\n8. cast off\n\nThen:\n\n1. hoist the sail")
+    assert report.save(tmp_path / "steps.html") == []
+    page = (tmp_path / "steps.html").read_text(encoding="utf-8")
+    assert page.count('<ol start="7" data-prose><li><p>fetch the lines</p></li><li><p>cast off</p></li></ol>') == 1
+    assert page.count("<ol data-prose><li><p>hoist the sail</p></li></ol>") == 1
+
+
+def band_kit(folder: Path, art: str, color: str, top: str = "") -> tb.Brand:
+    """A made-up kit with both modes and a page layout `banded` whose title, in `color`, and flow sit as `art` (the
+    layout's `[[art]]` tables) says."""
+    files = {
+        "tabard.toml": 'name = "Quay"\n[colors.light]\nprimary = "#1F7A8C"\n[colors.dark]\nprimary = "#7FD1E0"\n'
+        '[layout]\npaths = ["layouts"]\n[[art.page]]\nshape = "rect"\ncolor = "sunken"\nbox = [0, 0, 1, 0.2]\n',
+        "layouts/banded.toml": (
+            'format = 1\nmedium = "page"\ndescription = "The title on a band, the flow under it."\n' + top + art + "\n"
+            '[areas.title]\ntakes = "report"\nshow = ["title"]\nbox = [20, 20, 170, 30]\n'
+            f'color = "{color}"\n'
+            '[areas.body]\ntakes = "flow"\nbox = [20, 70, -20, -20]\n'
+        ),
+    }
+    for name, text in files.items():
+        (folder / name).parent.mkdir(parents=True, exist_ok=True)
+        (folder / name).write_text(text, encoding="utf-8")
+    return tb.Brand.load(folder)
+
+
+def banded_page(tmp_path: Path, page, art: str, color: str, top: str = ""):
+    """A report in layout `banded` of `band_kit` (art `art`, title in `color`), saved as HTML and parsed."""
+    report = tb.Report(
+        "Berth fees for 2027", brand=band_kit(tmp_path / "kit", art, color, top), layout="banded", plain=False
+    )
+    report.add("Hold the inner berths at this year's rates.")
+    assert report.save(tmp_path / "r.html") == []
+    return page(tmp_path / "r.html")
+
+
+BAND = '[[art]]\nshape = "rect"\ncolor = "primary"\nbox = [0, 0, 210, 60]\n'
+
+
+def test_a_title_on_a_band_of_the_layouts_art_sits_in_the_bands_colour_in_each_mode(tmp_path, page):
+    # the title's colour (on-primary) is chosen for the band: the band is on the page, behind the areas it holds, in
+    # the colour role the page defines for each mode
+    saved = banded_page(tmp_path, page, BAND, "on-primary")
+    [band] = saved.having("class", "band")
+    assert "var(--color-primary)" in band.get("style", "")
+    assert [area.get("data-area") for area in band.iter() if area.get("data-area")] == ["title"]
+    brand = tb.Brand.load(tmp_path / "kit")
+    for mode in ("light", "dark"):
+        assert f"--color-primary: {brand.color('primary', mode)}" in saved.css
+
+
+def test_art_that_is_no_band_is_drawn_once_from_the_top_in_each_mode(tmp_path, page):
+    # a circle holds no area: it is decoration, in its box as a share of the paper, in each mode's colour
+    circle = '[[art]]\nshape = "circle"\ncolor = "primary"\nbox = [196, 200, 10, 10]\nopacity = 0.5\n'  # past the flow
+    saved = banded_page(tmp_path, page, circle, "text")
+    assert saved.having("class", "band") == []
+    brand = tb.Brand.load(tmp_path / "kit")
+    for mode in ("light", "dark"):
+        [layer] = [one for one in saved.having("class", f"for-{mode}") if "once" in (one.get("class") or "").split()]
+        [piece] = list(layer)
+        style = dict(part.split(": ", 1) for part in (piece.get("style") or "").split("; ") if part)
+        assert style["background-color"].upper() == brand.color("primary", mode).upper()
+        assert style["opacity"] == "0.5"
+        assert style["border-radius"] == "50%"
+        assert [float(style[name].rstrip("%")) for name in ("left", "top", "width", "height")] == pytest.approx(
+            [100 * 196 / 210, 100 * 200 / 297, 100 * 10 / 210, 100 * 10 / 297], abs=0.001
+        )
+
+
+@pytest.mark.parametrize(
+    ("top", "layers"),
+    [
+        pytest.param("", 1, id="a layout takes the kit's page art, once for each mode"),
+        pytest.param("kit-art = false\n", 0, id="kit-art = false: none of the kit's art under the page"),
+    ],
+)
+def test_the_kits_page_art_is_drawn_unless_the_first_pages_layout_has_none(top, layers, tmp_path, page):
+    saved = banded_page(tmp_path, page, BAND, "on-primary", top)
+    kits = [one for one in saved.having("class", "art") if "once" not in (one.get("class") or "").split()]
+    assert len(kits) == 2 * layers
+
+
+def test_a_band_below_full_opacity_is_the_mix_of_its_colour_and_the_pages_ground(tmp_path, page):
+    thin = BAND.replace("box = [0, 0, 210, 60]", "opacity = 0.97\nbox = [0, 0, 210, 60]")
+    [band] = banded_page(tmp_path, page, thin, "on-primary").having("class", "band")
+    assert (
+        band.get("style") == "background-color: color-mix(in srgb, var(--color-primary) 97%, var(--color-background))"
+    )
+
+
+WORDMARK = (
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 80 12" width="80" height="12">'
+    '<text x="0" y="10" font-family="Lexend" font-size="10">Zqxjk</text></svg>'
+)
+
+
+def carried_letters(svg: str, family: str) -> set[str]:
+    """The letters of the font `family` that the SVG picture `svg` carries, in its `@font-face`."""
+    root = ElementTree.fromstring(svg)  # noqa: S314  (our own output)
+    [faces] = root.iter(f"{SVG}style")
+    [font] = re.findall(rf'font-family: "{family}"; src: url\(data:font/woff2;base64,([^)]+)\)', faces.text or "")
+    return set(font_characters(base64.b64decode(font)))
+
+
+def img_picture(page_source: str) -> str:
+    """The one SVG picture (`<img>`) of the page, decoded."""
+    [data] = re.findall(r'<img [^>]*src="data:image/svg\+xml;base64,([^"]+)"', page_source)
+    return base64.b64decode(data).decode()
+
+
+def test_the_text_of_a_logo_svg_carries_the_kit_font_it_is_set_in(tmp_path, page, light_only_kit):
+    """Brands.md: text in a logo SVG is set in the kit's fonts. A logo is an `<img>`, which cannot reach the page's
+    `@font-face`, so the picture carries the font itself, cut down to the letters it needs."""
+    kit = light_only_kit(
+        tmp_path / "kit",
+        '\n[logos]\nmark = "logos/mark.svg"\n\n[page]\nlogo = "top-left"\ntitle = "plain"\n',
+        **{"logos/mark.svg": WORDMARK},
+    )
+    report = tb.Report("Ships", brand=kit)
+    report.add("Words of the report.")
+    assert report.save(tmp_path / "r.html") == []
+    assert set("Zqxjk") <= carried_letters(img_picture(page(tmp_path / "r.html").source), "Lexend")
+
+
+def test_the_text_of_an_svg_image_carries_the_kit_font_it_is_set_in(tmp_path, page, light_only_kit):
+    """An image is an `<img>` too: it cannot reach the page's `@font-face`, so the picture carries the font."""
+    picture = tmp_path / "word.svg"
+    picture.write_text(WORDMARK, encoding="utf-8")
+    report = tb.Report("Ships", brand=light_only_kit(tmp_path / "kit"))
+    report.add(tb.image(picture, alt="A word", caption="A picture"))
+    assert report.save(tmp_path / "r.html") == []
+    assert set("Zqxjk") <= carried_letters(img_picture(page(tmp_path / "r.html").source), "Lexend")
+
+
+def test_the_text_of_kit_art_carries_the_kit_font_it_is_set_in(tmp_path, page, light_only_kit):
+    """Art is a CSS background, an image too: the sheet holds each SVG piece, which carries the font."""
+    kit = light_only_kit(
+        tmp_path / "kit",
+        '\n[page]\ntitle = "cover"\n\n[[art.cover]]\nasset = "art/word.svg"\nbox = [0, 0, 1, 0.2]\n',
+        **{"art/word.svg": WORDMARK},
+    )
+    report = tb.Report("Ships", brand=kit)
+    report.add("Words of the report.")
+    assert report.save(tmp_path / "r.html") == []
+    [sheet] = re.findall(
+        r'class="art for-light"[^>]*url\(data:image/svg\+xml;base64,([^)]+)\)', page(tmp_path / "r.html").source
+    )
+    [piece] = ElementTree.fromstring(base64.b64decode(sheet)).iter(f"{SVG}image")  # noqa: S314  (our own output)
+    drawn = base64.b64decode((piece.get("href") or "").removeprefix("data:image/svg+xml;base64,")).decode()
+    assert set("Zqxjk") <= carried_letters(drawn, "Lexend")
+
+
+def test_the_text_of_an_svg_image_with_markers_is_set_in_the_page_font_it_carries(tmp_path, page, light_only_kit):
+    """With markers the image is drawn inline, so its text is the page's: the page's fonts must hold its letters."""
+    picture = tmp_path / "word.svg"
+    picture.write_text(WORDMARK, encoding="utf-8")
+    report = tb.Report("Ships", brand=light_only_kit(tmp_path / "kit"))
+    report.add(tb.image(picture, alt="A word", markers=[tb.marker(x=0.5, y=0.5, label="1", note="Middle")]))
+    assert report.save(tmp_path / "r.html") == []
+    saved = page(tmp_path / "r.html")
+    assert ["".join(text.itertext()) for text in saved.all(f"{SVG}text") if "Zqxjk" in "".join(text.itertext())] == [
+        "Zqxjk"
+    ]
+    fonts = re.findall(r"url\(data:font/woff2;base64,([^)]+)\)", saved.css)
+    assert set("Zqxjk") <= set().union(*(set(font_characters(base64.b64decode(font))) for font in fonts))
+
+
+def test_running_text_at_the_top_of_the_page_is_no_wider_than_the_measure_and_blocks_are_not_narrowed(tmp_path, page):
+    """`--prose` (points; its max-width scales with the reader's text size) is the width the PDF sets running text in;
+    only the report's own paragraphs, headings, lists and quotes carry it, not a note's, a card's or a table's."""
+    widths = {}
+    for measure in (45, 70):
+        brand = tb.Brand.load().replace({"page": {"measure": measure}})
+        report = tb.Report("Measure", brand=brand, title_block="plain")
+        report.add(
+            "## Heading", "A paragraph of words. " * 120, "- one\n- two", "> quoted",
+            tb.note("In a note.", title="Note"), tb.table([{"a": 1}]),
+        )  # fmt: skip
+        assert report.save(tmp_path / f"{measure}.html", tmp_path / f"{measure}.pdf") == []
+        source = (tmp_path / f"{measure}.html").read_text(encoding="utf-8")
+        widths[measure] = float(re.search(r"--prose: ([\d.]+);", source)[1])  # type: ignore[index]
+        with pdfplumber.open(tmp_path / f"{measure}.pdf") as pdf:
+            lines = pdf.pages[0].extract_text_lines()
+        left = min(line["x0"] for line in lines if line["text"].startswith("A paragraph"))
+        assert widths[measure] == pytest.approx(pdf.pages[0].width - 2 * left, abs=4)
+        saved = page(tmp_path / f"{measure}.html")
+        marked = [element for element in saved.root.iter() if "data-prose" in element.attrib]
+        assert [element.tag for element in marked] == ["h2", "p", "ul", "blockquote"]
+        assert all("data-prose" not in str(element.attrib) for element in saved.all("aside"))
+    assert widths[45] / widths[70] == pytest.approx(45 / 70, rel=0.05)

@@ -133,6 +133,7 @@ nav:
       - Download: guides/diagrams-export.md
       - PDF, PNG and Office: guides/diagrams-static.md
   - Office output: guides/office.md
+  - Showcase scripts: guides/showcase.md
   - For AI agents: guides/ai-agents.md
   - Command line: guides/cli.md
   - Checking output: guides/checking.md

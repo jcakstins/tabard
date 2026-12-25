@@ -149,6 +149,38 @@ def test_every_word_and_note_is_in_the_page(saved):
     assert [words for words in WORDS if words not in text] == []
 
 
+CONTROLS = [
+    pytest.param("first", "First slide", "Home", "Home", id="first"),
+    pytest.param("previous", "Previous slide", "\u2190", "ArrowLeft", id="previous"),
+    pytest.param("next", "Next slide", "\u2192", "ArrowRight", id="next"),
+    pytest.param("overview", "All slides", "O", "O", id="overview"),
+    pytest.param("notes", "Speaker notes", "N", "N", id="notes"),
+    pytest.param("mode", "Dark mode", "D", "D", id="mode"),
+    pytest.param("full", "Full screen", "F", "F", id="full"),
+]
+
+
+@pytest.mark.parametrize(("action", "name", "shown", "key"), CONTROLS)
+def test_a_control_is_an_icon_named_for_screen_readers_with_its_key_in_its_tooltip(action, name, shown, key, saved):
+    [button] = [each for each in saved.all("button") if each.get("data-action") == action]
+    assert button.get("aria-label") == name
+    assert button.get("title") == f"{name} ({shown})"
+    assert button.get("aria-keyshortcuts") == key
+    assert len(list(button.iter(f"{SVG}svg"))) == 1
+    assert saved.text(button) == ""  # an icon, no words
+
+
+def test_the_slide_number_is_the_only_text_of_the_bar(saved):
+    [bar] = saved.having("class", "controls")
+    assert saved.text(bar) == f"1 / {SLIDES}"
+
+
+def test_the_overview_has_one_named_button_for_each_slide(saved):
+    names = [button.get("aria-label") for button in saved.having("class", "pick")]
+    assert names[:3] == ["Slide 1: The winter plan", "Slide 2: Where we stand", "Slide 3: Pilot hours are back to plan"]
+    assert len(names) == SLIDES
+
+
 def test_the_drawings_are_hidden_from_readers_who_get_the_text_copy(saved):
     frames = saved.having("class", "frame")
     assert len(frames) == SLIDES

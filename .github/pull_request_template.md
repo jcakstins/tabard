@@ -6,4 +6,3 @@
 
 - [ ] `uv run poe check` passes on this branch
 - [ ] A test fails without the change and passes with it (for a fix)
-- [ ] CHANGELOG.md updated if the change is user-visible

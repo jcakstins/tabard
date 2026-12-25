@@ -60,18 +60,20 @@ print(paper.save("paper.pdf", "paper.png", "paper.html", "paper.docx") or "no pr
   equations` (inline, display, matrix, cases and aligned maths, with `@eq:` references).
 - A fraction takes one term each side of `/`: a numerator or denominator of more than one term needs brackets,
   `(sigma_i (0)) / E_i`. `sigma_i (0) / E_i` divides only the `(0)`, and `sigma_i(0) / E_i` puts `(0)` in the subscript.
-- `citation_style=` is `ieee` (the default), `apa`, `chicago-author-date`, `elsevier-harvard`, `elsevier-with-titles`, or the
-  path of a `.csl` file. An unknown key, label or style raises at once and names the allowed values.
+- `citation_style=` is `ieee` (the default), `apa`, `chicago-author-date`, `elsevier-harvard`, `elsevier-with-titles`, `vancouver`, `vancouver-superscript`, `ama`
+  (or `american-medical-association`), or the path of a `.csl` file. An unknown key, label or style raises at once and names the allowed values.
 - A label starts with its kind: `eq:` (`tb.equation`), `fig:` (`tb.figure`, `tb.image`), `tbl:` (`tb.table`). No label, no
   number. Numbers count per kind in document order; a captioned figure or table reads "Figure 1. ..." and "Table 1. ...".
 - Equations are pictures in Word and PowerPoint (the source is the alt text), MathML in HTML. Inline maths in a `.pptx` is shown
   as its source and reported as a problem. The font is the kit's `math` role (STIX Two Math in the built-in theme).
-- Citations and references only work in a `tb.Report`; a `tb.Deck` or `tb.Document` raises `InvalidError`.
+- Citations and references work in a `tb.Report` and a `tb.Deck` (`tb.Deck(..., bibliography=...)`; not in a title or notes); a `tb.Document` raises `InvalidError`.
 - Two columns, as a journal: `tb.Report(..., title_block="plain", columns=2)`. The title block and `r.summary(...)` (the
   abstract) span the page; a figure, table, image or equation fits its column, and `wide=True` on `tb.figure`, `tb.image`,
   `tb.table` or `tb.equation` spans both (a journal's "figure*"), placed at the top or foot of a page. A table too wide
   for a column, or an equation too long for one, is a problem: make it `wide`. In Word the columns are sections, in HTML CSS
   columns on a wide screen and one on a phone; a deck has none.
+- An IEEE Transactions page: `tb.Report(..., brand="journal-ieee", bibliography=..., section_numbers=True)` (US Letter, 10 pt, two
+  columns of 3.5 in, `[1]` citations; `examples/showcase/journal-paper.py`). No other journal is built in.
 - Footnotes: `Text.[^1]` in a string and `[^1]: the note` in the same string (a mark with no definition stays text; a note is
   paragraphs only, with maths, citations and `@` references in it). PDF sets it at the page foot, Word has real footnotes, HTML
   a list at the end with links back; a deck or document raises `InvalidError`.

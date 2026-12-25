@@ -15,7 +15,7 @@ from collections.abc import Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, replace
 from pathlib import Path
 from types import MappingProxyType
-from typing import Literal, Self, get_args
+from typing import Literal, Self, cast, get_args
 
 from . import engine
 from .charts import Chart, as_figure
@@ -24,6 +24,7 @@ from .errors import InvalidError, MathError, unknown
 from .layouts import Layout
 
 __all__ = [
+    "ENTRY_HANG",
     "MARKERS",
     "Block",
     "Caption",
@@ -38,6 +39,7 @@ __all__ = [
     "Heading",
     "Image",
     "ListBlock",
+    "Marker",
     "Metric",
     "Metrics",
     "Note",
@@ -67,6 +69,7 @@ __all__ = [
     "lines",
     "markdown",
     "markdown_parts",
+    "marker",
     "math_in",
     "metric",
     "metrics",
@@ -97,6 +100,9 @@ NUMBER = re.compile(rf"{_SIGN}?{_CURRENCY}?\s?{_SIGN}?\d[\d,.\s]*[kKmM]?%?\s?{_C
 """A table cell that is a number (a sign, a currency sign before or after, digits with separators, a k or m, a percent
 sign): a column of them aligns right, so its digits line up."""
 POINTS_PER_MM = 72 / 25.4
+ENTRY_HANG = 2.5
+"""The width, in ems of an entry's text, that the lines after the first of a hanging reference-list entry with no number
+(an author-date style, with `[references] hanging`) start in. A numbered entry's own column is `Paragraph.column`."""
 MARKERS = ("\u2022", "\u2013", "\u00b7")
 """The marker of a bullet at each depth of nesting, cycling: a bullet, an en dash, a middle dot. Every kit's text font
 draws them (Latin-1 and Windows-1252 hold all three; Typst's own second marker, \u2023, is in neither). A list's marker
@@ -185,9 +191,15 @@ class Run:
 
 @dataclass(frozen=True)
 class Paragraph:
-    """A paragraph of runs."""
+    """A paragraph of runs. `entry` marks an entry of the reference list: its number or label (`[1]`; empty when the
+    style has none), which the writers set in `[references]`'s look, `runs` being the entry's text; None for any other
+    paragraph. `column` is a numbered entry's label column, in ems of the entry's text: as wide as the widest number of
+    its list and a gap, so every entry's text starts at one place and its later lines start there too; 0 for an entry
+    with no number and for any other paragraph."""
 
     runs: tuple[Run, ...]
+    entry: tuple[Run, ...] | None = None  # noqa: V107
+    column: float = 0.0  # noqa: V107
 
 
 @dataclass(frozen=True)
@@ -201,10 +213,12 @@ class Heading:
 
 @dataclass(frozen=True)
 class ListBlock:
-    """A bulleted or numbered list; each item is a sequence of prose (paragraphs, nested lists, ...)."""
+    """A bulleted or numbered list; each item is a sequence of prose (paragraphs, nested lists, ...). A numbered list
+    counts from `start` (`7. a` gives 7, 8, ...); a bulleted one has no use for it."""
 
     ordered: bool  # noqa: V107
     items: "tuple[tuple[Prose, ...], ...]"
+    start: int = 1  # noqa: V107
 
 
 @dataclass(frozen=True)
@@ -229,6 +243,10 @@ class Rule:
 
 
 Prose = Paragraph | Heading | ListBlock | Quote | CodeBlock | Rule
+
+RUNNING = (Paragraph, Heading, ListBlock, Quote)
+"""The prose a `[page] measure` narrows when it stands in a report's text: running text. Code and rules, like every
+other block, keep the text's whole width. Every writer asks this one question."""
 
 
 @dataclass(frozen=True)
@@ -326,7 +344,9 @@ def _prose(node: engine.MdNode) -> Prose:
         case "heading":
             return Heading(int(node.attrs["level"]), _runs(node.children), _optional(node, "id"))
         case "list":
-            return ListBlock(bool(node.attrs["ordered"]), tuple(_content(item.children) for item in node.children))
+            ordered = bool(node.attrs["ordered"])
+            items = tuple(_content(item.children) for item in node.children)
+            return ListBlock(ordered, items, int(node.attrs["start"]) if ordered else 1)
         case "quote":
             return Quote(_content(node.children))
         case "code_block":
@@ -472,7 +492,8 @@ def _cited(part: str) -> tuple[str, str | None]:
 
 @dataclass(frozen=True)
 class Note:
-    """A note set apart from the text: `kind` says what it is (info, success, warning, danger)."""
+    """A note set apart from the text: `kind` says what it is (info, success, warning, danger). Make one with
+    `tb.note`; this type is for annotations."""
 
     body: Text  # noqa: V107
     kind: str = "info"
@@ -501,7 +522,8 @@ def note(text: str, kind: str = "info", title: str | None = None) -> Note:
 
 @dataclass(frozen=True)
 class Metric:
-    """One number worth seeing at a glance: its `value` as shown, what it measures, and how it changed."""
+    """One number worth seeing at a glance: its `value` as shown, what it measures, and how it changed. Make one with
+    `tb.metric`; this type is for annotations."""
 
     value: str
     label: str
@@ -524,7 +546,7 @@ def metric(value: str, label: str, change: str | None = None) -> Metric:
 
 @dataclass(frozen=True)
 class Metrics:
-    """A row of metrics."""
+    """A row of metrics. Make one with `tb.metrics`; this type is for annotations."""
 
     items: tuple[Metric, ...]
 
@@ -551,7 +573,7 @@ def metrics(*items: Metric) -> Metrics:
 
 @dataclass(frozen=True)
 class Card:
-    """A titled box of text, one of a few side by side."""
+    """A titled box of text, one of a few side by side. Make one with `tb.card`; this type is for annotations."""
 
     title: str
     body: Text  # noqa: V107
@@ -573,7 +595,8 @@ def card(title: str, text: str) -> Card:
 
 @dataclass(frozen=True)
 class Table:
-    """A table: column names, rows of cell text (each as long as `columns`), and an optional caption."""
+    """A table: column names, rows of cell text (each as long as `columns`), and an optional caption. Make one with
+    `tb.table`; this type is for annotations."""
 
     columns: tuple[str, ...]
     rows: tuple[tuple[str, ...], ...]
@@ -597,7 +620,8 @@ Tone = Literal["accent", "muted", "success", "warning", "danger"]
 
 class Cell(str):
     """A table cell's text with a tone, a strength and, for a Markdown cell, its runs: a `str`, so it reads, sorts and
-    aligns as its text (a Markdown cell's, without the marks)."""
+    aligns as its text (a Markdown cell's, without the marks). Make one with `tb.cell`; this type is for
+    annotations."""
 
     tone: Tone | None
     strong: bool
@@ -737,9 +761,17 @@ def _keys(row: object) -> object:
     return sorted(row) if isinstance(row, Mapping) else row
 
 
+Place = Literal["here", "auto", "top", "bottom"]
+"""Where a paged report puts a figure: `here`, in the text where it is written, moving whole to the next page when it
+misses the foot of its page; `top` or `bottom`, a float at that edge of the page it lands on; `auto`, a float at
+whichever edge is nearer where it is written. A float that does not fit its page moves to the next, and the text after
+it fills the room it left."""
+
+
 @dataclass(frozen=True)
 class FigureBlock:
-    """A figure placed in a document, with an optional caption."""
+    """A figure placed in a document, with an optional caption. Make one with `tb.figure`; this type is for
+    annotations."""
 
     source: Figure
     caption: str | None = None
@@ -747,10 +779,17 @@ class FigureBlock:
     """Its label (`fig:mesh`), which numbers it and lets the text refer to it; None: not numbered."""
     wide: bool = False
     """True: it spans every column of a report set in columns."""
+    place: Place = "here"
+    """Where a paged report puts it: in the text (`here`), or as a float (`auto`, `top`, `bottom`)."""
 
 
 def figure(
-    source: "Figure | Chart", *, caption: str | None = None, label: str | None = None, wide: bool = False
+    source: "Figure | Chart",
+    *,
+    caption: str | None = None,
+    label: str | None = None,
+    wide: bool = False,
+    place: Place = "here",
 ) -> FigureBlock:
     """A figure, with an optional caption: a chart (an Altair chart, a Vega-Lite spec as a dict, a matplotlib or
     seaborn figure), a `Diagram`, or anything with `draw(brand, mode, medium, width_pt, height_pt=None)`, which the
@@ -758,7 +797,13 @@ def figure(
     A caption reads `$..$` as inline maths and `@fig:name` as a reference, as a paragraph does (no other Markdown). A
     `label="fig:mesh"` numbers the figure (its caption starts "Figure 1.") and lets the text refer to it as
     `@fig:mesh`. `wide=True` makes it span every column of a report set in columns (`Report(columns=2)`), as a
-    journal's wide figure; in one column it changes nothing.
+    journal's wide figure; in one column it changes nothing. `place` is where a paged report (PDF, PNG, SVG) puts it:
+    `"here"` (the default) in the text where it is written, moved whole to the next page when it misses the foot of
+    its page, drawn shorter to stay where its text allows (the brand's `[page] figure-shrink`); `"top"`, `"bottom"` or
+    `"auto"` (the nearer edge) as a float at that edge of the page it lands on, like a journal's figure: when it does
+    not fit the page it would land on, it moves to the next and the text after it fills the room it left. A float is
+    drawn at its natural height, never shorter. A `wide` figure in columns is always a float, at the edge `place`
+    names, `auto` for `"here"`. HTML and Word output keep every figure in the text.
 
     >>> import altair as alt
     >>> rows = [{"region": "North", "orders": 120}, {"region": "South", "orders": 95}]
@@ -770,9 +815,12 @@ def figure(
 
     Raises:
         TypeError: `source` cannot draw itself.
-        InvalidError: a chart reads its data from a URL; a `label` that is not `fig:` and a name.
+        InvalidError: a chart reads its data from a URL; a `label` that is not `fig:` and a name; a `place` that is
+            none of the four.
         MathError: a `$..$` in the caption that is not maths tabard draws.
     """
+    if place not in get_args(Place):
+        raise InvalidError(unknown("place", place, get_args(Place)))
     drawn = _figure(source, caption)
     if drawn is None:
         raise TypeError(
@@ -780,7 +828,7 @@ def figure(
             "matplotlib figure, a Diagram or anything with draw(brand, mode, medium, width_pt, height_pt=None), not "
             f"{type(source).__name__}; for rows of values use table(rows), for an image file use image(path, alt=...)"
         )
-    return FigureBlock(drawn, captioned(caption), _label(label, "fig"), wide)
+    return FigureBlock(drawn, captioned(caption), _label(label, "fig"), wide, place)
 
 
 def _figure(source: object, caption: str | None = None) -> Figure | None:
@@ -795,8 +843,63 @@ def _figure(source: object, caption: str | None = None) -> Figure | None:
 
 
 @dataclass(frozen=True)
+class Marker:
+    """A numbered callout on an image: where it sits (`x` across and `y` down, each a share of the image from 0 to 1),
+    the short `label` in its circle and the `note` that says what it points at. With a `target`, the circle sits at
+    (`x`, `y`) and a leader line runs from it to that point of the image."""
+
+    x: float
+    y: float
+    label: str
+    note: str
+    target: tuple[float, float] | None = None
+
+
+MARKER_LABEL = 3
+"""The most characters a marker's label holds: it sits in a circle a little taller than the text."""
+
+
+def marker(*, x: float, y: float, label: str, note: str, target: tuple[float, float] | None = None) -> Marker:
+    """A numbered callout for `image(..., markers=[...])`: a circle holding `label` (up to three characters, usually its
+    number) at (`x`, `y`), shares of the image's width and height (0 is its left or top edge, 1 the right or bottom).
+    `note` says what it points at: the legend under the image lists it, and an HTML page shows it as a tooltip. With
+    `target=(x, y)` the circle sits where there is room and a leader line, as the kit's `[marker]` says, runs from it
+    to the point it names.
+
+    >>> trachea = marker(x=0.42, y=0.30, label="1", note="Trachea")
+    >>> carina = marker(x=0.10, y=0.10, label="2", note="Carina", target=(0.48, 0.42))
+
+    Returns:
+        The marker, to give to `image`.
+
+    Raises:
+        TypeError: a position is not a number, or `label` or `note` is not text.
+        InvalidError: a position outside 0 to 1, or a blank or longer than three characters `label`, or a blank `note`;
+            the error names the marker by its label.
+    """
+    name = f"marker {label!r}" if isinstance(label, str) and label.strip() else "marker"
+    if target is not None and len(target) != 2:
+        raise TypeError(f"{name}: target is an (x, y) pair of shares of the image, not {target!r}")
+    shares = (("x", x), ("y", y), *((f"target {side}", at) for side, at in zip("xy", target or (), strict=False)))
+    for argument, value in shares:
+        if isinstance(value, bool) or not isinstance(value, int | float):
+            raise TypeError(f"{name}: {argument} is a share of the image from 0 to 1, not {value!r}")
+        if not 0 <= value <= 1:
+            raise InvalidError(f"{name}: {argument} is {value}, outside 0 to 1 (a share of the image)")
+    if len(words("label", label).strip()) > MARKER_LABEL:
+        raise InvalidError(f"{name}: label {label!r} is longer than {MARKER_LABEL} characters; it sits in a circle")
+    return Marker(
+        float(x),
+        float(y),
+        label.strip(),
+        words("note", note),
+        None if target is None else (float(target[0]), float(target[1])),
+    )
+
+
+@dataclass(frozen=True)
 class Image:
-    """An image file with the text that stands in for it."""
+    """An image file with the text that stands in for it. Make one with `tb.image`; this type is for annotations."""
 
     path: Path
     alt: str
@@ -805,23 +908,40 @@ class Image:
     """Its label (`fig:quay`), which numbers it and lets the text refer to it; None: not numbered."""
     wide: bool = False
     """True: it spans every column of a report set in columns."""
+    markers: "tuple[Marker, ...]" = ()
+    """Its numbered callouts, in the order of its legend."""
 
 
 def image(
-    path: str | Path, *, alt: str, caption: str | None = None, label: str | None = None, wide: bool = False
+    path: str | Path,
+    *,
+    alt: str,
+    caption: str | None = None,
+    label: str | None = None,
+    wide: bool = False,
+    markers: "Iterable[Marker]" = (),
 ) -> Image:
     """An image file (PNG, JPEG or SVG), drawn as wide as the place it lands in. `alt` says what it shows, for
     readers who cannot see it; it is required. A `label="fig:quay"` numbers it as `figure` does; `wide=True`
-    spans every column of a report set in columns.
+    spans every column of a report set in columns. `markers` (from `marker`) draw numbered circles on it in the kit's
+    `[marker]` look, with a legend of their labels and notes under the caption; an HTML page shows each note as a
+    tooltip. In an image area of a slide or a page the markers show without a legend (an area has no caption). Markers
+    that would overlap at the size the picture is drawn are drawn smaller, down to the brand's `minimum` type size;
+    markers that still touch there are a problem `lint()` and `save()` report, naming them. Text in
+    an SVG is set in the brand's fonts (a browser shows it in them too); text in another family is a problem `lint()`
+    and `save()` report.
 
     >>> photo = image("photos/quay.jpg", alt="The north quay at low tide", caption="North quay")  # doctest: +SKIP
+    >>> pins = [marker(x=0.42, y=0.3, label="1", note="Trachea")]
+    >>> scan = image("scan.png", alt="A chest X-ray", markers=pins)  # doctest: +SKIP
 
     Returns:
         The image block, to add to a document.
 
     Raises:
+        TypeError: an item of `markers` is not a marker.
         InvalidError: no such file, a kind of file other than those, blank `alt`, or a `label` that is not `fig:` and
-            a name.
+            a name; two markers with one label.
         MathError: a `$..$` in the caption that is not maths tabard draws.
     """
     file = Path(path)
@@ -829,12 +949,20 @@ def image(
         raise InvalidError(unknown("image suffix", file.suffix, IMAGE_SUFFIXES))
     if not file.is_file():
         raise InvalidError(f"image: no file at {file}")
-    return Image(file, words("alt", alt), captioned(caption), _label(label, "fig"), wide)
+    placed = tuple(markers)
+    for item in placed:
+        if not isinstance(item, Marker):
+            raise TypeError(f"markers takes markers made by marker(), not {type(item).__name__}: {item!r}")
+    labels = [item.label for item in placed]
+    for each in dict.fromkeys(labels):
+        if labels.count(each) > 1:
+            raise InvalidError(f"markers: more than one marker is labelled {each!r}; the legend needs each its own")
+    return Image(file, words("alt", alt), captioned(caption), _label(label, "fig"), wide, placed)
 
 
 @dataclass(frozen=True)
 class Columns:
-    """Blocks side by side, one per column."""
+    """Blocks side by side, one per column. Make one with `tb.columns`; this type is for annotations."""
 
     items: "tuple[Block, ...]"
     shares: tuple[float, ...] | None = None
@@ -866,7 +994,8 @@ def columns(*items: "Block | Figure | Chart | str") -> Columns:
 @dataclass(frozen=True)
 class Equation:
     """A display equation, on a line of its own: `source` in Typst math syntax, `label` its label (`eq:vm`) when it is
-    numbered, `number` which one it is (set when a report numbers its equations)."""
+    numbered, `number` which one it is (set when a report numbers its equations). Make one with `tb.equation`; this
+    type is for annotations."""
 
     source: str
     label: str | None = None
@@ -915,14 +1044,16 @@ def equation(source: str, *, label: str | None = None, wide: bool = False) -> Eq
 
 @dataclass(frozen=True)
 class References:
-    """The bibliography of what a report cites, as its citation style sets it, under `heading`."""
+    """The bibliography of what a report cites, as its citation style sets it, under `heading`. Make one with
+    `tb.references`; this type is for annotations."""
 
     heading: str | None
 
 
 def references(*, heading: str | None = "References") -> References:
     """The bibliography of what the report cites, in its citation style (`Report(..., bibliography=...,
-    citation_style=...)`): add it where the list belongs, after the text. Only what is cited appears.
+    citation_style=...)`): add it where the list belongs, after the text. Only what is cited appears. A kit's
+    `[references]` sets the entries' size, the colour of their number and a hanging indent.
 
     >>> bibliography = references()
 
@@ -948,7 +1079,8 @@ def _label(label: str | None, kind: str) -> str | None:
 
 @dataclass(frozen=True)
 class PageBreak:
-    """The end of a report's page: what follows starts the next."""
+    """The end of a report's page: what follows starts the next. Make one with `tb.page_break`; this type is for
+    annotations."""
 
 
 def page_break() -> PageBreak:
@@ -1055,7 +1187,8 @@ def shown(block: "Block | Prose", *, depth: int = 0) -> Iterator[str]:
     parts: Sequence[Block | Prose] = ()
     match block:
         case Paragraph() | Heading():
-            own = ("".join(run.text for run in block.runs),)
+            label = block.entry or () if isinstance(block, Paragraph) else ()
+            own = ("".join(run.text for run in (*label, *block.runs)),)
             parts = [paragraph for run in block.runs if run.footnote for paragraph in run.footnote.body]
         case CodeBlock():
             own = (block.code,)
@@ -1177,6 +1310,20 @@ class Slide:
         """Every block on the slide, in its areas' order: the text of text areas and deck facts, images, metrics, a
         body's items."""
         return tuple(block for filling in self.areas.values() for block in _blocks(filling))
+
+    def rewritten(self, blocks: Iterable[Block]) -> "Slide":
+        """The slide with `blocks` in place of its own, taken in the order `blocks` lists them (one for each).
+
+        Returns:
+            The slide, its title, layout and notes as they were.
+        """
+        later = iter(blocks)
+        areas: dict[str, Filling] = {}
+        for name, filling in self.areas.items():
+            areas[name] = (
+                tuple(next(later) for _ in filling) if isinstance(filling, tuple) else cast(Filling, next(later))
+            )
+        return replace(self, areas=MappingProxyType(areas))
 
 
 def _blocks(filling: Filling) -> tuple[Block, ...]:

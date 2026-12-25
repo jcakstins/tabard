@@ -14,6 +14,7 @@ what the extras `charts`, `diagrams` and `mermaid` install).
     inline_maths(text)                    -> ((is_maths, text), ...)
     picture(svg, fonts, ppi)              -> Picture: .svg (its text as outlines), .png (drawn from it)
     ink(svg)                              -> (left, top, right, bottom): where the SVG's ink is, as shares of its size
+    svg_texts(svg, fonts)                 -> SvgTexts: each text the SVG draws, its families, sizes and extent
     gif(frames, delays_ms, fonts, ppi)    -> an animated GIF of SVG frames, looping
     typeset(entry, files, fonts)          -> Typeset: .pages, .warnings, .pdf(), .png(ppi), .svg(), .query(expr)
     measure([(text, family, size_pt, weight), ...], fonts) -> [(width_pt, height_pt), ...]
@@ -60,6 +61,9 @@ __all__ = [
     "Picture",
     "Piece",
     "Rendered",
+    "SvgSpan",
+    "SvgText",
+    "SvgTexts",
     "Typeset",
     "bibliography_keys",
     "chart_scripts",
@@ -80,6 +84,7 @@ __all__ = [
     "parse_markdown",
     "picture",
     "render_chart",
+    "svg_texts",
     "typeset",
     "uncovered",
     "web_font",
@@ -152,6 +157,57 @@ def ink(svg: str) -> tuple[float, float, float, float]:
     return left, top, right, bottom
 
 
+@dataclass(frozen=True)
+class SvgSpan:
+    """A run of one look in a text of an SVG."""
+
+    families: tuple[str, ...]
+    """The `font-family` list, each name as written (a generic family by its CSS name)."""
+    size: float
+    """The size it is drawn at, in the units of the SVG's size: its font size scaled by every transform above it and
+    by the view box."""
+
+
+@dataclass(frozen=True)
+class SvgText:
+    """A text of an SVG as it is drawn."""
+
+    text: str
+    spans: tuple[SvgSpan, ...]
+    left: float
+    """Where its ink starts, from the left of the SVG's size."""
+    right: float
+    """Where its ink ends."""
+
+
+@dataclass(frozen=True)
+class SvgTexts:
+    """The texts of an SVG as it is drawn."""
+
+    width: float
+    """The SVG's width, in the units the texts' sizes and extents are in."""
+    texts: tuple[SvgText, ...]
+
+
+def svg_texts(svg: str, fonts: Sequence[Path]) -> SvgTexts:
+    """The texts `svg` draws, with the size, the font family and the place of each as the SVG's CSS and transforms give
+    them (an attribute, a `style` attribute, a `<style>` rule, inherited from a group; 12 user units where nothing
+    sets a size), laid out in `fonts` only (a family not among them falls back to the first). An `InvalidError` says
+    why an SVG cannot be read; a `FontError` names a font file that cannot be read.
+
+    Returns:
+        The SVG's width and its texts.
+    """
+    width, texts = _core.svg_texts(svg, list(fonts))
+    return SvgTexts(
+        width,
+        tuple(
+            SvgText(text, tuple(SvgSpan(tuple(families), size) for families, size in spans), left, right)
+            for text, spans, left, right in texts
+        ),
+    )
+
+
 def picture(svg: str, fonts: Sequence[Path], ppi: float) -> Picture:
     """`svg` with its text set in `fonts` only (a family not among them falls back to the first) and turned to
     outlines, and drawn as a PNG at `ppi` pixels per inch of its own size (above 0, at most 1200); nothing outside `svg`
@@ -190,10 +246,10 @@ def preview(pdf: bytes, ppi: float) -> list[bytes]:
 class MdNode:
     """One node of parsed Markdown.
 
-    Kinds, with their `attrs`: `paragraph`, `heading` (`level`; `id` when written `{#id}`), `list` (`ordered`), `item`,
-    `strong`, `emphasis`, `code`, `math` (Typst math source), `code_block` (`lang` when the fence names one), `link`
-    (`url`), `text`, `line_break`, `quote`, `rule`. `text` holds the literal text of `text`, `code`, `math` and
-    `code_block`; containers have `children`.
+    Kinds, with their `attrs`: `paragraph`, `heading` (`level`; `id` when written `{#id}`), `list` (`ordered`; `start`,
+    the number of its first item, when ordered), `item`, `strong`, `emphasis`, `code`, `math` (Typst math source),
+    `code_block` (`lang` when the fence names one), `link` (`url`), `text`, `line_break`, `quote`, `rule`. `text` holds
+    the literal text of `text`, `code`, `math` and `code_block`; containers have `children`.
     """
 
     kind: str
@@ -320,17 +376,23 @@ def bibliography_keys(bibliography: str) -> tuple[str, ...]:
 
 
 def cite(
-    bibliography: str, style: str, groups: Sequence[Sequence[tuple[str, str | None]]], *, xml: bool = False
+    bibliography: str,
+    style: str,
+    groups: Sequence[Sequence[tuple[str, str | None]]],
+    *,
+    xml: bool = False,
+    numbers: str = "style",
 ) -> Cited:
     """`groups` (each a citation: the `(key, locator)` of what it cites) set in the CSL style `style` (a bundled name,
     or with `xml` the text of a `.csl` file, a dependent one resolving to its bundled parent), with the bibliography of
-    what they cite, over the BibLaTeX text `bibliography`. A `CitationError` names a key, a style or a text that is
-    not valid or is too large.
+    what they cite, over the BibLaTeX text `bibliography`. `numbers` (`style`, `superscript` or `brackets`) sets the
+    in-text numbers of a numbered style. A `CitationError` names a key, a style or a text that is not valid or is
+    too large.
 
     Returns:
         The citations and the references.
     """
-    citations, references = _core.cite(bibliography, style, xml, [list(group) for group in groups])
+    citations, references = _core.cite(bibliography, style, xml, numbers, [list(group) for group in groups])
     return Cited(
         tuple(tuple(Piece(*piece) for piece in citation) for citation in citations),
         tuple(
@@ -537,12 +599,15 @@ def _settled(runtime: "MiniRacer", script: str, seconds: float, what: str) -> st
         The text.
 
     Raises:
-        InvalidError: `what` fills the memory V8 may use (`HEAP_SHARE`); what it held is freed first, for the next.
+        InvalidError: `what` fills the memory V8 may use (`HEAP_SHARE`; what it held is freed first, for the next), or
+            takes longer than `seconds`.
     """
-    from py_mini_racer import JSOOMException, JSPromise
+    from py_mini_racer import JSOOMException, JSPromise, JSTimeoutException
 
     try:
         return cast(str, cast(JSPromise, runtime.eval(script)).get(timeout=seconds))
+    except JSTimeoutException:
+        raise InvalidError(f"{what} takes longer than {seconds:g} s: give it less to draw") from None
     except JSOOMException:
         runtime.low_memory_notification()  # a collection frees what the stopped script held
         raise InvalidError(
@@ -700,6 +765,8 @@ def render_mermaid(
     fonts: Sequence[Path] | None,
     icons: Mapping[str, Mapping[str, Any]],
     boxed: str,
+    *,
+    seconds: float = MERMAID_SECONDS,
 ) -> Mermaid:
     """Draw the Mermaid `source` as SVG with Mermaid's `config`, each text's width as Typst shapes it with `fonts` (a
     family not among them is a `TypesetError`; None: estimated, in one pass, for a diagram's kind, ids and labels only).
@@ -714,7 +781,8 @@ def render_mermaid(
 
     Raises:
         InvalidError: Mermaid cannot draw the source, with its message; or it fills the memory V8 may use
-            (`HEAP_SHARE`), or still meets new text after `MERMAID_PASSES` passes.
+            (`HEAP_SHARE`), takes longer than `seconds` for one pass, or still meets new text after `MERMAID_PASSES`
+            passes.
         TypesetError: a text names a font family not among `fonts`.
         ExtraError: Mermaid or V8 is not installed (the extra `mermaid`).
     """
@@ -733,7 +801,7 @@ def render_mermaid(
     key = "" if fonts is None else json.dumps([str(path) for path in fonts])
     arguments = ", ".join(json.dumps(value) for value in (MERMAID_ID, source, config, key, families, boxed))
     digests = tuple((name, hashlib.sha256(text.encode()).hexdigest()) for name, text in texts.items())
-    return _drawn(arguments, digests, None if fonts is None else tuple(fonts))
+    return _drawn(arguments, digests, None if fonts is None else tuple(fonts), seconds)
 
 
 MERMAID_KEPT = 64
@@ -742,7 +810,9 @@ drawn by Mermaid once: the same arguments give the same drawing."""
 
 
 @functools.lru_cache(maxsize=MERMAID_KEPT)
-def _drawn(arguments: str, icons: tuple[tuple[str, str], ...], fonts: tuple[Path, ...] | None) -> Mermaid:
+def _drawn(
+    arguments: str, icons: tuple[tuple[str, str], ...], fonts: tuple[Path, ...] | None, seconds: float
+) -> Mermaid:
     """`tabardMermaid.render(arguments)` measured with `fonts`; `icons` are the packs' names and digests, already
     registered (`render_mermaid`), so a key holds no pack's text.
 
@@ -754,7 +824,7 @@ def _drawn(arguments: str, icons: tuple[tuple[str, str], ...], fonts: tuple[Path
     """
     runtime = _mermaid()
     for _ in range(MERMAID_PASSES):
-        result = json.loads(_settled(runtime, f"tabardMermaid.render({arguments})", MERMAID_SECONDS, "the diagram"))
+        result = json.loads(_settled(runtime, f"tabardMermaid.render({arguments})", seconds, "the diagram"))
         if "error" in result:
             raise InvalidError(f"Mermaid cannot draw it: {result['error']}")
         if not result["missed"]:

@@ -1,9 +1,15 @@
-# Every gate, on every push to main, pull request and merge-queue entry, by hand (Actions tab, "Run workflow"), and for
-# every release (release.yml calls it). Every check runs in parallel, on the two reference systems only (Linux x86-64 and
-# macOS arm64, test.yml's `reference` grid). Every other system, and every wheel build, is platforms.yml: it reports on
-# its own and does not gate. Branch protection requires one check only, `ci-ok`, so adding or renaming a job never touches
-# the repository settings. No workflow-level path filters: a required check that does not run blocks the merge. A pull request that changes only documentation instead skips the
-# code jobs one by one (the `changes` job below); a skipped job counts as passed in `ci-ok`, so the merge is not blocked.
+# The checks that gate a change, run once per tree: on every pull request and merge-queue entry, on every push to main,
+# by hand (Actions tab, "Run workflow"), and for every release (release.yml calls it). The jobs run in parallel, on the
+# two reference systems only (Linux x86-64 and macOS arm64, test.yml's `reference` grid). The checks that are slow, depend
+# on the system or measure rather than gate are nightly.yml's: they never block a merge or a release. Branch protection
+# requires one check only, `ci-ok`, so adding or renaming a job never touches the repository settings. No workflow-level
+# path filters: a required check that does not run blocks the merge. Instead the `plan` job decides, and a job it
+# switches off is skipped, which counts as passed in `ci-ok`:
+#   - a tree that already passed `ci-ok` is not checked again: the pull request's tree is the tree main gets and the
+#     tree a release starts from (docs/releasing.md, "One run per tree"); a run records its pass as an artifact;
+#   - a pull request that changes only documentation skips the code jobs;
+#   - a pull request that changes nothing a rendering depends on skips the Office and live-HTML checks, which nightly.yml
+#     runs in full.
 name: CI
 
 on:
@@ -12,7 +18,17 @@ on:
   pull_request:
   merge_group:
   workflow_call:
+    inputs:
+      force:
+        description: "Run every check even if this tree already passed"
+        type: boolean
+        default: false
   workflow_dispatch:
+    inputs:
+      force:
+        description: "Run every check even if this tree already passed"
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -27,20 +43,39 @@ concurrency:
 # `./` and not GitHub's newer `$/` self-repository form, which zizmor prefers: actionlint 1.7.12 rejects `$/`, and a
 # job-level `uses: ./` already resolves to this repository at the running commit (no checkout is involved).
 jobs:
-  # Whether a pull request changes anything but documentation. Every other event (main, merge queue, tags, releases, by
-  # hand) always runs everything. The documentation is the same set tools/pre_push.py skips the local gate for: pages in
-  # the top level and docs/, and the pictures in docs/images/ (its PICTURE_SUFFIXES; tests/tools/test_pre_push.py keeps
-  # the two equal).
-  changes:
-    name: What changed
+  # What runs. Two questions, answered once for every job below. First: did `ci-ok` already pass on this exact tree
+  # (tools/ci_tree.py)? Then nothing is checked again. Second, for a pull request only (every other event runs
+  # everything): which parts of the change need which checks. Code is everything but documentation, the set
+  # tools/pre_push.py skips the local gate for: pages in the top level and docs/, and the pictures in docs/images/
+  # (its PICTURE_SUFFIXES; tests/tools/test_pre_push.py keeps the two equal). `render` is what changes how a document
+  # is drawn, which the Office and live-HTML checks look at. `proofs` is what the gate proofs copy and break: the
+  # gates, the tools and the workflows.
+  plan:
+    name: What runs
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
       contents: read
-      pull-requests: read # paths-filter lists a pull request's files through the API, so there is no checkout
+      actions: read # the artifacts that record a pass
+      pull-requests: read # paths-filter lists a pull request's files through the API
     outputs:
-      code: ${{ github.event_name != 'pull_request' || steps.filter.outputs.code }}
+      tree: ${{ steps.tree.outputs.tree }}
+      tested: ${{ steps.tree.outputs.tested }}
+      code: ${{ steps.tree.outputs.tested != 'true' && (github.event_name != 'pull_request' || steps.filter.outputs.code == 'true') }}
+      render: ${{ steps.tree.outputs.tested != 'true' && (github.event_name != 'pull_request' || steps.filter.outputs.render == 'true') }}
+      proofs: ${{ steps.tree.outputs.tested != 'true' && (github.event_name != 'pull_request' || steps.filter.outputs.proofs == 'true') }}
     steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: tools/ci_tree.py
+          sparse-checkout-cone-mode: false
+      - name: Has CI passed on this tree already (ci_tree)
+        id: tree
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CI_FORCE: ${{ inputs.force }}
+        run: python3 tools/ci_tree.py lookup
       - uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
         id: filter
         if: github.event_name == 'pull_request'
@@ -57,60 +92,114 @@ jobs:
               - '!docs/images/**/*.[pP][nN][gG]'
               - '!docs/images/**/*.[sS][vV][gG]'
               - '!docs/images/**/*.[wW][eE][bB][pP]'
+            render:
+              - 'src/tabard/outputs/**'
+              - 'src/tabard/pages/**'
+              - 'src/tabard/kits/**'
+              - 'src/tabard/layouts/**'
+              - 'src/tabard/fonts/**'
+              - 'src/tabard/js/**'
+              - 'src/tabard/brand.py'
+              - 'tools/check_office.py'
+              - 'tools/check_html.py'
+              - 'crates/**'
+              - 'Cargo.lock'
+              - 'uv.lock'
+              - '.github/workflows/ci.yml'
+              - '.github/workflows/project.yml'
+            proofs:
+              - 'tools/**'
+              - 'tests/tools/**'
+              - '*.toml'
+              - '.pre-commit-config.yaml'
+              - '.github/**'
       - name: Say what runs
         env:
           EVENT: ${{ github.event_name }}
-          CODE: ${{ github.event_name != 'pull_request' || steps.filter.outputs.code }}
+          TESTED: ${{ steps.tree.outputs.tested }}
+          CODE: ${{ steps.tree.outputs.tested != 'true' && (github.event_name != 'pull_request' || steps.filter.outputs.code == 'true') }}
+          RENDER: ${{ steps.tree.outputs.tested != 'true' && (github.event_name != 'pull_request' || steps.filter.outputs.render == 'true') }}
+          PROOFS: ${{ steps.tree.outputs.tested != 'true' && (github.event_name != 'pull_request' || steps.filter.outputs.proofs == 'true') }}
         run: |
-          if [ "$EVENT" != pull_request ]; then
-            msg="Event \`$EVENT\`: every check runs."
-          elif [ "$CODE" = true ]; then
-            msg="Pull request that changes code: every check runs."
+          if [ "$TESTED" = true ]; then
+            msg="Event \`$EVENT\`: this tree already passed \`ci-ok\`, so only the cheap checks run again."
+          elif [ "$CODE" != true ]; then
+            msg="Pull request that changes only documentation: lint, test, package, security and project are skipped; pre-commit runs."
           else
-            msg="Pull request that changes only documentation: lint, test, min-deps, security and project are skipped; pre-commit runs."
+            msg="Event \`$EVENT\`: lint, test, package, security and project run; Office and live HTML: $RENDER; gate proofs: $PROOFS."
           fi
           echo "$msg"
           echo "$msg" >> "$GITHUB_STEP_SUMMARY"
 
   # the checks; pre-commit also runs for documentation, since it checks the YAML, TOML and the commit-stage hooks
   lint:
-    needs: changes
-    if: needs.changes.outputs.code == 'true'
+    needs: plan
+    if: needs.plan.outputs.code == 'true'
     uses: ./.github/workflows/lint.yml # zizmor: ignore[self-repository] (see the note above)
   test:
-    needs: changes
-    if: needs.changes.outputs.code == 'true'
+    needs: plan
+    if: needs.plan.outputs.code == 'true'
     with:
       grid: reference
     uses: ./.github/workflows/test.yml # zizmor: ignore[self-repository] (see the note above)
-  min-deps:
-    needs: changes
-    if: needs.changes.outputs.code == 'true'
-    uses: ./.github/workflows/min-deps.yml # zizmor: ignore[self-repository] (see the note above)
+  # the sdist and the wheel as PyPI would get them: twine and check-wheel-contents (the wheels of every platform are nightly's)
+  package:
+    needs: plan
+    if: needs.plan.outputs.code == 'true'
+    uses: ./.github/workflows/package.yml # zizmor: ignore[self-repository] (see the note above)
+  # the proofs that each gate fails on a known-bad input: only for a change to a gate, a tool or a workflow; nightly runs them always
+  proofs:
+    needs: plan
+    if: needs.plan.outputs.proofs == 'true'
+    uses: ./.github/workflows/proofs.yml # zizmor: ignore[self-repository] (see the note above)
   security:
-    needs: changes
-    if: needs.changes.outputs.code == 'true'
+    needs: plan
+    if: needs.plan.outputs.code == 'true'
     permissions:
       contents: read
       security-events: write # CodeQL uploads its findings to code scanning
     uses: ./.github/workflows/security.yml # zizmor: ignore[self-repository] (see the note above)
   pre-commit:
     uses: ./.github/workflows/pre-commit.yml # zizmor: ignore[self-repository] (see the note above)
+  # CHANGELOG.md is written only by the release (tools/check_changelog.py), so a pull request whose commits change it
+  # fails, a documentation-only one too: no `needs: plan`. It looks at commits, not at the tree, so it runs whatever
+  # passed before. A push to main, a tag and a release run nothing here: main holds only what a pull request that passed
+  # brought, and the release's own commit is the one that may change it.
+  changelog:
+    name: CHANGELOG.md written only by a release
+    if: github.event_name == 'pull_request' || github.event_name == 'merge_group'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0 # the commits since the branch left main
+      # a pull request: from main as it is now; a merge-queue entry: from the commit it is built on
+      - name: No commit but a release's changes CHANGELOG.md (check_changelog)
+        env:
+          BASE: ${{ github.event_name == 'pull_request' && format('origin/{0}', github.base_ref) || github.event.merge_group.base_sha }}
+        run: python3 tools/check_changelog.py "$BASE"
+
   # the project's own CI jobs: project.yml is the project's file, which an update never changes
   project:
-    needs: changes
-    if: needs.changes.outputs.code == 'true'
+    needs: plan
+    if: needs.plan.outputs.code == 'true'
+    with:
+      render: ${{ needs.plan.outputs.render == 'true' }}
     uses: ./.github/workflows/project.yml # zizmor: ignore[self-repository] (see the note above)
 
   ci-ok:
     name: ci-ok
     if: always() # report a result even when a job it needs failed or was skipped
-    needs: [changes, lint, test, min-deps, security, pre-commit, project]
+    needs: [plan, lint, test, package, proofs, security, pre-commit, changelog, project]
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    permissions:
+      contents: read
     steps:
-      # a job is skipped only for a documentation-only pull request, or because a job it needs failed (which fails
-      # this one by itself), so `skipped` passes and `failure` and `cancelled` do not
+      # a job is skipped only when `plan` switched it off, or because a job it needs failed (which fails this one by
+      # itself), so `skipped` passes and `failure` and `cancelled` do not
       - name: No needed job failed
         env:
           NEEDS: ${{ toJSON(needs) }}
@@ -118,3 +207,17 @@ jobs:
           echo "$NEEDS" | jq -r 'to_entries[] | "- \(.key): \(.value.result)"' | tee -a "$GITHUB_STEP_SUMMARY"
           echo "$NEEDS" | jq -e 'all(.[]; .result == "success" or .result == "skipped")' > /dev/null \
             || { echo "::error::a needed job did not succeed (see the list above)"; exit 1; }
+      # the record that this tree passed, which the next run on the same tree finds (tools/ci_tree.py): reached only
+      # when every job above passed, and not repeated for a tree that was already recorded
+      - name: Note the tree that passed
+        if: needs.plan.outputs.tested != 'true'
+        env:
+          TREE: ${{ needs.plan.outputs.tree }}
+        run: mkdir tested && echo "$TREE" > tested/tree
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: needs.plan.outputs.tested != 'true'
+        with:
+          name: ci-passed-tree-${{ needs.plan.outputs.tree }}
+          path: tested/tree
+          if-no-files-found: error
+          overwrite: true

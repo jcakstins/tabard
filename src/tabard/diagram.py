@@ -12,14 +12,13 @@ A diagram says what is connected; the brand's `[diagram]` style says how it look
 everything goes. Each call checks its arguments, so a mistake fails there.
 
 Dependency direction: the describe layer, above `blocks` (a diagram is drawn as a `Drawing`). It imports `blocks`,
-`drawing`, `brand`, `engine` (measuring text, laying the graph out), `webfonts` (a saved SVG's fonts), `errors` and
-`problems`.
+`drawing`, `brand`, `engine` (measuring text, laying the graph out), `webfonts` (a saved SVG's fonts), `icons`, `errors`
+and `problems`.
 """
 
 import contextlib
 import copy
 import functools
-import gzip
 import itertools
 import json
 import math
@@ -37,6 +36,7 @@ from .blocks import words
 from .brand import Brand, DiagramStyle, MotionStyle, variant, view_box
 from .drawing import SVG, DataTable, Drawing, as_csv, fallbacks, prefixed, still
 from .errors import InvalidError, unknown
+from .icons import GRID, STROKE, lucide
 from .problems import (
     BELOW_MINIMUM,
     LABEL_ON_LABEL,
@@ -60,12 +60,6 @@ FLOWS: Mapping[str, str] = MappingProxyType({"right": "RIGHT", "down": "DOWN"})
 SAVE_SUFFIXES = (".svg", ".gif")
 """What `Diagram.save` writes: the whole diagram, or its scenes as a GIF; a diagram reaches PDF and PNG through a
 document."""
-ICONS = Path(__file__).parent / "vendor" / "lucide" / "icon-nodes.json.gz"
-"""Every Lucide icon by name, as its SVG elements (vendor/lucide/NOTICE)."""
-LUCIDE_GRID = 24
-"""Lucide draws every icon on a 24 by 24 grid (lucide.dev, icon design guide)."""
-LUCIDE_STROKE = 2
-"""... with strokes 2 units wide, round caps and joins (the same guide)."""
 _Side = tuple[float, float, float, float, float]
 """A node's rectangle (left, top, right, bottom) and the radius of its corners, where a link may end."""
 LIVE = Path(__file__).parent / "js" / "diagram-live.js"
@@ -116,13 +110,6 @@ FITTED = MappingProxyType(
 )
 """What `PACKED` adds to wrap its rows at a given width (`elk.rectpacking.widthApproximation.targetWidth`): each row
 filled before the next starts, as its compaction would stack nodes within a row out of the order added."""
-
-
-@functools.cache
-def _icons() -> Mapping[str, list[tuple[str, dict[str, str]]]]:
-    """The Lucide icons, read once."""
-    icons: dict[str, list[tuple[str, dict[str, str]]]] = json.loads(gzip.decompress(ICONS.read_bytes()))
-    return MappingProxyType(icons)
 
 
 @dataclass(frozen=True, eq=False)
@@ -591,13 +578,13 @@ class Diagram:
         where = path[-1].where
         if not self._ids and self._mermaid is None:
             raise InvalidError(f"{where} has no nodes; add one with add(...)")
-        known = {*_icons(), *brand.icons}
+        known = {*lucide(), *brand.icons}
         for node in self._nodes():
             if node.icon is not None and node.icon not in known:
                 label = " ".join(node.label.split())
                 raise InvalidError(f"{where}, node {label!r}: {unknown('icon', node.icon, known)}")
         for pack, name in mermaid.icons(self._mermaid or ""):
-            names = _icons() if pack == "lucide" else brand.icons
+            names = lucide() if pack == "lucide" else brand.icons
             if name not in names:
                 raise InvalidError(f"{where}: {unknown(f'{pack} icon', name, names)}")
         style = brand.style("diagram", mode, medium)
@@ -2145,18 +2132,18 @@ def _player(counts: Sequence[int], brand: Brand, style: DiagramStyle, across: fl
 
 def _icon(name: str, x: float, y: float, side: float, color: str) -> str:
     """Lucide icon `name`, `side` points wide, centred on (`x`, `y`), stroked in `color`."""
-    scale = side / LUCIDE_GRID
+    scale = side / GRID
     shapes = "".join(
         f"<{tag} "
         + " ".join(
             f"{key}={quoteattr(color if value == 'currentColor' else value)}" for key, value in attributes.items()
         )
         + "/>"
-        for tag, attributes in _icons()[name]
+        for tag, attributes in lucide()[name]
     )
     return (
         f'<g transform="translate({_n(x - side / 2)} {_n(y - side / 2)}) scale({scale:.4f})" fill="none" '
-        f'stroke="{color}" stroke-width="{LUCIDE_STROKE}" stroke-linecap="round" stroke-linejoin="round">{shapes}</g>'
+        f'stroke="{color}" stroke-width="{STROKE}" stroke-linecap="round" stroke-linejoin="round">{shapes}</g>'
     )
 
 
@@ -2336,8 +2323,8 @@ def _lucide(color: str) -> dict[str, Any]:
     Returns:
         The pack.
     """
-    side = LUCIDE_GRID
-    icons = {name: {"body": _icon(name, side / 2, side / 2, side, color)} for name in _icons()}
+    side = GRID
+    icons = {name: {"body": _icon(name, side / 2, side / 2, side, color)} for name in lucide()}
     return {"prefix": "lucide", "width": side, "height": side, "icons": icons}
 
 

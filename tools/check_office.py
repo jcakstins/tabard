@@ -9,10 +9,12 @@ and passes, unless `CI` is set: CI must run it.
 
 `unchanged BASE`: when the change from BASE (commits and the working tree) touches an Office writer (`OFFICE`), every
 example script (examples/*.py, every built-in theme among them) makes PDF, PNG and HTML files a reader cannot tell apart
-with BASE's code and with the tree's (`same`): bytes may differ across versions. BASE's side is the tree's
-`src/tabard`, the built extension with it, with BASE's version of every changed file there written over it: a change to
-the Rust core (`NEEDS_BUILD`) stops it. Both sides run in the tree's environment (a change of the locked dependencies is
-not compared) and the tree's examples: one that needs the change's code fails on BASE's and is not compared.
+with BASE's Office writers and with the tree's (`same`): bytes may differ across versions. Both sides are the tree: its
+`src/tabard`, its built extension, its examples; the one difference is that the changed Office writers (`OFFICE`) are
+BASE's version on one side. So the answer is the check's own question, whether the Office work altered another output,
+whatever else the change did: a change to the Rust core, or a layout that moves every PDF word, is the same on both
+sides and does not show. BASE needs no build of its own. An example the tree runs and BASE's writers cannot (it uses
+what the change adds to a writer) is not compared.
 
 Run by `poe office-render` (in `full`) and by CI (project.yml), or by hand:
 `uv run python tools/check_office.py render [--keep FOLDER]`, `uv run python tools/check_office.py unchanged main`.
@@ -40,9 +42,7 @@ from typing import Any, Literal
 
 ROOT = Path(__file__).resolve().parents[1]
 OFFICE = ("src/tabard/outputs/pptx.py", "src/tabard/outputs/docx.py", "src/tabard/outputs/ooxml.py")
-"""The Office writers: a change touching one must leave the PDF, PNG and HTML as they were."""
-NEEDS_BUILD = re.compile(r"^(crates/|Cargo\.|rust-toolchain)")
-"""Changes the overlay of `unchanged` cannot stand for: BASE would need a build of its own."""
+"""The Office writers: a change touching one must leave the PDF, PNG and HTML as they were (`unchanged`)."""
 COMPARED = (".pdf", ".png", ".html")
 LINE = 14.0
 """A line of body text in points (10.5 pt type at its line spacing): drawings further than this from tabard's have
@@ -186,13 +186,22 @@ def make(folder: Path) -> list[str]:
     return problems
 
 
+def font_mounts() -> list[str]:
+    """The `docker run` arguments that give LibreOffice's container the folder of every font file a built-in theme loads
+    (a kit's own folder, or tabard's shared one): where a font lives is the brand's to say, not this tool's."""
+    from tabard.brand import BUILT_IN, Brand
+
+    folders = sorted({font.parent for name in BUILT_IN for font in Brand.load(name).font_files})
+    return [
+        argument
+        for folder in folders
+        for argument in ("-v", f"{folder}:/usr/local/share/fonts/{'-'.join(folder.relative_to(ROOT / 'src').parts)}:ro")
+    ]
+
+
 def convert(folder: Path) -> None:
     """Every .pptx and .docx under `folder` as LibreOffice prints it to PDF, beside it as `<name>.lo.pdf`."""
-    fonts = [
-        argument
-        for kit in sorted((ROOT / "src/tabard/kits").glob("*/fonts"))
-        for argument in ("-v", f"{kit}:/usr/local/share/fonts/{kit.parent.name}:ro")
-    ]
+    fonts = font_mounts()
     from tabard.preview import IMAGE  # the one pin, shared with `tabard preview`
 
     soffice = [IMAGE, "--headless", "--convert-to", "lo.pdf", "--outdir", "/work"]
@@ -372,37 +381,42 @@ def examples(out: Path, source: Path) -> tuple[dict[Path, Path], dict[str, str]]
     return {name: data for name, data in made.items() if name.parts[0] not in failed}, failed
 
 
+def without_office_changes(source: Path, base: str, names: list[str]) -> None:
+    """Write `base`'s version of each Office writer in `names` over its copy under `source` (a folder holding a copy of
+    `src/tabard` as `tabard`); a writer `base` did not have is removed."""
+    for name in names:
+        target = source / name.removeprefix("src/")
+        old = subprocess.run(["git", "show", f"{base}:{name}"], cwd=ROOT, capture_output=True, check=False)  # noqa: S603, S607  (git, our own arguments)
+        if old.returncode:
+            target.unlink()  # new since BASE
+        else:
+            target.write_bytes(old.stdout)
+
+
 def unchanged(base: str) -> int:
     """The `unchanged` check of the module's docstring, against `base` (where the tree's history left it)."""
     base = git("merge-base", base, "HEAD").strip()
     changed = set(git("diff", "--name-only", base).split()) | set(
         git("ls-files", "--others", "--exclude-standard").split()
     )
-    if not changed & set(OFFICE):
+    touched = sorted(changed & set(OFFICE))
+    if not touched:
         print(f"check_office unchanged: no Office writer differs from {base}: nothing to check")
         return 0
-    if needs := sorted(name for name in changed if NEEDS_BUILD.match(name)):
-        print(
-            f"check_office unchanged: {', '.join(needs)} changed, so {base} needs a build of its own", file=sys.stderr
-        )
-        return 1
     with tempfile.TemporaryDirectory() as scratch:
         folder = Path(scratch)
-        shutil.copytree(ROOT / "src/tabard", folder / "base/tabard", ignore=shutil.ignore_patterns("__pycache__"))
-        for name in sorted(name for name in changed if name.startswith("src/tabard/")):
-            target = folder / "base" / name.removeprefix("src/")
-            old = subprocess.run(["git", "show", f"{base}:{name}"], cwd=ROOT, capture_output=True, check=False)  # noqa: S603, S607
-            if old.returncode:
-                target.unlink()  # new since BASE
-            else:
-                target.parent.mkdir(parents=True, exist_ok=True)
-                target.write_bytes(old.stdout)
-        before, needs_change = examples(folder / "made-base", folder / "base")
-        after, broken = examples(folder / "made-head", ROOT / "src")
+        shutil.copytree(ROOT / "src/tabard", folder / "before/tabard", ignore=shutil.ignore_patterns("__pycache__"))
+        without_office_changes(folder / "before", base, touched)
+        before, needs_change = examples(folder / "made-before", folder / "before")
+        after, broken = examples(folder / "made-after", ROOT / "src")
         if broken:
             sys.exit(f"check_office unchanged: examples/{', '.join(broken)}.py failed:\n{next(iter(broken.values()))}")
-        for script in needs_change:  # it uses what the change adds, so BASE cannot run it: nothing to compare
-            print(f"check_office unchanged: examples/{script}.py needs this change's code (fails on {base}'s): skipped")
+        for (
+            script
+        ) in needs_change:  # it uses what the change adds to a writer: BASE's cannot run it, nothing to compare
+            print(
+                f"check_office unchanged: examples/{script}.py needs this change's writers (fails with BASE's): skipped"
+            )
         after = {name: path for name, path in after.items() if name.parts[0] not in needs_change}
         differ: dict[Path, list[str]] = {}
         for made in sorted(before.keys() | after.keys()):
@@ -488,7 +502,7 @@ def main(argv: list[str] | None = None) -> int:
         "render", help="compare LibreOffice's PDF of each theme's documents with tabard's"
     ).add_argument("--keep", type=Path, help="a folder to keep the files in")
     commands.add_parser(
-        "unchanged", help="the examples' PDF, PNG and HTML as a reader sees them, against BASE's"
+        "unchanged", help="the examples' PDF, PNG and HTML as a reader sees them, with BASE's Office writers and ours"
     ).add_argument("base")
     arguments = parser.parse_args(argv)
     if arguments.command == "render":

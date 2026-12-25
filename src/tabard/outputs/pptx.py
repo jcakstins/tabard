@@ -13,8 +13,9 @@ from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import cast
 
-from .. import engine
+from .. import engine, markers
 from ..blocks import (
+    ENTRY_HANG,
     MARKERS,
     POINTS_PER_MM,
     Card,
@@ -26,6 +27,7 @@ from ..blocks import (
     Heading,
     Image,
     ListBlock,
+    Marker,
     Metric,
     Metrics,
     Note,
@@ -279,9 +281,16 @@ class _Deck:
             return f'<a:solidFill><a:srgbClr val="{color[1:].upper()}">{alpha}</a:srgbClr></a:solidFill>'
         return f'<a:solidFill><a:schemeClr val="{slot}">{alpha}</a:schemeClr></a:solidFill>'
 
-    def body(self, align: str = "left") -> _Style:
-        """How a slide's body text looks."""
-        return _Style("body", self.text.size, self.text.color, REGULAR, self.text.line_spacing, align=align)
+    def body(self, align: str = "left", size: float | None = None) -> _Style:
+        """How a slide's body text looks: at the kit's text size, or at `size` points."""
+        return _Style(
+            "body",
+            self.text.size if size is None else size,
+            self.text.color,
+            REGULAR,
+            self.text.line_spacing,
+            align=align,
+        )
 
     def voice(self, voice: Voice, align: str) -> _Style:
         """How an area's words look."""
@@ -360,6 +369,33 @@ class _Deck:
         """A paragraph of `runs` in `style`."""
         return self.paragraph("".join(self.run(run, style, part) for run in runs), style, before=before, margin=margin)
 
+    def entry(
+        self,
+        runs: Iterable[Run],
+        number: Iterable[Run],
+        column: float,
+        style: _Style,
+        part: str,
+        *,
+        before: float,
+        margin: float,
+    ) -> str:
+        """An entry of the reference list in `[references]`'s look: a numbered entry has its `number` in the number's
+        colour, a tab and its `runs`, the text starting `column` ems of the entry's text from the left and the lines
+        after the first there too; an entry with no number has the text alone, hanging by `ENTRY_HANG` when the kit says
+        so.
+
+        Returns:
+            The `a:p`.
+        """
+        look = self.brand.style("references", self.mode, self.medium)
+        body = replace(style, size=look.size)
+        marked = "".join(self.run(run, replace(body, color=look.number), part) for run in number)
+        hang = look.size * column if marked else look.size * ENTRY_HANG if look.hanging else 0.0
+        gap = self.run(Run("\t"), body, part) if marked else ""
+        words = "".join(self.run(run, body, part) for run in runs)
+        return self.paragraph(marked + gap + words, body, before=before, margin=margin + hang, hang=hang)
+
     def prose(self, items: Iterable[Prose], style: _Style, part: str, *, before: float = 0, margin: float = 0) -> str:
         """`items` as paragraphs in `style` (headings, lists, quotes and code in their own looks), `before` points of
         space above the first (none: at the top of its shape).
@@ -370,6 +406,8 @@ class _Deck:
         found = []
         for item in items:
             match item:
+                case Paragraph(runs, entry, column) if entry is not None:
+                    found.append(self.entry(runs, entry, column, style, part, before=before, margin=margin))
                 case Paragraph(runs):
                     found.append(self.words(runs, style, part, before=before, margin=margin))
                 case Heading(level, runs):
@@ -404,7 +442,8 @@ class _Deck:
         """
         family = self.brand.font(style.role).family
         found = []
-        for number, entry in enumerate(block.items, start=1):
+        for position, entry in enumerate(block.items):
+            number = block.start + position
             marker = f"{number}." if block.ordered else MARKERS[depth % len(MARKERS)]
             hang = _width(self.brand.font_files, marker, family, style.size, style.weight) + style.size / 2
             bullet = (
@@ -412,7 +451,7 @@ class _Deck:
                 if block.ordered
                 else f"<a:buChar char={attribute(marker)}/>"
             )
-            space = before if number == 1 else 0.0  # items are a line apart: `list.spacing` is the leading
+            space = before if position == 0 else 0.0  # items are a line apart: `list.spacing` is the leading
             for index, part_of in enumerate(entry):
                 if index == 0 and isinstance(part_of, Paragraph):
                     runs = "".join(self.run(run, style, part) for run in part_of.runs)
@@ -689,6 +728,18 @@ class _Deck:
         box = replace(spot.box, y=spot.box.y - up, height=spot.box.height + lead)
         return box, self.text_body(paragraphs, inset=spot.inset, anchor=ANCHOR[spot.align[1]])
 
+    def image_data(self, image: Image, box: Box) -> tuple[bytes, str]:
+        """What a picture of `image` filling `box` holds (content, suffix): the file as it is; with markers, one SVG of
+        the picture and its markers, as they sit where it covers `box`.
+
+        Returns:
+            The bytes and the suffix, with its dot.
+        """
+        if image.markers:
+            drawn = markers.draw(image, self.brand, self.mode, self.medium, box.width, box.height)
+            return drawn.svg.encode(), ".svg"
+        return image.path.read_bytes(), image.path.suffix.lower()
+
     def page(self, number: int, sheet: Sheet, layout: _Layout) -> None:
         """Slide `number`: a document's page (`sheet`), each area's content in its layout's placeholder, a filled
         area's colour a shape behind it."""
@@ -702,9 +753,7 @@ class _Deck:
                 continue
             ph = layout.placeholders[spot.name]
             if spot.image is not None:
-                path = spot.image.path
-                image = (path.read_bytes(), path.suffix.lower())
-                tree.picture(spot.name, spot.box, image, alt=spot.image.alt, ph=ph)
+                tree.picture(spot.name, spot.box, self.image_data(spot.image, spot.box), alt=spot.image.alt, ph=ph)
                 continue
             style = self.voice(spot.voice, spot.align[0])
             if spot.text is not None:
@@ -955,12 +1004,9 @@ class _Tree:
             self.shape(f"{region.name} rule", region.rule.box, fill=deck.color(region.rule.color))
         if takes == "image":
             image = region.placed[0]
-            path = cast(Image, image.block).path
             box = cast(Box, image.box)
-            alt = cast(Image, image.block).alt
-            self.picture(
-                region.name, box, (path.read_bytes(), path.suffix.lower()), alt=alt, ph=ph or "", crop=region.crop
-            )
+            area = cast(Image, image.block)
+            self.picture(region.name, box, deck.image_data(area, box), alt=area.alt, ph=ph or "", crop=region.crop)
             if region.veil is not None:
                 veil = region.veil
                 self.shape(
@@ -975,14 +1021,15 @@ class _Tree:
                 self.number(f"{region.name} {index}", placed, voice, region.align[0])
         elif takes == BODY:
             lead = next((item for item in region.placed if isinstance(item.block, Text)), None)
+            size = cast(Voice, region.voice).size  # the area's `size`: its text items' size
             for item in region.placed:
                 if item is lead and ph is not None:
-                    words = deck.prose(cast(Text, item.block).content, deck.body(), self.part)
+                    words = deck.prose(cast(Text, item.block).content, deck.body(size=size), self.part)
                     self.placeholder(
-                        region.name, ph, self.lines(cast(Box, item.box), deck.body()), deck.text_body(words)
+                        region.name, ph, self.lines(cast(Box, item.box), deck.body(size=size)), deck.text_body(words)
                     )
                 else:
-                    self.block(item)
+                    self.block(item, size)
         else:
             said = region.placed[0]
             style = deck.voice(cast(Voice, region.voice), region.align[0])
@@ -1019,15 +1066,16 @@ class _Tree:
             body=deck.text_body(deck.paragraph(words, label, before=0)),
         )
 
-    def block(self, placed: Placed) -> None:
-        """A block of a slide's body as a shape of its own, at its box: a row's items each at theirs."""
+    def block(self, placed: Placed, size: float | None = None) -> None:
+        """A block of a slide's body as a shape of its own, at its box: a row's items each at theirs; its text at
+        `size` points, else the kit's text size."""
         deck, block = self.deck, placed.block
         match block:
             case Columns() | Metrics():
                 for part in placed.parts:
-                    self.block(part)
+                    self.block(part, size)
             case Text(content):
-                words = deck.prose(content, deck.body(), self.part)
+                words = deck.prose(content, deck.body(size=size), self.part)
                 self.shape("text", cast(Box, placed.box), body=deck.text_body(words))
             case Note():
                 self.note(placed, block)
@@ -1041,11 +1089,25 @@ class _Tree:
                 svg = cast(str, placed.drawing).encode()
                 self.picture("figure", cast(Box, placed.box), (svg, ".svg"), alt=block.caption or "")
                 self.caption(placed, block.caption)
-            case Image(path, alt, caption):
-                self.picture("image", cast(Box, placed.box), (path.read_bytes(), path.suffix.lower()), alt=alt)
+            case Image(_, alt, caption, markers=marked):
+                self.picture("image", cast(Box, placed.box), deck.image_data(block, cast(Box, placed.box)), alt=alt)
                 self.caption(placed, caption)
+                self.legend(placed, marked)
             case Equation():
                 self.equation(cast(Box, placed.box), block)
+
+    def legend(self, placed: Placed, markers: Sequence[Marker]) -> None:
+        """An image's legend as a text box where Typst set it: a line for each marker, its label strong, then its note
+        (PowerPoint has no badge to draw beside it)."""
+        if not markers or placed.legend is None:
+            return
+        deck = self.deck
+        style = _Style("body", deck.text.caption_size, deck.text.color, REGULAR, deck.text.line_spacing)
+        lines = "".join(
+            deck.words((Run(item.label, strong=True), Run(f"  {item.note}")), style, self.part, before=0)
+            for item in markers
+        )
+        self.shape("legend", placed.legend, body=deck.text_body(lines))
 
     def equation(self, box: Box, block: Equation) -> None:
         """A display equation as a picture, as large as it is drawn (or as the box allows), centred in `box`, its source

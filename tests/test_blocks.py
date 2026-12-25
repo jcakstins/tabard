@@ -5,6 +5,7 @@ Expected Markdown models are written by hand from the CommonMark rules, never pr
 """
 
 import dataclasses
+from pathlib import Path
 
 import pytest
 
@@ -221,10 +222,108 @@ def test_an_image_needs_a_file_and_alt_text(tmp_path):
     assert (made.path, made.alt) == (photo, "The team at the offsite")
 
 
+@pytest.mark.parametrize(
+    ("arguments", "error", "message"),
+    [
+        pytest.param({"x": 1.2}, InvalidError, "marker '1': x is 1.2, outside 0 to 1", id="x past the right edge"),
+        pytest.param({"y": -0.1}, InvalidError, "marker '1': y is -0.1, outside 0 to 1", id="y above the top edge"),
+        pytest.param(
+            {"target": (0.5, 2)}, InvalidError, "marker '1': target y is 2, outside 0 to 1", id="a target off the image"
+        ),
+        pytest.param({"target": (0.5,)}, TypeError, "marker '1': target is an \\(x, y\\) pair", id="a target of one"),
+        pytest.param(
+            {"x": "0.5"}, TypeError, "marker '1': x is a share of the image from 0 to 1, not '0.5'", id="text"
+        ),
+        pytest.param({"label": " "}, InvalidError, "label is blank", id="a blank label"),
+        pytest.param(
+            {"label": "1234"}, InvalidError, "marker '1234': label '1234' is longer than 3", id="a long label"
+        ),
+        pytest.param({"note": ""}, InvalidError, "note is blank", id="a blank note"),
+    ],
+)
+def test_a_marker_is_checked_when_it_is_made_and_the_error_names_it(arguments, error, message):
+    with pytest.raises(error, match=message):
+        tb.marker(**{"x": 0.5, "y": 0.5, "label": "1", "note": "Trachea"} | arguments)
+
+
+@pytest.mark.parametrize("edge", [0, 1, 0.0, 1.0], ids=str)
+def test_a_marker_may_sit_on_the_edge_of_the_image(edge):
+    made = tb.marker(x=edge, y=edge, label="A", note="Corner")
+    assert (made.x, made.y) == (edge, edge)
+
+
+def test_an_image_keeps_its_markers_in_order_and_refuses_a_label_twice(tmp_path):
+    photo = tmp_path / "scan.png"
+    photo.write_bytes(b"\x89PNG")
+    first, second = (tb.marker(x=n / 4, y=0.5, label=str(n), note=f"Part {n}") for n in (1, 2))
+    assert tb.image(photo, alt="A scan", markers=[second, first]).markers == (second, first)
+    with pytest.raises(InvalidError, match="more than one marker is labelled '1'"):
+        tb.image(photo, alt="A scan", markers=[first, first])
+    with pytest.raises(TypeError, match="markers takes markers made by marker"):
+        tb.image(photo, alt="A scan", markers=[(0.5, 0.5)])  # type: ignore[list-item]  # the point: a wrong value
+
+
 def test_columns_turn_strings_and_figures_into_blocks():
     drawing = Box()
     made = tb.columns("Left *side*", drawing, tb.metric("1", "a"))
     assert made == Columns((text(Run("Left "), Run("side", emphasis=True)), FigureBlock(drawing), Metric("1", "a")))
+
+
+def annotated_blocks(
+    photo: Path,
+) -> tuple[
+    tb.Note,
+    tb.Metric,
+    tb.Metrics,
+    tb.Card,
+    tb.Table,
+    tb.Cell,
+    tb.FigureBlock,
+    tb.Image,
+    tb.Columns,
+    tb.Equation,
+    tb.References,
+    tb.PageBreak,
+]:
+    """A caller's helper, annotated with the exported types: mypy fails this file when `tabard` lacks one or a `tb.*`
+    function returns another type."""
+    keep = tb.metric("1", "a")
+    return (
+        tb.note("text"),
+        keep,
+        tb.metrics(keep),
+        tb.card("Keep", "text"),
+        tb.table([{"a": "1"}]),
+        tb.cell("1"),
+        tb.figure(Box()),
+        tb.image(photo, alt="The team"),
+        tb.columns("one", "two"),
+        tb.equation("x^2"),
+        tb.references(),
+        tb.page_break(),
+    )
+
+
+def test_each_block_function_returns_an_instance_of_the_type_tabard_exports(tmp_path):
+    photo = tmp_path / "team.png"
+    photo.write_bytes(b"\x89PNG")
+    exported = (
+        tb.Note,
+        tb.Metric,
+        tb.Metrics,
+        tb.Card,
+        tb.Table,
+        tb.Cell,
+        tb.FigureBlock,
+        tb.Image,
+        tb.Columns,
+        tb.Equation,
+        tb.References,
+        tb.PageBreak,
+    )
+    made = annotated_blocks(photo)
+    assert [type(block) for block in made] == list(exported)
+    assert {kind.__name__ for kind in exported} <= set(tb.__all__)
 
 
 @pytest.mark.parametrize(

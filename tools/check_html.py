@@ -69,6 +69,27 @@ ORDERS = {
     "encoding": {"x": {"field": "Month", "type": "nominal"}, "y": {"field": "Orders", "type": "quantitative"}},
 }
 """A Vega-Lite chart, drawn live in HTML by Vega."""
+FULL_SCREEN_WAIT = 2000
+"""How long a check waits for the browser to enter or leave full screen, in milliseconds: it answers within a frame."""
+PILOTS = (
+    ("The winter plan", "Welcome everyone."),
+    ("Where we stand", "Thank the launch crew."),
+    ("Pilot hours are back to plan", None),
+    ("We hire a third pilot", "Ask who can start in January."),
+    ("Questions?", None),
+)
+"""The slides of the slideshow's deck, each with its speaker's notes or none."""
+BAR = (
+    ("first", "First slide", "Home", "Home"),
+    ("previous", "Previous slide", "ArrowLeft", "\u2190"),
+    ("next", "Next slide", "ArrowRight", "\u2192"),
+    ("overview", "All slides", "o", "O"),
+    ("notes", "Speaker notes", "n", "N"),
+    ("mode", "Dark mode", "d", "D"),
+    ("full", "Full screen", "f", "F"),
+)
+"""Each button of a deck's control bar as a reader meets it: what it does, its name, the key that does the same (as the
+keyboard names it) and the key as its tooltip shows it."""
 """A report's table: a cell a spreadsheet would run as a formula, a negative number, a comma in a cell."""
 TOP_NOTE = "Every order is paid through the payment API, which retries a failed charge before it gives up."
 INSIDE_NOTE = "The gateway checks the token first."
@@ -202,6 +223,31 @@ MARK = (
     '<svg xmlns="http://www.w3.org/2000/svg" width="48" height="12"><rect width="12" height="12" rx="3" '
     'fill="{}"/><rect x="16" y="3" width="32" height="6" fill="{}"/></svg>'
 )
+BANDED = """\
+format = 1
+medium = "page"
+description = "A report's first page: the title in on-primary on a primary band, the flow under it."
+
+[[art]]                    # a band a little thin: drawn as a mix with the page's ground, which the check must read
+shape = "rect"
+color = "primary"
+opacity = 0.97
+box = [0, 0, 210, 60]
+
+[areas.title]
+takes = "report"
+show = ["title"]
+box = [20, 20, 170, 30]
+size = "title"
+font = "heading"
+color = "on-primary"
+align = "bottom-left"
+
+[areas.body]
+takes = "flow"
+box = [20, 70, -20, -20]
+"""
+
 QUAY = """\
 name = "Quay"
 
@@ -232,6 +278,7 @@ def footer_kit(folder: Path) -> Path:
     for name, ink in (("on-light", "#1F7A8C"), ("on-dark", "#E6F4F7")):
         (folder / f"{name}.svg").write_text(MARK.format(ink, ink), encoding="utf-8")
     (folder / ".tabard" / "layouts" / "report-quiet.toml").write_text(FOOTER, encoding="utf-8")
+    (folder / ".tabard" / "layouts" / "banded.toml").write_text(BANDED, encoding="utf-8")
     return folder
 
 
@@ -244,6 +291,10 @@ def documents(folder: Path) -> dict[str, Path]:
     """
     footer = tb.Report("Berth fees", brand=footer_kit(folder / "kit"))
     footer.add("## Proposal", "Hold the inner berths at this year's rates; raise the outer berths from April. " * 120)
+    banded = tb.Report(
+        "Berth fees", brand=footer_kit(folder / "kit"), layout="banded"
+    )  # a title on its band, both modes
+    banded.add("## Proposal", "Hold the inner berths at this year's rates; raise the outer berths from April.")
     report = tb.Report("Payments")
     report.add("## How it works", tb.figure(diagram(), caption="Open the API"))
     report.add("## Refunds", tb.figure(narrow(), caption="One reviewer"))
@@ -259,6 +310,9 @@ def documents(folder: Path) -> dict[str, Path]:
         variants.slide(title, tb.figure(variant(note, levels), caption=caption))
     for title, make in LEVELS:
         variants.slide(title, tb.figure(make(), caption="A caption"))
+    pilots = tb.Deck("Harbour pilots")
+    for number, (title, note) in enumerate(PILOTS, 1):
+        pilots.slide(title, f"Slide {number} says so.", notes=note)
     paper = tb.Report("Paper", columns=2)
     paper.summary("## Abstract", "An abstract that spans the page. " * 12)
     paper.add(*(f"Paragraph {n}. " + "Text that runs in a column. " * 8 for n in range(12)))
@@ -268,8 +322,10 @@ def documents(folder: Path) -> dict[str, Path]:
         "columns": folder / "columns.html",
         "report": folder / "report.html",
         "deck": folder / "deck.html",
+        "slideshow": folder / "slideshow.html",
         "variants": folder / "variants.html",
         "footer": folder / "footer.html",
+        "banded": folder / "banded.html",
         "tall": folder / "tall.html",
     }
     kinds, slides = tb.Report("Mermaid"), tb.Deck("Mermaid")
@@ -294,8 +350,10 @@ def documents(folder: Path) -> dict[str, Path]:
     files["report-host-fonts"].write_text(served.replace("</head>", rules, 1), encoding="utf-8")
     tall.save(files["tall"])
     deck.save(files["deck"])
+    pilots.save(files["slideshow"])
     variants.save(files["variants"])
     footer.save(files["footer"])
+    banded.save(files["banded"])
     embedded = [
         tb.embed(diagram(), width=COLUMN, view="readable", mode="auto"),
         tb.embed(narrow(), width=COLUMN, mode="auto"),
@@ -846,6 +904,26 @@ PLANTS: dict[str, tuple[str, tuple[str, str], str]] = {
         "report",
         ("</body>", '<img src="data:image/gif;base64,R0lGODlhAQABAAAAACw=" width="40" height="40"></body>'),
         "axe image-alt",
+    ),
+    "text in the colour of its ground, in every mode (a 1:1 ratio, which axe leaves 'incomplete')": (
+        "report",
+        style("html, body, body * { background: #fff !important; color: #fff !important; }"),
+        "axe color-contrast (serious): Element has a 1:1 contrast ratio",
+    ),
+    "a control button without a name": (
+        "slideshow",
+        ('aria-label="First slide" title="First slide (Home)" ', ""),
+        "axe button-name",
+    ),
+    "speaker notes in a colour that does not read on their ground": (
+        "slideshow",
+        style(":root[data-notes] .notes { background: #ffffff; color: #f0f0f0; }"),
+        "axe color-contrast",
+    ),
+    "a slide's button in the overview without a name": (
+        "slideshow",
+        ('aria-label="Slide 2: Where we stand"', 'aria-label=""'),
+        "axe button-name",
     ),
     "a slide's diagram pushed up onto the slide's title": (
         "deck",
@@ -1439,7 +1517,9 @@ def a_tooltip_leaves_the_link_labels_clear(page: Page) -> list[str]:
 
 def the_kits_logo_shows_once_in_the_title_block_and_the_footer(page: Page) -> list[str]:
     """In the page's mode, the kit's logo shows once in the title block and once in the footer's line, a row under the
-    text: there at the text's left edge, as tall as the kit's logo height. The other mode's variant shows nowhere."""
+    text: there at the left edge of the text's whole width, the margin (running text is narrowed and centred inside it
+    by the kit's measure, so a paragraph's own edge is not it; PDF puts the logo at the margin too), as tall as the
+    kit's logo height. The other mode's variant shows nowhere."""
     shown = {
         place: [logo for logo in page.locator(f"{place} img").all() if logo.is_visible()]
         for place in ("header.title-block", "footer.running")
@@ -1456,8 +1536,12 @@ def the_kits_logo_shows_once_in_the_title_block_and_the_footer(page: Page) -> li
             "'--space-logo')) * parseFloat(root.fontSize) / parseFloat(root.getPropertyValue('--base')); }"
         )
     )
-    content = page.locator("main > *").first.bounding_box()
-    left = text["x"] if content is None else content["x"]
+    left = float(
+        page.evaluate(
+            "() => { const main = document.querySelector('main'); "
+            "return main.getBoundingClientRect().left + parseFloat(getComputedStyle(main).paddingLeft); }"
+        )
+    )
     if abs(box["x"] - left) > PIXEL:
         problems.append(f"the footer's logo starts at {box['x']} px, the text at {left} px")
     if box["y"] < text["y"] + text["height"]:
@@ -2431,6 +2515,195 @@ def a_slide_shows_still_with_reduced_motion(page: Page) -> list[str]:
     return [f"with reduced motion the slide runs {running}"] if running else []
 
 
+# --- the slideshow's control bar --------------------------------------------------------------------------------------
+
+
+def where(page: Page) -> str:
+    """The slide the counter says the deck is on ("2 / 5").
+
+    Returns:
+        The counter's words.
+    """
+    return page.locator("[data-count]").inner_text()
+
+
+def pressed(page: Page, action: str) -> str | None:
+    """Whether the toggle `action` of the control bar is pressed.
+
+    Returns:
+        "true" or "false".
+    """
+    return page.locator(f'[data-action="{action}"]').get_attribute("aria-pressed")
+
+
+def notes_shown(page: Page) -> list[str]:
+    """The speaker's notes the reader sees.
+
+    Returns:
+        Their words, one entry for each note shown.
+    """
+    return [words.strip() for words in page.locator(".notes").filter(visible=True).all_inner_texts()]
+
+
+def the_bar_is_icons_named_with_their_keys(page: Page) -> list[str]:
+    """Each control is an icon (an inline drawing, no words), takes the focus, has its name for a screen reader and, in
+    its tooltip, the name and its key; the slide's number is text."""
+    problems = []
+    names = page.locator(".controls button")
+    if names.count() != len(BAR):
+        problems.append(f"the bar has {names.count()} buttons, not {len(BAR)}")
+    for action, label, key, shown in BAR:
+        button = page.locator(f'.controls [data-action="{action}"]')
+        if button.count() != 1:
+            problems.append(f"the bar has {button.count()} buttons for {action!r}, not 1")
+            continue
+        facts = {
+            "aria-label": (button.get_attribute("aria-label"), label),
+            "title": (button.get_attribute("title"), f"{label} ({shown})"),
+            "aria-keyshortcuts": (button.get_attribute("aria-keyshortcuts"), key if len(key) > 1 else key.upper()),
+        }
+        problems += [f"{action}: {name} is {got!r}, not {want!r}" for name, (got, want) in facts.items() if got != want]
+        if button.locator("svg").count() != 1 or button.inner_text().strip():
+            problems.append(f"{action}: the button is not one drawing without words")
+        button.focus()
+        if page.evaluate("() => document.activeElement.dataset.action") != action:
+            problems.append(f"{action}: the button does not take the focus")
+        box = button.bounding_box()
+        if box is None or min(box["width"], box["height"]) < 24:  # WCAG 2.2, 2.5.8: a target is 24 CSS pixels
+            problems.append(f"{action}: the button is smaller than 24 pixels: {box}")
+    if where(page) != f"1 / {len(PILOTS)}":
+        problems.append(f"the counter says {where(page)!r}")
+    return problems
+
+
+def the_controls_turn_the_slide_by_click_and_by_key(page: Page) -> list[str]:
+    """Next, previous, first (and the last, End) take the deck to the slide they name, by a click and by the key the
+    button names; the number says where it is."""
+    problems = []
+    last = f"{len(PILOTS)} / {len(PILOTS)}"
+    steps = (
+        ("next", "2 / 5"), ("next", "3 / 5"), ("previous", "2 / 5"), ("first", "1 / 5"), ("previous", "1 / 5"),
+    )  # fmt: skip
+    for how in ("click", "key"):
+        for action, expected in steps:
+            if how == "click":
+                page.locator(f'.controls [data-action="{action}"]').click()
+            else:
+                page.keyboard.press(next(key for name, _, key, _ in BAR if name == action))
+            if where(page) != expected:
+                problems.append(f"{action} by {how} gives {where(page)!r}, not {expected!r}")
+        page.keyboard.press("End")
+        if where(page) != last:
+            problems.append(f"End gives {where(page)!r}, not {last!r}")
+        if how == "click":
+            page.locator('.controls [data-action="first"]').click()
+        else:
+            page.keyboard.press("Home")
+        if where(page) != "1 / 5":
+            problems.append(f"first by {how} from the last slide gives {where(page)!r}")
+    if page.evaluate("() => location.hash") != "#1":
+        problems.append(f"the address ends in {page.evaluate('() => location.hash')!r} on the first slide")
+    return problems
+
+
+def notes_show_for_the_slide_the_deck_is_on(page: Page) -> list[str]:
+    """The Notes button (and N) shows the notes of the slide on view, under it, and only its; they follow the deck to
+    the next slide, none shows where a slide has none, and the button or N hides them."""
+    problems = []
+    page.locator('.controls [data-action="notes"]').click()
+    if pressed(page, "notes") != "true":
+        problems.append("the Notes button is not pressed once the notes show")
+    expected = [note for _, note in PILOTS]
+    for index, note in enumerate(expected):
+        want = [note] if note else []
+        if notes_shown(page) != want:
+            problems.append(f"slide {index + 1}: the notes shown are {notes_shown(page)}, not {want}")
+        if index + 1 < len(expected):
+            page.keyboard.press("ArrowRight")
+    page.keyboard.press("Home")
+    if notes_shown(page) != [expected[0]]:
+        problems.append(f"back on the first slide the notes shown are {notes_shown(page)}")
+    notes = page.locator(".notes").filter(visible=True)
+    slide = page.locator(".slide.current")
+    if notes.count() and notes.first.evaluate("(n, s) => !s.contains(n)", slide.element_handle()):
+        problems.append("the notes shown are not the current slide's")
+    page.keyboard.press("n")
+    if notes_shown(page) or pressed(page, "notes") != "false":
+        problems.append("N did not hide the notes")
+    page.keyboard.press("n")
+    if notes_shown(page) != [expected[0]]:
+        problems.append("N did not show the notes again")
+    return problems
+
+
+def the_overview_shows_every_slide_and_opens_the_one_picked(page: Page) -> list[str]:
+    """All slides (and O) shows every slide small, the one on view marked; a click on one opens it, with the overview
+    shut and the focus back on its button; Escape shuts it where it was; the arrows move between the slides and Enter
+    opens the one they stop at."""
+    problems = []
+    stages = page.locator(".stage")
+
+    def seen() -> int:
+        return stages.filter(visible=True).count()
+
+    if seen() != 1:
+        problems.append(f"{seen()} slides show before the overview is open")
+    page.locator('.controls [data-action="overview"]').click()
+    if seen() != len(PILOTS) or pressed(page, "overview") != "true":
+        problems.append(f"the overview shows {seen()} slides, not {len(PILOTS)}, or its button is not pressed")
+    names = page.locator(".pick").filter(visible=True).evaluate_all("(all) => all.map((b) => b.ariaLabel)")
+    if names != [f"Slide {n}: {title}" for n, (title, _) in enumerate(PILOTS, 1)]:
+        problems.append(f"the overview's buttons are named {names}")
+    page.locator(".pick").nth(2).click()
+    if where(page) != "3 / 5" or seen() != 1 or pressed(page, "overview") != "false":
+        problems.append(f"a click on the third slide gives {where(page)!r}, {seen()} slides showing")
+    if page.evaluate("() => document.activeElement.dataset.action") != "overview":
+        problems.append("after a pick the focus is not on the overview button")
+    page.keyboard.press("o")
+    marked = page.locator(".pick[aria-current]").evaluate_all("(all) => all.map((b) => b.dataset.slide)")
+    if seen() != len(PILOTS) or marked != ["3"]:
+        problems.append(f"O: {seen()} slides show, {marked} marked as the one on view")
+    if page.evaluate("() => document.activeElement.dataset.slide") != "3":
+        problems.append("the overview does not open with the focus on the slide on view")
+    page.keyboard.press("ArrowRight")
+    page.keyboard.press("Enter")
+    if where(page) != "4 / 5" or seen() != 1:
+        problems.append(f"ArrowRight, Enter in the overview gives {where(page)!r}, {seen()} slides showing")
+    page.keyboard.press("o")
+    page.keyboard.press("Home")
+    page.keyboard.press("Escape")
+    if seen() != 1 or where(page) != "4 / 5" or pressed(page, "overview") != "false":
+        problems.append(f"Escape leaves {seen()} slides showing, at {where(page)!r}")
+    return problems
+
+
+def the_mode_and_full_screen_buttons_work_by_click_and_by_key(page: Page) -> list[str]:
+    """The dark mode button (and D) flips the page between light and dark, pressed in dark; the full screen button (and
+    F) enters and leaves full screen."""
+    problems = []
+    for how in ("click", "key"):
+        for want in ("dark", "light"):
+            if how == "click":
+                page.locator('.controls [data-action="mode"]').click()
+            else:
+                page.keyboard.press("d")
+            got = page.evaluate("() => document.documentElement.dataset.mode")
+            if got != want or pressed(page, "mode") != str(want == "dark").lower():
+                problems.append(f"the mode by {how} is {got!r}, not {want!r}, or the button is not pressed with it")
+        for on in ("true", "false"):  # in full screen, then out
+            if how == "click":
+                page.locator('.controls [data-action="full"]').click()
+            else:
+                page.keyboard.press("f")
+            # the browser says it a moment after the page asked: a check that times out fails loudly
+            page.wait_for_function(
+                f"() => (document.fullscreenElement !== null) === {on}"
+                f" && document.querySelector('[data-action=full]').ariaPressed === '{on}'",
+                timeout=FULL_SCREEN_WAIT,
+            )
+    return problems
+
+
 # --- scenes ---------------------------------------------------------------------------------------------------------
 
 
@@ -2863,7 +3136,7 @@ CHECKS: dict[str, tuple[str, Callable[[Page], list[str]]]] = {
         zoom_holds_the_point_under_the_pointer,
     ),
     "after levels opened by clicks, Escape goes back up": ("report", escape_goes_up_after_a_click),
-    "the kit's logo shows once in the title block and once in the footer, at the text's start, its height": (
+    "the kit's logo shows once in the title block and once in the footer, at the margin, its height": (
         "footer",
         the_kits_logo_shows_once_in_the_title_block_and_the_footer,
     ),
@@ -2999,6 +3272,26 @@ CHECKS: dict[str, tuple[str, Callable[[Page], list[str]]]] = {
     "a Mermaid sequence told in scenes steps through its messages": (
         "scenes-mermaid",
         a_mermaid_sequence_steps_through_its_messages,
+    ),
+    "on a slide the bar's buttons are icons, each named, with its key in its tooltip": (
+        "slideshow",
+        the_bar_is_icons_named_with_their_keys,
+    ),
+    "on a slide first, previous and next turn the slide by click and by key": (
+        "slideshow",
+        the_controls_turn_the_slide_by_click_and_by_key,
+    ),
+    "on a slide the notes shown are the slide on view's, and follow the deck": (
+        "slideshow",
+        notes_show_for_the_slide_the_deck_is_on,
+    ),
+    "on a slide the overview shows every slide, opens the one picked and shuts on Escape": (
+        "slideshow",
+        the_overview_shows_every_slide_and_opens_the_one_picked,
+    ),
+    "on a slide the mode and full screen buttons work by click and by key": (
+        "slideshow",
+        the_mode_and_full_screen_buttons_work_by_click_and_by_key,
     ),
     "on a slide a click arms the drawing's keys; Escape gives them back": (
         "scenes-deck",

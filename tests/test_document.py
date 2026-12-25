@@ -8,6 +8,7 @@ the PDF drawn by Typst's own reader) is read for its colours where a ground or a
 """
 
 import io
+import re
 import zipfile
 from decimal import Decimal
 from pathlib import Path
@@ -898,3 +899,15 @@ def test_a_built_in_flyer_and_social_post_take_an_optional_footer_line(layout, a
     without.page(layout=layout, **areas)
     assert without.save(tmp_path / "without.pdf") == []
     assert "VAT" not in pdf_text(tmp_path / "without.pdf")
+
+
+def test_an_ordered_list_in_a_pages_text_keeps_the_number_it_starts_at_in_every_output(tmp_path, pdf_text):
+    document = tb.Document("Offer")
+    document.page(layout="flyer", title="Winter sale", body="7. coats\n8. boots", cta="Come in", contact="Dock Road")
+    assert document.save(tmp_path / "offer.pdf", tmp_path / "offer.html", tmp_path / "offer.pptx") == []
+    assert "7. coats 8. boots" in pdf_text(tmp_path / "offer.pdf")
+    assert '<ol start="7">' in (tmp_path / "offer.html").read_text(encoding="utf-8")
+    with zipfile.ZipFile(tmp_path / "offer.pptx") as deck:
+        names = [name for name in deck.namelist() if name.startswith("ppt/slides/slide")]
+        slides = [deck.read(name).decode("utf-8") for name in sorted(names)]
+    assert re.findall(r'<a:buAutoNum type="arabicPeriod" startAt="(\d+)"/>', "".join(slides)) == ["7", "8"]

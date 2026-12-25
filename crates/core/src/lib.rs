@@ -20,12 +20,15 @@ mod typeset;
 
 pub use animation::gif;
 pub use citations::{
-    Cite, Cited, Csl, MAX_CITATION_BYTES, Piece, Reference, Script, bibliography_keys, citation_styles, cite,
+    Cite, Cited, Csl, MAX_CITATION_BYTES, MAX_CSL_ATTRIBUTES, MAX_STRING_DEPTH, NumberForm, Piece, Reference, Script,
+    bibliography_keys, citation_styles, cite,
 };
 pub use error::Error;
 pub use fonts::{FontInfo, font_characters, font_info, installed, uncovered, web_font};
 pub use markdown::{Attr, Node, inline_maths, parse_markdown};
 pub use math::{MAX_MATH_BYTES, Mathml, check_math, equations, mathml};
-pub use picture::{Picture, ink, picture};
+pub use picture::{
+    MAX_FILTER_PRIMITIVES, MAX_FILTER_RUNS, MAX_SVG_DEPTH, Picture, SvgSpan, SvgText, SvgTexts, ink, picture, svg_texts,
+};
 pub use preview::preview;
 pub use typeset::{MAX_PPI, Typeset, measure, typeset};

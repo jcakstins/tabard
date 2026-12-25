@@ -17,7 +17,8 @@ mod _core {
     #[pymodule_export]
     use super::{
         Document, bibliography_keys, check_math, citation_styles, cite, equations, font_characters, font_info, gif,
-        ink, inline_maths, installed, mathml, measure, parse_markdown, picture, preview, typeset, uncovered, web_font,
+        ink, inline_maths, installed, mathml, measure, parse_markdown, picture, preview, svg_texts, typeset, uncovered,
+        web_font,
     };
 }
 
@@ -189,6 +190,29 @@ pub(crate) fn ink(py: Python<'_>, svg: &str) -> PyResult<[f64; 4]> {
     tabard::ink(svg).map_err(|error| error::raised(py, &error))
 }
 
+/// A text of an SVG as Python gets it: `(characters, spans, left, right)`, each span `(families, size)`.
+type SvgText = (String, Vec<(Vec<String>, f64)>, f64, f64);
+
+/// The width of `svg` and each text it draws as `(characters, [(families, size)], left, right)`, laid out in `fonts`
+/// only.
+#[pyfunction]
+#[expect(
+    clippy::needless_pass_by_value,
+    reason = "PyO3 hands over the converted arguments by value"
+)]
+pub(crate) fn svg_texts(py: Python<'_>, svg: &str, fonts: Vec<PathBuf>) -> PyResult<(f64, Vec<SvgText>)> {
+    let found = tabard::svg_texts(svg, &fonts).map_err(|error| error::raised(py, &error))?;
+    let texts = found
+        .texts
+        .into_iter()
+        .map(|text| {
+            let spans = text.spans.into_iter().map(|span| (span.families, span.size)).collect();
+            (text.text, spans, text.left, text.right)
+        })
+        .collect();
+    Ok((found.width, texts))
+}
+
 /// The SVG documents `frames` drawn at `ppi` with the fonts in the files `fonts` only, each held `delays_ms` (one a
 /// frame), as an animated GIF that loops.
 #[pyfunction]
@@ -317,13 +341,15 @@ fn piece_facts(pieces: Vec<tabard::Piece>) -> Vec<PieceFacts> {
 }
 
 /// Formats `citations` (groups of `(key, locator)`) and the bibliography of what they cite, over the BibLaTeX text
-/// `bibliography`, in the CSL style `style`: a bundled name, or the XML of a `.csl` file when `xml` is true.
+/// `bibliography`, in the CSL style `style`: a bundled name, or the XML of a `.csl` file when `xml` is true; `numbers`
+/// is `style`, `superscript` or `brackets` (`tabard::NumberForm`).
 #[pyfunction]
 pub(crate) fn cite(
     py: Python<'_>,
     bibliography: &str,
     style: &str,
     xml: bool,
+    numbers: &str,
     citations: Vec<Vec<(String, Option<String>)>>,
 ) -> PyResult<CitedFacts> {
     let groups: Vec<Vec<tabard::Cite>> = citations
@@ -340,7 +366,16 @@ pub(crate) fn cite(
     } else {
         tabard::Csl::Named(style)
     };
-    let cited = tabard::cite(bibliography, style, &groups).map_err(|error| error::raised(py, &error))?;
+    let numbers = match numbers {
+        "style" => tabard::NumberForm::Style,
+        "superscript" => tabard::NumberForm::Superscript,
+        "brackets" => tabard::NumberForm::Brackets,
+        other => {
+            let message = format!("{other:?} is not a number form: style, superscript or brackets");
+            return Err(error::raised(py, &tabard::Error::Citation(message)));
+        }
+    };
+    let cited = tabard::cite(bibliography, style, numbers, &groups).map_err(|error| error::raised(py, &error))?;
     Ok((
         cited.citations.into_iter().map(piece_facts).collect(),
         cited

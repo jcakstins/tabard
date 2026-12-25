@@ -21,7 +21,9 @@ from types import MappingProxyType
 
 from .. import engine
 from ..blocks import (
+    ENTRY_HANG,
     POINTS_PER_MM,
+    RUNNING,
     SVG_UNITS,
     Block,
     Caption,
@@ -34,6 +36,7 @@ from ..blocks import (
     Heading,
     Image,
     ListBlock,
+    Marker,
     Metric,
     Metrics,
     Note,
@@ -53,6 +56,7 @@ from ..blocks import (
 )
 from ..brand import RASTERS, ROLES, SPACES, STYLES, Brand
 from ..drawing import SVG, DataTable, as_csv, prefixed, still
+from ..icons import GRID, STROKE, lucide
 from ..webfonts import Fonts, drawn_faces, fallbacks, font_faces, generic, quoted
 
 __all__ = [
@@ -62,6 +66,7 @@ __all__ = [
     "data_uri",
     "download",
     "head",
+    "icon",
     "inline_svg",
     "named_families",
     "scripts",
@@ -127,6 +132,23 @@ def asset(name: str) -> str:
         Its text.
     """
     return (ASSETS / name).read_text(encoding="utf-8")
+
+
+def icon(name: str) -> str:
+    """Lucide icon `name` as an inline `<svg>` a button holds: stroked in the text's colour (`currentColor`), sized in
+    ems by the stylesheet, and out of the accessibility tree (the button carries the name).
+
+    Returns:
+        The element, as markup.
+    """
+    shapes = "".join(
+        f"<{tag} " + " ".join(f'{key}="{html.escape(value)}"' for key, value in attributes.items()) + "/>"
+        for tag, attributes in lucide()[name]
+    )
+    return (
+        f'<svg viewBox="0 0 {GRID} {GRID}" fill="none" stroke="currentColor" stroke-width="{STROKE}" '
+        f'stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">{shapes}</svg>'
+    )
 
 
 def data_uri(media_type: str, content: bytes) -> str:
@@ -203,6 +225,7 @@ def _properties(brand: Brand, mode: str) -> str:
     values |= {f"space-{name}": brand.space(name, "page") * POINTS_PER_MM for name in SPACES}
     values |= {f"heading-{depth}": brand.heading_size(depth, "page") for depth in range(6)}
     values |= {f"font-{role}": _family(brand, brand.font(role).family) for role in ("heading", "body", "mono", "math")}
+    values["entry-hang"] = ENTRY_HANG
     for element in STYLES:
         style = brand.style(element, mode, "page")
         for part in fields(style):
@@ -317,7 +340,9 @@ def named_families(markup: str) -> set[str]:
         The families' names (a generic family such as `monospace` among them, which no kit's font is).
     """
     values = FAMILY.findall(markup) + [
-        value for found in STYLED.finditer(markup) for value in DECLARED.findall(found[1] or found[2])
+        value
+        for found in STYLED.finditer(markup)
+        for value in DECLARED.findall(found[2] if found[1] is None else found[1])
     ]
     return {
         family.strip().strip("'\"")
@@ -422,18 +447,21 @@ class Markup:
         downloads: bool = False,
         maths: Maths | None = None,
         spanning: bool = False,
+        narrowing: bool = False,
     ) -> None:
         """Markup for a document whose top Markdown heading is level `top`, set as `<h{first}>`; with `downloads`, each
         table followed by a link that downloads it as CSV (`download`); with `maths` (`mathml`), equations as MathML,
         without it as their source in Typst math syntax (a text copy of a page that is drawn another way); with
         `spanning`, a figure, image, table or equation made `wide` in a box of its own (`data-wide`), which a page in
-        columns spans across them."""
+        columns spans across them; with `narrowing`, the running text of the blocks given to `blocks` (not that inside a
+        note, card or column) is marked `data-prose`, which the page's style sheet sets no wider than the measure."""
         self._maths = maths or Maths()
         self._shift = first - top
         self._figure = figure
         self._image = image
         self._downloads = downloads
         self._spanning = spanning
+        self._narrowing = narrowing
         self._notes: list[Footnote] = []
 
     def notes(self) -> str:
@@ -467,6 +495,8 @@ class Markup:
     def _across(self, block: Block) -> str:
         """`block` as HTML, in a box of its own that spans the page's columns when it is wide."""
         spans = self._spanning and isinstance(block, Equation | FigureBlock | Image | Table) and block.wide
+        if self._narrowing and isinstance(block, Text):
+            return "".join(self._prose(item, narrowed=True) for item in block.content)
         return f"<div data-wide>{self.block(block)}</div>" if spans else self.block(block)
 
     @functools.singledispatchmethod
@@ -519,13 +549,24 @@ class Markup:
 
     @block.register
     def _(self, block: Image) -> str:
-        return self._image(block, self._caption(block.caption))
+        return self._image(block, self._caption(block.caption, block.markers))
 
-    def _caption(self, caption: str | None) -> str:
-        """`caption` as a `<figcaption>`, its inline maths as the page draws maths (MathML, or its source)."""
-        if caption is None:
+    def _caption(self, caption: str | None, markers: Sequence[Marker] = ()) -> str:
+        """`caption` as a `<figcaption>`, its inline maths as the page draws maths (MathML, or its source), and under
+        it the legend of an image's `markers`.
+
+        Returns:
+            The element, or nothing for no caption and no markers.
+        """
+        if caption is None and not markers:
             return ""
-        return f"<figcaption>{_runs(caption_runs(caption), self._maths, self._notes)}</figcaption>"
+        words = "" if caption is None else _runs(caption_runs(caption), self._maths, self._notes)
+        entries = "".join(
+            f'<li><span class="badge">{_escape(item.label)}</span><span>{_escape(item.note)}</span></li>'
+            for item in markers
+        )
+        legend = f'<ul class="legend">{entries}</ul>' if markers else ""
+        return f"<figcaption>{words}{legend}</figcaption>"
 
     @block.register
     def _(self, block: Equation) -> str:
@@ -542,20 +583,30 @@ class Markup:
         # paged media only: a screen shows nothing; the stylesheet is not touched, so a page without one is as before
         return '<div class="page-break" style="break-after: page" aria-hidden="true"></div>'
 
-    def _prose(self, item: Prose) -> str:
+    def _prose(self, item: Prose, *, narrowed: bool = False) -> str:
+        """`item` as HTML; running text (`blocks.RUNNING`) of a `narrowed` item marked `data-prose`."""
+        mark = " data-prose" if narrowed and isinstance(item, RUNNING) else ""
         match item:
-            case Paragraph(runs):
-                return f"<p>{_runs(runs, self._maths, self._notes)}</p>"
+            case Paragraph(runs, entry, column):
+                words = _runs(runs, self._maths, self._notes)
+                if entry is None:
+                    return f"<p{mark}>{words}</p>"
+                number = _runs(entry, self._maths, self._notes)
+                label = f'<span class="entry-number">{number}</span>' if entry else ""
+                # `[references]`: web.css sets its size and colours; a numbered entry's column sets its hang
+                hang = f' style="--hang: {column:g}em"' if column else ""
+                return f'<p class="entry"{hang}{mark}>{label}{words}</p>'
             case Heading(level, runs, id):
                 tag = f"h{min(6, level + self._shift)}"
                 inner = _runs(runs, self._maths, self._notes)
-                return f"<{tag}{'' if id is None else f' id="{_escape(id)}"'}>{inner}</{tag}>"
-            case ListBlock(ordered, items):
+                return f"<{tag}{'' if id is None else f' id="{_escape(id)}"'}{mark}>{inner}</{tag}>"
+            case ListBlock(ordered, items, start):
                 tag = "ol" if ordered else "ul"
+                counting = f' start="{start}"' if ordered and start != 1 else ""
                 entries = "".join("<li>" + "".join(self._prose(part) for part in entry) + "</li>" for entry in items)
-                return f"<{tag}>{entries}</{tag}>"
+                return f"<{tag}{counting}{mark}>{entries}</{tag}>"
             case Quote(content):
-                return "<blockquote>" + "".join(self._prose(part) for part in content) + "</blockquote>"
+                return f"<blockquote{mark}>" + "".join(self._prose(part) for part in content) + "</blockquote>"
             case CodeBlock(code):
                 return f"<pre><code>{_escape(code)}</code></pre>"
             case Rule():

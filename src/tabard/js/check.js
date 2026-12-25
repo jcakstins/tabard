@@ -364,10 +364,23 @@ window.tabardCheck = (() => {
     const own = (drawing) => [drawing, ...bands(drawing)];
     const parts = svg ? [...own(svg), ...overlays] : [...diagrams().flatMap(own), ...overlays];
     const context = svg ? { include: parts.filter(Boolean) } : { exclude: parts.filter(Boolean) };
-    const { violations } = await axe.run(context, { resultTypes: ["violations"], elementRef: true });
-    return violations.flatMap((rule) => rule.nodes.filter((n) => impacts.includes(n.impact)).map((n) => [
-      rule.id, n.impact, called(n.element), [...n.any, ...n.all, ...n.none].map((c) => c.message).join("; "),
-    ]));
+    const { violations, incomplete } = await axe.run(context, {
+      resultTypes: ["violations", "incomplete"], elementRef: true,
+    });
+    const found = (rule, n, impact) => [
+      rule.id, impact, called(n.element), [...n.any, ...n.all, ...n.none].map((c) => c.message).join("; "),
+    ];
+    // Axe files text of exactly its ground's colour (a 1:1 ratio) as incomplete, not as a violation: the one
+    // incomplete result of a rule that can be decided here, and as unreadable as text gets. The others (a background
+    // image or gradient, a part covered, an overlay) axe could not measure: nothing to decide.
+    const equal = incomplete.filter((rule) => rule.id === "color-contrast").flatMap((rule) => rule.nodes
+      .filter((n) => n.any.some((c) => c.data?.messageKey === "equalRatio"))
+      .map((n) => found(rule, n, "serious")));
+    return [
+      ...violations.flatMap((rule) => rule.nodes.filter((n) => impacts.includes(n.impact))
+        .map((n) => found(rule, n, n.impact))),
+      ...equal.filter((f) => impacts.includes(f[1])),
+    ];
   };
   // How many scenes the level shown is told in: none, 0.
   const told = (svg) => Number(level(svg).dataset.told ?? 0);

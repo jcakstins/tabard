@@ -160,47 +160,76 @@ def test_two_releases_each_get_their_section_and_tag(git_repo):
     assert on_origin(git_repo, "refs/tags/v7.2.0") == git_repo.git("rev-parse", "HEAD")
 
 
-WRITTEN = "### Added\n\n- Everything, curated by hand.\n"  # a 7.2.0 section written by hand before the release
-LINK = f"[7.2.0]: {REPOSITORY}/releases/tag/v7.2.0\n"
-
-
-def test_a_section_written_by_hand_is_kept_and_dated(git_repo):
-    make_project(git_repo, version="7.1.4", changelog=f"{PREAMBLE}## [7.2.0] - Unreleased\n\n{WRITTEN}\n{LINK}")
-
-    release(git_repo, "minor")
-
-    expected = rf"{re.escape(PREAMBLE)}## \[7\.2\.0\] - {DATED}\n\n{re.escape(WRITTEN)}\n{re.escape(LINK)}"
-    assert re.fullmatch(expected, git_repo.read("CHANGELOG.md")), git_repo.read("CHANGELOG.md")
-
-
-def test_the_unreleased_section_lists_the_changes_since_the_last_release_and_is_written_once(git_repo):
+def test_the_unreleased_preview_lists_the_changes_since_the_last_release_and_changes_no_file(git_repo):
     released_once(git_repo)
     git_repo.commit("feat(cli)!: rename the start command\n\nBREAKING CHANGE: copy a script instead.")
+    before = snapshot(git_repo)
 
-    for _ in range(2):  # a second run rewrites the section, never adds another
-        assert git_repo.run_tool("release.py", "--unreleased").returncode == 0
-        changelog = git_repo.read("CHANGELOG.md")
-        section = re.fullmatch(
-            rf"{re.escape(PREAMBLE)}## \[Unreleased\]\n\n(.*?)\n{re.escape(FIRST_SECTION)}.*", changelog, re.S
-        )
-        assert section, changelog
-        assert section.group(1).strip() == (
+    for _ in range(2):  # a preview is the same each time
+        result = git_repo.run_tool("release.py", "--unreleased")
+        assert result.returncode == 0, result.stderr
+        assert result.stdout.strip() == (
+            "## [Unreleased]\n\n"
             "### Added\n\n- glow: Add a falloff parameter\n\n"
             "### Changed\n\n- **Breaking:** cli: Rename the start command — copy a script instead.\n\n"
             "### Fixed\n\n- Stop rounding twice"
         )
+        assert snapshot(git_repo) == before
 
 
-def test_a_release_replaces_the_unreleased_section(git_repo):
-    released_once(git_repo)
-    assert git_repo.run_tool("release.py", "--unreleased").returncode == 0
-    git_repo.commit("docs: the changelog")
-    git_repo.push()
+RELEASE_FILES = ("pyproject.toml", "uv.lock", "CHANGELOG.md", "crate.txt")
 
+
+def test_a_dry_run_leaves_the_files_a_release_writes_and_commits_tags_and_pushes_nothing(git_repo, tmp_path):
+    with_hook(git_repo, "open('crate.txt', 'w').write(version + '\\n')\n")
+    before = snapshot(git_repo)
+    outputs = tmp_path / "github-output"
+
+    dry = git_repo.run_tool("release.py", "minor", "--dry-run", "--github-output", str(outputs))
+
+    assert dry.returncode == 0, dry.stdout + dry.stderr
+    assert outputs.read_text(encoding="utf-8") == "version=7.2.0\n"
+    after = snapshot(git_repo)
+    for unchanged in ("head", "tags", "origin"):
+        assert after[unchanged] == before[unchanged]
+    assert sorted(line.split()[-1] for line in after["status"].splitlines()) == sorted(RELEASE_FILES)
+    prepared = {name: git_repo.read(name) for name in RELEASE_FILES}
+    # the oracle is the release itself: the same checkout, put back and released for real, ends with the same files
+    git_repo.git("reset", "--hard", "--quiet")
     release(git_repo, "minor")
+    assert {name: git_repo.read(name) for name in RELEASE_FILES} == prepared
 
-    headings = [line for line in git_repo.read("CHANGELOG.md").splitlines() if line.startswith("## ")]
-    assert [heading[:13] for heading in headings] == ["## [7.2.0] - ", "## [7.1.4] - "]
+
+@pytest.mark.parametrize("bump", ["patch", "minor", "major"])
+def test_a_dry_run_makes_the_version_the_real_release_makes(git_repo, bump):
+    released_once(git_repo)
+
+    dry = git_repo.run_tool("release.py", bump, "--dry-run")
+    assert dry.returncode == 0, dry.stdout + dry.stderr
+    prepared = (project_version(git_repo), locked_version(git_repo))
+    git_repo.git("reset", "--hard", "--quiet")
+    release(git_repo, bump)
+
+    assert prepared == (project_version(git_repo), locked_version(git_repo))
+
+
+def test_a_dry_run_is_refused_where_the_release_is_refused(git_repo):
+    released_once(git_repo)
+    git_repo.git("tag", "-a", "v7.1.5", "-m", "v7.1.5")
+    before = snapshot(git_repo)
+
+    result = git_repo.run_tool("release.py", "patch", "--dry-run")
+
+    assert result.returncode == 1
+    assert "v7.1.5 exists" in result.stderr
+    assert snapshot(git_repo) == before
+
+
+def test_a_dry_run_of_the_unreleased_preview_is_refused(git_repo):
+    released_once(git_repo)
+    result = git_repo.run_tool("release.py", "--unreleased", "--dry-run")
+    assert result.returncode == 2  # argparse's usage error
+    assert "--dry-run" in result.stderr
 
 
 # ---------------------------------------------------------------------------------------------------------------------
@@ -235,6 +264,16 @@ def test_a_version_written_in_the_tests_is_refused(git_repo):
     git_repo.commit("test: check the wheel", {"tests/test_build.py": 'WHEEL = "demo-7.1.5-py3-none-any.whl"\n'})
     git_repo.push()
     assert "tests/test_build.py:1" in refused(git_repo, "patch")
+
+
+def test_a_changelog_that_has_the_new_versions_section_already_is_refused(git_repo):
+    released_once(git_repo)
+    changelog = git_repo.read("CHANGELOG.md").replace(
+        "## [7.1.4]", "## [7.1.5] - 2026-10-24\n\n- by hand\n\n## [7.1.4]"
+    )
+    git_repo.commit("docs: a section for the next release", {"CHANGELOG.md": changelog})
+    git_repo.push()
+    assert "section for 7.1.5 already" in refused(git_repo, "patch")
 
 
 def test_a_release_with_uncommitted_changes_is_refused(git_repo):

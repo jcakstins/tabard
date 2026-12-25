@@ -18,6 +18,7 @@ import zipfile
 from pathlib import Path
 from typing import cast
 
+import pdfplumber
 import pytest
 from docx import Document
 from docx.enum.section import WD_ORIENT
@@ -1238,3 +1239,55 @@ def test_maths_in_a_caption_is_a_picture_in_the_caption_paragraph(tmp_path):
     ]
     assert len(list(caption.iter(f"{W}drawing"))) == 2
     assert "$" not in "".join(caption.itertext())
+
+
+def test_a_numbered_list_counts_from_the_number_it_starts_at(tmp_path):
+    report = tb.Report("Steps", layout="report-plain")
+    report.add("7. fetch the lines\n8. cast off\n\nThen:\n\n1. hoist the sail")
+    assert report.save(tmp_path / "steps.docx") == []
+    files = parts(tmp_path / "steps.docx")
+    body = xml(files["word/document.xml"])
+    lists = {
+        "".join(t.text or "" for t in paragraph.iter(f"{W}t")): value(paragraph, f"{W}pPr/{W}numPr/{W}numId")
+        for paragraph in body.iter(f"{W}p")
+        if paragraph.find(f"{W}pPr/{W}numPr") is not None
+    }
+    assert lists["fetch the lines"] == lists["cast off"] != lists["hoist the sail"]
+    starts = {
+        num.attrib[f"{W}numId"]: value(num, f"{W}lvlOverride/{W}startOverride")
+        for num in xml(files["word/numbering.xml"]).iter(f"{W}num")
+        if num.find(f"{W}lvlOverride") is not None  # the bullets' has none
+    }
+    assert (starts[lists["fetch the lines"]], starts[lists["hoist the sail"]]) == ("7", "1")
+
+
+@pytest.mark.parametrize("measure", [45, 70])
+def test_running_text_is_set_in_to_the_measure_and_blocks_are_not(measure, tmp_path):
+    """Each paragraph and heading of the text, and each item of a list, is set in from both sides by what the PDF sets
+    it in; a table and a note keep the text's whole width."""
+    brand = tb.Brand.load().replace({"page": {"measure": measure}})
+    report = tb.Report("Measure", brand=brand, title_block="plain")
+    report.add("## Heading", "A paragraph of words. " * 120, "- one\n- two", tb.table([{"a": 1}]))
+    assert report.save(tmp_path / "m.docx", tmp_path / "m.pdf") == []
+    with pdfplumber.open(tmp_path / "m.pdf") as pdf:
+        indent = min(line["x0"] for line in pdf.pages[0].extract_text_lines() if "A paragraph" in line["text"])
+    indent -= brand.space("margin", "page") * 72 / 25.4  # in from the margin, in points
+    body = xml(parts(tmp_path / "m.docx")["word/document.xml"])
+    paragraphs = {
+        "".join(t.text or "" for t in paragraph.iter(f"{W}t")): paragraph
+        for paragraph in body.iter(f"{W}p")
+        if paragraph.find(f"{W}pPr/{W}pStyle") is not None
+    }
+
+    def sides(paragraph: ElementTree.Element) -> tuple[float, float]:
+        ind = paragraph.find(f"{W}pPr/{W}ind")
+        assert ind is not None
+        return int(ind.attrib.get(f"{W}left", 0)) / 20, int(ind.attrib.get(f"{W}right", 0)) / 20
+
+    heading, paragraph, item = (paragraphs[key] for key in ("Heading", ("A paragraph of words. " * 120).strip(), "one"))
+    assert sides(heading) == pytest.approx((indent, indent), abs=3)
+    assert sides(paragraph) == pytest.approx((indent, indent), abs=3)
+    left, right = sides(item)  # a list's items are further in from the left by their marker's hang
+    assert right == pytest.approx(indent, abs=3)
+    assert left > indent + 5
+    assert body.find(f".//{W}tbl//{W}ind") is None  # a table's paragraphs are not set in

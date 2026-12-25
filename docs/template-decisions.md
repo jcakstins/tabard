@@ -6,8 +6,9 @@ rules themselves are in `rules.md`; this project's own decisions are in `design-
 ## Platforms
 
 - **The gate runs two systems; everything else only reports.** `ci.yml` (`ci-ok`) tests on Linux x86-64 and macOS arm64, Python 3.12
-  (the floor, which `min-deps` and the gate proofs use too). `platforms.yml` (push to main, weekly, by hand, every release) runs the other
-  systems and Pythons and every build with its smoke installs, and its result, `platforms-ok`, is required by nothing but `release.yml`.
+  (the floor, which `min-deps` and the gate proofs use too). `nightly.yml` (every night, by hand) runs the other
+  systems and Pythons and every build with its smoke installs, with the gate proofs, `min-deps`, coverage and fuzzing; its result opens an issue and is
+  required by nothing, `release.yml` included, which prints it.
   *Reason:* image's `main` was red for eleven days with nine failures hidden in layers, half of them specific to one system (Windows
   paths, an x86-64 Vulkan crash, a memory number off by 5 KB on one runner); a failure on one system should be written down, not
   block every merge. The two systems are the ones the owner develops on. The cost: the gate no longer builds the wheels, so a
@@ -59,8 +60,8 @@ Windows, which has no cap either.
 ## Three tiers; a gate that passed is not repeated on the same tree
 
 `fast` (the inner loop), `check` (everything but the tests of the tooling: the gate proofs and the shared tools' own tests) and `full`
-(`check`, the build and those tests, for a tag and in CI; CI's `test.yml` runs them under `ci-ok` on every pull request and push to
-`main`). *Reason:* the proofs, tests that copy the workspace and build in it to show each gate fails on a known-bad input, were most of
+(`check`, the build and those tests, for a tag and in CI; CI's `proofs.yml` runs them under `ci-ok` for a pull request that changes a gate, a tool or a workflow, and
+`nightly.yml` every night). *Reason:* the proofs, tests that copy the workspace and build in it to show each gate fails on a known-bad input, were most of
 a gate that took 23 to 40 minutes in the sibling projects. A library change cannot break a gate's ability to fail, and the change-based
 trigger that ran them in `check` before (v0.7.0 and earlier) still fired on a sixth to half of the commits (`pyproject.toml`,
 `Cargo.lock`, a project's own triggers); their history shows them failing for their own upkeep, not for a regression. *Cost:* a
@@ -86,6 +87,14 @@ must be annotated in the class body to be known.
 There is no list of names to ignore: a name left out on purpose gets one backticked line in the file saying so, so the omission is
 visible to the reader too. Rust's own documentation is rustdoc's `missing_docs`, not this tool's.
 
+## No comment marks a known shortcut
+
+`poe no-shortcuts` (`tools/check_no_shortcuts.py`, in `gates`) fails on a comment that begins with the word `shortcut` or `ponytail`
+and a colon, in any tracked or unignored text file. *Reason* (owner, 2026-12-18): comments and shortcuts are a smell; a known gap in
+code is fixed, or its limit is stated as a plain fact in a docstring or in `docs/`, or, when too big to close, written in `docs/` as an
+open item with when to upgrade, so nothing known to be broken waits in a comment nobody reads. *Cost:* it matches the marker and the
+word, so a note of the same kind in other words passes: the rule, not the scan, keeps those out.
+
 ## No runtime dependency (a default)
 
 The package installs with nothing but its wheel. *Reason:* every dependency is something to audit, resolve and ship; add one with
@@ -107,6 +116,9 @@ every project, pushed on all of them, is worked around or restated in each. Reas
 - **Random order, and a failure seen once is rerun with its seed.** A hidden order dependency shows up later and
   elsewhere; `run_capped` keeps the log with the seed so the rerun is possible, and a failure that reproduces is a defect.
 - **Never loosen, skip or `--no-verify`.** A gate that can be bypassed stops being the review.
+- **Only the release writes CHANGELOG.md.** Hand entries repeat what the commit subjects say, drift from them, and were
+  the main source of merge conflicts between parallel branches. The release derives the section from the subjects, so a
+  check fails any other commit that changes the file, and the subject is written for the user who reads it.
 - **Trunk-based, Conventional Commits.** One branch everyone integrates on keeps merges small; the commit type is what the
   changelog reads.
 - **Offline and deterministic, UTF-8 and `pathlib`, no printing library.** The same inputs give the same result on every

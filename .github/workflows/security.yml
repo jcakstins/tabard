@@ -1,13 +1,11 @@
 # Known vulnerabilities in the locked dependencies (pip-audit for Python, cargo-deny for Rust), code scanning (CodeQL,
 # Python and Rust), and the dependencies a pull request adds (dependency review). Part of every CI run (ci.yml calls it,
-# so a known vulnerability stops the build and the release), and on its own weekly, because advisories appear without
-# any change here, and by hand.
-# No `concurrency`: called from ci.yml, a group shared with a scheduled run could cancel CI's pending security job.
+# so a known vulnerability stops the build and the release), and every night (nightly.yml calls it), because advisories
+# appear without any change here, and by hand.
+# No `concurrency`: called from ci.yml, a group shared with a nightly run could cancel CI's pending security job.
 name: Security
 
 on:
-  schedule:
-    - cron: "17 5 * * 1" # Mondays, 05:17 UTC
   workflow_dispatch:
   workflow_call:
 

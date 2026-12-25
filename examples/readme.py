@@ -31,7 +31,6 @@ SKILL = ROOT / "plugin" / "skills" / "using-tabard"
 out = Path(sys.argv[1] if len(sys.argv) > 1 else ROOT / "docs" / "images").resolve()
 
 PAGES = [  # brands before reports and decks: their kit samples use the Fernhill kit the brands guide writes
-    ROOT / "README.md",
     *(
         GUIDES / f"{name}.md"
         for name in (
@@ -43,6 +42,7 @@ PAGES = [  # brands before reports and decks: their kit samples use the Fernhill
             "documents",
             "decks",
             "office",
+            "showcase",
             "charts",
             "diagrams",
             "diagrams-boxes",
@@ -79,7 +79,7 @@ PICTURES = {  # a file the samples or the showcase scripts save (the latter in `
     "showcase/badge-1.png": "print-badge.png",
     "showcase/certificate-1.png": "print-certificate.png",
 }
-COPIED = {"showcase/book-returns.gif": "book-returns.gif"}  # saved as it is: a GIF is written once, frames and all
+COPIED = {"showcase/desk-return.gif": "desk-return.gif"}  # saved as it is: a GIF is written once, frames and all
 EDGE = (255, 255, 255, 64)  # faint white: a frame only a dark page shows
 SHOWN = 400  # the README shows a picture about this many pixels wide: its frame is one of them
 TOML_PATH = re.compile(r"# (\S+\.toml)\b")
@@ -89,14 +89,15 @@ COMMAND = re.compile(r"^(?:uvx --from TABARD )?tabard\b(.*)$", flags=re.MULTILIN
 
 
 def shows(code: str) -> None:
-    """Check that a README block headed `# examples/showcase/<name>.py` is that script's own code: each of its lines
-    is a line of the script (where the script writes to `out / ` or reads from `here / `, the block has the bare name).
+    """Check that a block of the showcase page headed `# examples/showcase/<name>.py` is that script's own code: each of
+    its lines is a line of the script (where the script writes to `out / ` or reads from `here / `, the block has the
+    bare name).
     """
     head, _, body = code.partition("\n")
     script = (SHOWCASE / head.removeprefix("# examples/showcase/")).read_text(encoding="utf-8")
     lines = {line.strip().replace("out / ", "").replace("here / ", "") for line in script.splitlines()}
     missing = [line for line in map(str.strip, body.splitlines()) if line and line not in lines]
-    assert not missing, f"README block of {head[2:]} differs from the script: {missing}"
+    assert not missing, f"showcase block of {head[2:]} differs from the script: {missing}"
 
 
 def run(line: str) -> int:
@@ -115,7 +116,7 @@ assert set(GUIDES.glob("*.md")) | set(SKILL.rglob("*.md")) <= set(PAGES), "a pag
 problems: list[tb.Problem] = []
 failed: list[str] = []
 with tempfile.TemporaryDirectory() as folder, contextlib.chdir(folder):
-    shutil.copyfile(SHOWCASE / "research-paper.bib", "research-paper.bib")  # the README's paper block cites from it
+    shutil.copyfile(SHOWCASE / "research-paper.bib", "research-paper.bib")  # the showcase paper block cites it
     for target, source in FONTS.items():
         Path(target).parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(source, target)
@@ -132,7 +133,7 @@ with tempfile.TemporaryDirectory() as folder, contextlib.chdir(folder):
                 path.parent.mkdir(parents=True, exist_ok=True)
                 path.write_text(code, encoding="utf-8")
                 continue
-            if page.name == "README.md" and code.startswith("# examples/showcase/"):
+            if page.name == "showcase.md" and code.startswith("# examples/showcase/"):
                 shows(code)
             names: dict[str, object] = {}
             exec(code, names)  # noqa: S102  the pages' own code, which this script exists to run

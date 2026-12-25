@@ -632,3 +632,16 @@ def test_maths_in_a_caption_is_its_source_and_a_problem(tmp_path):
     problems = deck.save(tmp_path / "talk.pptx")
     assert [problem.what for problem in problems] == [INLINE_MATHS]
     assert "dot(epsilon) = A sigma^n" in all_text(Presentation(tmp_path / "talk.pptx"))
+
+
+def test_a_numbered_list_counts_from_the_number_it_starts_at(tmp_path):
+    deck = tb.Deck("Steps")
+    deck.slide("Cast off", "7. fetch the lines\n8. cast off")
+    assert deck.save(tmp_path / "steps.pptx") == []
+    slide = xml(parts(tmp_path / "steps.pptx")["ppt/slides/slide1.xml"])
+    steps = {
+        "".join(t.text or "" for t in paragraph.iter(f"{A}t")): step.get("startAt")
+        for paragraph in slide.iter(f"{A}p")
+        for step in paragraph.iter(f"{A}buAutoNum")
+    }
+    assert steps == {"fetch the lines": "7", "cast off": "8"}

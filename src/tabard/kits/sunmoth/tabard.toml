@@ -13,9 +13,9 @@ border = "#DADAD3"
 border-strong = "#A6A7A0"
 text = "#121A2C"
 text-muted = "#535A69"
-primary = "#FF5A1F"
-secondary = "#FF5A1F"
-series = ["#FF5A1F", "#121A2C", "#E8B10A", "#2F6BE0", "#9B98A2"]
+primary = "#F54100"
+secondary = "#F54100"
+series = ["#F54100", "#121A2C", "#AF8508", "#2F6BE0", "#8D8A95"]
 
 [colors.dark]
 background = "#0D1526"

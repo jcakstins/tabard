@@ -61,6 +61,24 @@ its paper's colour and its page art. The look changes the pages only, never the 
 choice. A plain report lays `[plain]` over the brand, so `brand.replace(...)` of a key `[plain]` also sets (page art,
 the light paper) needs `plain=False` or the same change under `"plain"`.
 
+## The line length: the kit's measure
+
+A line of running text holds about 70 characters in the built-in theme, a comfortable length (45 to 75; Bringhurst's is
+66; WCAG 1.4.8 AAA asks for at most 80). The kit sets it: `[page] measure`, the characters a line holds. A report's
+paragraphs, lists, quotes and headings are at most that wide, centred, in every format: PDF, PNG and SVG, the web page
+(its width scales with the reader's text size, as the characters do) and Word (each paragraph set in from both sides).
+Figures, images, tables, metrics, cards, columns, equations and code keep the text's whole width, between the margins,
+so they are as wide as they ever were. A measure wider than the text leaves it as wide as it is (`measure = 200`
+keeps the old line length); a report in several columns is not narrowed (a column is the measure).
+
+```python
+import tabard as tb
+
+brand = tb.Brand.load().replace({"page": {"measure": 55}})  # a narrower column for this one report
+report = tb.Report("Harbour review", brand=brand)
+print(brand.measure_width(), "mm")  # the width the text runs in
+```
+
 ## The title block: a cover, a band or a title on the paper
 
 The kit chooses how a report opens (`[page] title`: the built-in theme's is `"cover"`); `title_block=` chooses for one
@@ -68,7 +86,9 @@ report, over the kit, in the same words, the same in either look:
 
 - `"cover"`: a page of its own in `[cover]`'s colours (the kit's `primary` with `on-primary` text, unless the kit sets
   `[cover] background`), with the kit's cover art; the summary on the next page, the
-  report from the one after. The polished choice for a report to share.
+  report from the one after. A cover whose art keeps it dark (or light) in both modes names its ground, title and
+  text as colours, `[cover] background = "#0B1320"`, `title = "#FFFFFF"`, `text = "#EEEEEE"`: a colour is the same in
+  both modes, and the logo and the art come in the variant it needs; a role (the default) follows the mode. The polished choice for a report to share.
 - `"band"`: the title, subtitle, author and date in a band across the first page in `[cover]`'s colours, then the
   summary and the report on the same page.
 - `"plain"`: the same on the paper, in the text's colours, as a paper opens: title, byline, abstract, body. No ink.
@@ -240,16 +260,79 @@ page of its own and what `add` adds starts on the next; without one, the report 
 | `tb.card(title, text)` | a small box with a title |
 | `tb.columns(*items)` | items side by side |
 | `tb.figure(source, caption=)` | a chart, a diagram or a matplotlib figure; a caption reads `$..$` as inline maths and `@fig:name` as a reference, no other Markdown |
-| `tb.image(path, alt=, caption=)` | a PNG, JPEG or SVG; `alt` is required |
+| `tb.image(path, alt=, caption=, markers=)` | a PNG, JPEG or SVG; `alt` is required; an SVG's text is set in the kit's fonts, and text in another family is a problem; `markers` number parts of it ([below](#numbered-markers-on-an-image)) |
 | `tb.page_break()` | what follows starts the next page (PDF, Word, a printed HTML page); two make one, none at the end |
 
 Every value shows as written: format a number as it should read (`f"{units:,}"`). There are no sizes to set: a block
 fits its place, and what doesn't fit is reported.
 
+**Where a figure goes.** `tb.figure(..., place="here")`, the default, sets it in the text where it is written. One that
+misses the foot of its page is drawn shorter to stay when its text allows (the kit's `[page] figure-shrink`), else moves
+whole to the next page, and the text after it moves too. `place="top"`, `"bottom"` or `"auto"` (the edge nearer where it
+is written) makes it a float, as in a journal: it sits at that edge of the page it lands on, or of the next when it does
+not fit, and the text after it fills the room left. A float is drawn at its natural height, never shorter, and one taller
+than a page is a problem (`float taller than a page`). `place` shapes PDF, PNG and SVG pages; HTML and Word keep every
+figure in the text. In columns, a float sits in its column; with `wide=True` it spans them at the edge `place` names (`auto`
+for `"here"`).
+
 A report saves as an editable Word file too: [Office output](office.md).
 
 A bullet list marks its levels with a bullet, an en dash and a middle dot, in turn, in every output: all three are in
-any Latin font.
+any Latin font. A numbered list counts from the number its first item is written with (`7.` gives 7, 8, ...), in every output.
+
+## Numbered markers on an image
+
+`markers=[tb.marker(...)]` on `tb.image` draws numbered circles on the picture and lists them in a legend under its caption:
+
+```python
+from pathlib import Path
+
+import tabard as tb
+
+Path("chest.svg").write_text(
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 240" width="400" height="240">'
+    '<rect width="400" height="240" fill="#2b3340"/><ellipse cx="200" cy="130" rx="150" ry="95" fill="#8d97a8"/>'
+    '<rect x="188" y="40" width="24" height="90" rx="10" fill="#d8dde6"/></svg>',
+    encoding="utf-8",
+)
+scan = tb.image(
+    "chest.svg",
+    alt="A drawing of a chest X-ray",
+    caption="Chest, front view",
+    markers=[
+        tb.marker(x=0.50, y=0.35, label="1", note="Trachea"),
+        tb.marker(x=0.15, y=0.15, label="2", note="Left lung", target=(0.32, 0.55)),
+    ],
+)
+report = tb.Report("Chest", title_block="plain")
+report.add(scan)
+report.save("chest.png")
+```
+
+`x` and `y` are shares of the image (0 is its left or top edge, 1 the right or bottom), whatever its size or the width it
+is drawn at. `label` is up to three characters, each label once on an image. `target` gives a marker's circle a leader
+line to a point, for a circle set where there is room; a kit's `[marker] leader = "none"` draws none. A share outside 0
+to 1 is an `InvalidError` naming the marker by its label.
+
+The look is the kit's `[marker]` section: `fill`, `text` (the label's colour, which must read on the fill), `size` (a type
+element), `weight`, `diameter` and `line` (ems of `size`), `ring` (an outline that keeps the circle apart from a busy
+picture; `none` for no ring) and `leader`. The legend repeats each circle as a badge beside its note.
+
+Circles are the kit's size in points, but never drawn on one another. Where two would be nearer than a ring's width (`line`)
+at the size the picture is drawn, every circle on the image is drawn smaller, label and ring with it, as much as that
+needs: the same rule in every output. Below the smallest size, a label at the brand's `minimum` type size, circles that
+still touch are drawn there and reported: one problem a pair, naming the two markers. Move them apart on the picture,
+or draw it larger (a bigger area, a wider column).
+
+- PDF, PNG, SVG: the circles are drawn over the picture, the legend is text under the caption.
+- HTML: the markers take the page's colours in both modes, and pointing at one shows its note as a tooltip in the page's
+  look. The legend is a list under the caption, which a keyboard and a screen reader read.
+- Word: the picture carries the circles; the legend is one Caption paragraph a marker (its label strong, then the note).
+- PowerPoint: the picture carries the circles; the legend is a text box under the caption.
+- In an image area of a slide or a page (`Deck.slide(photo=...)`, `Document.page(...)`) the picture is cropped to cover
+  its area: the markers keep their places on the picture and are sized by the box it covers, and one the crop cuts off
+  is a problem. An area has no caption,
+  so it shows no legend. A slideshow and a proof page are drawn like the PDF: no tooltips.
 
 ## Emoji and other characters the kit's fonts lack
 

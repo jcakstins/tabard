@@ -12,7 +12,9 @@ from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import cast
 
+from .. import markers
 from ..blocks import (
+    ENTRY_HANG,
     MARKERS,
     POINTS_PER_MM,
     Card,
@@ -25,6 +27,7 @@ from ..blocks import (
     Heading,
     Image,
     ListBlock,
+    Marker,
     Metric,
     Metrics,
     Note,
@@ -47,7 +50,7 @@ from ..blocks import (
 from ..brand import WHITE, Brand, as_svg, variant
 from ..errors import InvalidError
 from ..layouts import LINE
-from ..pages import ASCENT, Box, Pages, Piece, Placed, Sheet, Spot
+from ..pages import ASCENT, Box, Pages, Piece, Placed, Sheet, Spot, measure_applies, running_inset
 from .ooxml import (
     RECTANGLE,
     RELATIONSHIPS,
@@ -229,8 +232,8 @@ class _Report:
     brand: Brand
     mode: str
     package: Package = field(default_factory=Package)
-    numbered: int = 0
-    """How many numbered lists there are: each counts from 1 (its `numId` is its place from 2; 1 is the bullets)."""
+    numbered: list[tuple[int, int]] = field(default_factory=list)
+    """Each numbered list's level and first number, in order (its `numId` is its place from 2; 1 is the bullets)."""
     drawings: int = 0
     bookmarks: int = 0
     tall: dict[str, float] = field(default_factory=dict)
@@ -286,6 +289,8 @@ class _Report:
         """
         t, mode = self.text, self.mode
         quote, code = self.brand.style("quote", mode, "page"), self.brand.style("code", mode, "page")
+        refs = self.brand.style("references", mode, "page")
+        hang = f'<w:ind w:left="{_twips(refs.size * ENTRY_HANG)}" w:hanging="{_twips(refs.size * ENTRY_HANG)}"/>'
         cover, table = self.brand.style("cover", mode, "page"), self.brand.style("table", mode, "page")
         note, card = self.brand.style("note", mode, "page"), self.brand.style("card", mode, "page")
         metric, running = self.brand.style("metric", mode, "page"), self.brand.style("running", mode, "page")
@@ -352,6 +357,14 @@ class _Report:
                 _Style("body", t.caption_size, t.muted, REGULAR, leading),
                 max(self.cell, self.gap),
                 WHOLE,
+            ),
+            _Named(  # `[references]`: the reference list's entries, the number a tab from the text
+                "Bibliography",
+                "Bibliography",
+                _Style("body", refs.size, t.color, REGULAR, leading),
+                self.gap,
+                "",
+                hang if refs.hanging else "",
             ),
             _Named("FootnoteText", "footnote text", replace(body, size=t.caption_size)),
             _Named("TableText", "Table Text", _Style("body", table.size, table.text, REGULAR, leading)),
@@ -557,20 +570,24 @@ class _Report:
         name: str = "Normal",
         kept: Sequence[bool] = (),
         over: float | None = None,
+        side: float = 0,
     ) -> str:
         """`items` as paragraphs in `style` and the named style `name` (headings, lists, quotes, code and rules in
         their own), `before` points of space above the first (none at the top of what holds them) under `over`
         (`spacing`), each under the last line of the one before, set in by `indent`, each paragraph with the
         properties `extra` (a quote's rule); each item `kept` marks kept with the next (keepNext: Word lays it out
-        itself, whatever its length).
+        itself, whatever its length). Running text (`blocks.RUNNING`) is set in `side` points from the right as well,
+        and that much further from the left: the measure (`pages.running_inset`).
 
         Returns:
             The paragraphs.
         """
         found = []
-        shift = f'<w:ind w:left="{_twips(indent)}"/>' if indent else ""
+        shift = self.indent(indent + side, side)
         for index, item in enumerate(items):
             match item:
+                case Paragraph(runs, entry, column) if entry is not None:
+                    found.append(self.entry(runs, entry, column, before=before, over=over, side=side))
                 case Paragraph(runs):
                     keep = WITH_NEXT * (index < len(kept) and kept[index])
                     found.append(
@@ -578,11 +595,11 @@ class _Report:
                     )
                 case Heading(level, runs, anchor):
                     space = max(before, self.section) if before else 0
-                    found.append(self.heading(level, runs, anchor, before=space, over=over))
+                    found.append(self.heading(level, runs, anchor, before=space, over=over, side=side))
                 case ListBlock():
-                    found.append(self.items(item, style, before=before, over=over, depth=0, name=name))
+                    found.append(self.items(item, style, before=before, over=over, depth=0, name=name, side=side))
                 case Quote(content):
-                    found.append(self.quote(content, before=before, over=over, indent=indent))
+                    found.append(self.quote(content, before=before, over=over, indent=indent, side=side))
                 case CodeBlock(code):
                     found.append(self.code(code, style, before=before, over=over))
                 case Rule():
@@ -592,9 +609,55 @@ class _Report:
             before, over = self.gap, self.room(self.last(item, style))[1]
         return "".join(found)
 
+    @staticmethod
+    def indent(left: float, right: float = 0, hanging: float = 0) -> str:
+        """The `w:ind` that sets a paragraph in `left` and `right` points (the first line `hanging` out of the left);
+        nothing for none.
+
+        Returns:
+            The element, or an empty string.
+        """
+        if not (left or right or hanging):
+            return ""
+        out = f' w:right="{_twips(right)}"' if right else ""
+        out += f' w:hanging="{_twips(hanging)}"' if hanging else ""
+        return f'<w:ind w:left="{_twips(left)}"{out}/>'
+
+    def entry(
+        self,
+        runs: Iterable[Run],
+        number: Sequence[Run],
+        column: float,
+        *,
+        before: float,
+        over: float | None,
+        side: float = 0,
+    ) -> str:
+        """An entry of the reference list in the Bibliography style (`[references]`): a numbered entry has its `number`
+        in the number's colour, a tab stop and its `runs` after it, `column` ems of the entry's text from the left, the
+        lines after the first starting there too, as every entry of its list; a style with no number (author-date) has
+        the text alone, hanging by `ENTRY_HANG` when the kit says so.
+
+        Returns:
+            The `w:p`.
+        """
+        refs, named = self.brand.style("references", self.mode, "page"), self.named["Bibliography"]
+        marked = replace(named.look, color=refs.number)
+        hang = refs.size * column if number else refs.size * ENTRY_HANG if refs.hanging else 0
+        stop = f'<w:tabs><w:tab w:val="left" w:pos="{_twips(side + hang)}"/></w:tabs>' if number else ""
+        place = self.indent(side + hang, side, hang) if side or number else ""
+        label = "".join(self.run(run, marked, "Bibliography") for run in number)
+        gap = "<w:r><w:tab/></w:r>" if number else ""
+        words = "".join(self.run(run, named.look, "Bibliography") for run in runs)
+        return self.paragraph(
+            label + gap + words, named.look, before=before, over=over, extra=stop, later=place, name="Bibliography"
+        )
+
     def last(self, item: Prose, style: _Style) -> _Style:
         """How the last line of `item`, set in `style`, looks: a heading's, a quote's or code's own, else `style`."""
         match item:
+            case Paragraph(entry=entry) if entry is not None:
+                return self.named["Bibliography"].look
             case Heading(level):
                 return self.heading_style(level)[0]
             case Quote():
@@ -603,7 +666,9 @@ class _Report:
                 return self.mono(style)
         return style
 
-    def quote(self, content: Iterable[Prose], *, before: float, over: float | None, indent: float) -> str:
+    def quote(
+        self, content: Iterable[Prose], *, before: float, over: float | None, indent: float, side: float = 0
+    ) -> str:
         """A quote in the Quote style, `[quote]`'s look, set in by the pad, its rule (where it has one) down its left
         side at the pad's distance from its text, as Typst draws it; on one page, as Typst keeps it: each paragraph's
         lines, each with the next but the last.
@@ -614,11 +679,18 @@ class _Report:
         quote, (*kept, last) = self.named["Quote"], content
         shift = indent + self.pad
         found = self.prose(
-            kept, quote.look, before=before, over=over, indent=shift, extra=WITH_NEXT + quote.extra, name=quote.key
+            kept,
+            quote.look,
+            before=before,
+            over=over,
+            indent=shift,
+            extra=WITH_NEXT + quote.extra,
+            name=quote.key,
+            side=side,
         )
         before, over = (self.gap, self.room(self.last(kept[-1], quote.look))[1]) if kept else (before, over)
         return found + self.prose(
-            (last,), quote.look, before=before, over=over, indent=shift, extra=quote.extra, name=quote.key
+            (last,), quote.look, before=before, over=over, indent=shift, extra=quote.extra, name=quote.key, side=side
         )
 
     def heading_style(self, level: int) -> tuple[_Style, str]:
@@ -637,7 +709,9 @@ class _Report:
         )
         return style, f"Heading{min(depth + 1, 6)}"
 
-    def heading(self, level: int, runs: Sequence[Run], anchor: str | None, *, before: float, over: float | None) -> str:
+    def heading(
+        self, level: int, runs: Sequence[Run], anchor: str | None, *, before: float, over: float | None, side: float = 0
+    ) -> str:
         """A heading in its level's style (`heading_style`), kept with what follows it; a bookmark where it has an id,
         so a link to it lands there.
 
@@ -650,23 +724,33 @@ class _Report:
             self.bookmarks += 1
             mark, name = self.bookmarks, self.anchors[anchor]
             words = f'<w:bookmarkStart w:id="{mark}" w:name="{name}"/>{words}<w:bookmarkEnd w:id="{mark}"/>'
-        return self.paragraph(words, style, before=before, over=over, extra=WITH_NEXT, name=named)
+        return self.paragraph(
+            words, style, before=before, over=over, extra=WITH_NEXT, later=self.indent(side, side), name=named
+        )
 
     def items(
-        self, block: ListBlock, style: _Style, *, before: float, over: float | None = None, depth: int, name: str
+        self,
+        block: ListBlock,
+        style: _Style,
+        *,
+        before: float,
+        over: float | None = None,
+        depth: int,
+        name: str,
+        side: float = 0,
     ) -> str:
         """A list in List Bullet or List Number: each item's first paragraph numbered or bulleted (a numbered list
-        counts from 1), its other parts under its text in the named style `name` (the list's surroundings'), a list
-        in it a level deeper.
+        counts from its `start`), its other parts under its text in the named style `name` (the list's surroundings'),
+        a list in it a level deeper.
 
         Returns:
             The paragraphs.
         """
+        level = min(depth, LEVELS - 1)
         numbering = 1
         if block.ordered:
-            self.numbered += 1
-            numbering = self.numbered + 1
-        level = min(depth, LEVELS - 1)
+            self.numbered.append((level, block.start))
+            numbering = len(self.numbered) + 1
         found = []
         for number, entry in enumerate(block.items, start=1):
             space = before if number == 1 else 0.0  # items are a line apart: `list.spacing` is the leading
@@ -675,12 +759,15 @@ class _Report:
                     marked = f'<w:numPr><w:ilvl w:val="{level}"/><w:numId w:val="{numbering}"/></w:numPr>'
                     kind = "ListNumber" if block.ordered else "ListBullet"
                     under = over if number == 1 else None
-                    found.append(self.words(part.runs, style, before=space, over=under, extra=marked, name=kind))
+                    place = self.indent(side + self.hang() * (level + 1), side, self.hang()) if side else ""
+                    found.append(
+                        self.words(part.runs, style, before=space, over=under, extra=marked, later=place, name=kind)
+                    )
                 elif isinstance(part, ListBlock):
-                    found.append(self.items(part, style, before=0, depth=depth + 1, name=name))
+                    found.append(self.items(part, style, before=0, depth=depth + 1, name=name, side=side))
                 else:
                     shift = self.hang() * (level + 1)
-                    found.append(self.prose((part,), style, before=self.gap, indent=shift, name=name))
+                    found.append(self.prose((part,), style, before=self.gap, indent=shift, name=name, side=side))
         return "".join(found)
 
     def hang(self) -> float:
@@ -705,10 +792,11 @@ class _Report:
 
     # --- blocks -------------------------------------------------------------------------------------------------------
 
-    def block(self, placed: Placed, width: float, *, before: float, over: float) -> str:
+    def block(self, placed: Placed, width: float, *, before: float, over: float, narrow: bool = True) -> str:
         """A block of the report `width` points wide, `before` points of space above it under what reaches `over`
         points under the baseline over it (`end`), as Word's paragraphs and tables (a table's space a paragraph as
-        tall, less that).
+        tall, less that). Running text is set in to the measure (`pages.running_inset`) unless it is not `narrow`, as in
+        a column of a row.
 
         Returns:
             Its paragraphs and tables.
@@ -720,7 +808,12 @@ class _Report:
         above = max(0.0, before - over)
         match block:
             case Text(content):
-                return self.prose(content, self.body(), before=before, over=over, kept=placed.kept)
+                side = (
+                    running_inset(self.brand, width)
+                    if narrow and measure_applies(self.pages.sheets[0], self.pages.columns)
+                    else 0
+                )
+                return self.prose(content, self.body(), before=before, over=over, kept=placed.kept, side=side)
             case Note() | Card() | Metric():
                 return self.spacer(above) + self.row([self.boxed(block)], [width], width)
             case Metrics():
@@ -732,7 +825,7 @@ class _Report:
                 items = [
                     self.boxed(part.block)
                     if isinstance(part.block, Note | Card | Metric)
-                    else self.block(part, column, before=0, over=0)
+                    else self.block(part, column, before=0, over=0, narrow=False)
                     for part, column in zip(placed.parts, placed.columns, strict=True)
                 ]
                 return self.spacer(above) + self.row(items, placed.columns, width)
@@ -747,6 +840,11 @@ class _Report:
                 size = (points(root.get("width")) or width, points(root.get("height")) or width)
                 picture = self.inline(self.blip(svg.encode(), ".svg"), size, block.caption or "")
                 return self.pictured(picture, block.caption, before=before, over=over)
+            case Image(path, alt, caption, markers=marked) if marked:
+                # the picture and its markers as one SVG, drawn as Typst draws them
+                found = self.blip(cast(str, placed.drawing).encode(), ".svg")
+                picture = self.inline(found, (width, width / found.aspect), alt)
+                return self.pictured(picture, caption, before=before, over=over) + self.legend(marked)
             case Image(path, alt, caption):
                 found = self.blip(path.read_bytes(), path.suffix.lower())
                 picture = self.inline(found, (width, width / found.aspect), alt)
@@ -804,6 +902,8 @@ class _Report:
                 return self.room(self.last(content[-1], self.body()))[1]
             case FigureBlock() | Image() if block.caption is not None:
                 return self.room(self.named["Caption"].look)[1]
+            case Image() if block.markers:  # its legend is in the Caption style
+                return self.room(self.named["Caption"].look)[1]
             case FigureBlock() | Image() | Equation():
                 return self.room(self.body())[1]
         return SEPARATOR
@@ -837,6 +937,25 @@ class _Report:
             over=over,
             extra=WITH_NEXT * kept + caption.extra,
             name=caption.key,
+        )
+
+    def legend(self, markers: Sequence[Marker]) -> str:
+        """An image's legend under its caption: a paragraph in the Caption style for each marker, its label strong, then
+        its note (Word has no badge to draw beside it).
+
+        Returns:
+            The `w:p`s.
+        """
+        caption = self.named["Caption"]
+        return "".join(
+            self.words(
+                (Run(item.label, strong=True), Run(f"  {item.note}")),
+                caption.look,
+                before=caption.before if not index else self.cell / 2,
+                extra=caption.extra,
+                name=caption.key,
+            )
+            for index, item in enumerate(markers)
         )
 
     def inset(self, first: _Style, last: _Style) -> tuple[float, float, float, float]:
@@ -1172,7 +1291,10 @@ class _Report:
             box = Box(box.page, x, y, *size)
         else:
             image, size = cast(Image, spot.image), (box.width, box.height)
-            if image.path.suffix.lower() == ".svg":  # cropped in the picture: LibreOffice ignores an SVG's crop
+            if image.markers:  # the picture and its markers as one SVG, cropped in it like any SVG
+                drawn = markers.draw(image, self.brand, self.mode, "page", *size).svg.encode()
+                found, cut = self.blip(fitted(drawn, *size), ".svg", part), ""
+            elif image.path.suffix.lower() == ".svg":  # cropped in the picture: LibreOffice ignores an SVG's crop
                 found, cut = self.blip(fitted(image.path.read_bytes(), *size), ".svg", part), ""
             else:
                 found = self.blip(image.path.read_bytes(), image.path.suffix.lower(), part)
@@ -1610,7 +1732,7 @@ class _Report:
 
     def numbering(self) -> str:
         """The lists' numbering: bullets (`blocks.MARKERS` by depth), and a decimal numbering per numbered list, each
-        counting from 1.
+        counting from its list's first number.
 
         Returns:
             The numbering part.
@@ -1629,8 +1751,8 @@ class _Report:
         numbers = levels("decimal", lambda level: f"%{level + 1}.")
         nums = '<w:num w:numId="1"><w:abstractNumId w:val="0"/></w:num>' + "".join(
             f'<w:num w:numId="{number}"><w:abstractNumId w:val="1"/>'
-            '<w:lvlOverride w:ilvl="0"><w:startOverride w:val="1"/></w:lvlOverride></w:num>'
-            for number in range(2, max(self.numbered, 1) + 2)  # 2, List Number's, whether a list uses it or not
+            f'<w:lvlOverride w:ilvl="{level}"><w:startOverride w:val="{start}"/></w:lvlOverride></w:num>'
+            for number, (level, start) in enumerate(self.numbered or [(0, 1)], start=2)  # 2, List Number's, used or not
         )
         return (
             f'<w:numbering {NAMESPACES}><w:abstractNum w:abstractNumId="0">{bullets}</w:abstractNum>'

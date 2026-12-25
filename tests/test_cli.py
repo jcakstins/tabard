@@ -293,6 +293,23 @@ def test_brand_check_draws_a_light_only_kit_in_the_light_mode_only(tmp_path, pdf
     assert len(rest) == len(Brand.load().layouts) + len([one for one in Brand.load().pages.values() if not one.flows])
 
 
+def test_brand_check_fails_a_kit_whose_graphics_are_faint_and_names_each_colour(light_only_kit, tmp_path, capsys):
+    kit = light_only_kit(tmp_path / "faint")  # a pale ground and a series of three light colours: 2.56, 1.97, 2.45:1
+    text = (kit / "tabard.toml").read_text(encoding="utf-8")
+    (kit / "tabard.toml").write_text(
+        text.replace(
+            "[colors.light]\n", '[colors.light]\nbackground = "#F3F4F7"\nseries = ["#1BAF7A", "#EDA100", "#E87BA4"]\n'
+        ),
+        encoding="utf-8",
+    )
+    assert main(["brand", "check", str(kit)]) == 1
+    seen = capsys.readouterr()
+    assert [color in seen.err for color in ("#1BAF7A", "#EDA100", "#E87BA4")] == [True, True, True]
+    assert seen.err.count("has contrast") == 3
+    assert "3 problems" in seen.out
+    assert (kit / "specimen.pdf").is_file()
+
+
 def test_brand_check_names_every_problem_of_a_broken_kit(tmp_path, capsys):
     (tmp_path / "broken").mkdir()
     (tmp_path / "broken" / "tabard.toml").write_text(

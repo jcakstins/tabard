@@ -1,8 +1,10 @@
-# Fuzz targets (cargo-fuzz) on what the core reads from outside: Markdown text and font files. A package of its own,
+# Fuzz targets (cargo-fuzz) on what the core reads from outside: Markdown text, font files, a bibliography, a citation
+# style, an SVG picture, an equation and a PDF. A package of its own,
 # outside the workspace: libFuzzer needs a nightly compiler, and the workspace's gates build the pinned stable one.
 # Run, from `crates/core`: `cargo +nightly fuzz run -O -s none markdown` (or `font`). `-O` is the build the wheels ship: with
 # debug assertions a malformed font collection trips ttf-parser's `debug_assert!` on a 32-bit offset overflow, which a
-# 64-bit release build turns into an error. `.github/workflows/fuzz.yml` runs both weekly.
+# 64-bit release build turns into an error. Start a target from the valid inputs in `seeds/<target>`: `cargo +nightly
+# fuzz run -O -s none csl fuzz/seeds/csl`. `.github/workflows/fuzz.yml` runs every target every night.
 [package]
 name = "tabard-fuzz"
 version = "0.0.0"
@@ -28,6 +30,48 @@ bench = false
 [[bin]]
 name = "font"
 path = "fuzz_targets/font.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "bibliography"
+path = "fuzz_targets/bibliography.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "csl"
+path = "fuzz_targets/csl.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "svg"
+path = "fuzz_targets/svg.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "math"
+path = "fuzz_targets/math.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "pdf"
+path = "fuzz_targets/pdf.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "font_file"
+path = "fuzz_targets/font_file.rs"
 test = false
 doc = false
 bench = false

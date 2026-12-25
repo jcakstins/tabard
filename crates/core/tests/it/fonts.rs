@@ -259,6 +259,107 @@ fn a_fonts_characters_are_read_from_its_cmap() {
     assert!(matches!(web_font(&font("missing.ttf"), "a"), Err(Error::Font(_))));
 }
 
+/// A font with one table, `cmap`, holding one format 12 subtable of one group (`first` to `last`, glyphs from 1).
+fn font_with_one_cmap_group(first: u32, last: u32) -> Vec<u8> {
+    let mut cmap = Vec::new();
+    cmap.extend([0_u16, 1, 3, 10].iter().flat_map(|n| n.to_be_bytes())); // version, one record: Windows, full Unicode
+    cmap.extend(12_u32.to_be_bytes()); // the subtable starts after the header and the record
+    cmap.extend([12_u16, 0].iter().flat_map(|n| n.to_be_bytes())); // format 12, reserved
+    cmap.extend(28_u32.to_be_bytes()); // length
+    cmap.extend(0_u32.to_be_bytes()); // language
+    cmap.extend(1_u32.to_be_bytes()); // one group
+    cmap.extend([first, last, 1].iter().flat_map(|n| n.to_be_bytes()));
+    let mut font = Vec::new();
+    font.extend(0x0001_0000_u32.to_be_bytes()); // sfnt version
+    font.extend([1_u16, 16, 0, 0].iter().flat_map(|n| n.to_be_bytes())); // one table (the rest of the search fields)
+    font.extend(*b"cmap");
+    font.extend(0_u32.to_be_bytes()); // checksum, unread
+    font.extend(28_u32.to_be_bytes()); // offset: after the table record
+    font.extend(u32::try_from(cmap.len()).unwrap_or_default().to_be_bytes());
+    font.extend(cmap);
+    font
+}
+
+/// A format 12 cmap group may name 4 billion code points: ttf-parser calls back for each (found by fuzzing: a 90 KB font
+/// took over half a minute). Unicode ends at U+10FFFF, so the characters of a font are those up to it.
+#[test]
+fn a_cmap_group_past_unicode_does_not_make_reading_the_characters_run_for_minutes() {
+    let characters =
+        font_characters(&font_with_one_cmap_group(0x20, u32::MAX)).unwrap_or_else(|error| unreachable!("{error}"));
+    assert!(characters.contains('A'), "{}", characters.len());
+    assert!(characters.chars().all(|c| u32::from(c) >= 0x20));
+}
+
+/// The subsetter (skera) panics on a font that lacks a table it needs (found by fuzzing: twelve bytes of header): the
+/// font is refused as one that cannot be cut down, naming the file, not a panic.
+#[test]
+fn a_font_the_subsetter_cannot_read_is_refused_not_a_panic() {
+    let folder = std::env::temp_dir().join(format!("tabard-font-{}", std::process::id()));
+    std::fs::create_dir_all(&folder).unwrap_or_else(|error| unreachable!("{error}"));
+    let path = folder.join("headless.ttf");
+    std::fs::write(&path, [0, 1, 0, 0, 255, 255, 24, 255, 255, 255, 255, 255])
+        .unwrap_or_else(|error| unreachable!("{error}"));
+    let result = web_font(&path, "a");
+    std::fs::remove_dir_all(&folder).unwrap_or_else(|error| unreachable!("{error}"));
+    assert!(
+        matches!(&result, Err(Error::Font(message)) if message.contains("headless.ttf")),
+        "{result:?}"
+    );
+}
+
+/// A format 12 cmap group may name four billion code points, and Typst reads every one (found by fuzzing: a mutated
+/// 47 KB font filled the memory of the machine). The OpenType specification keeps groups ascending, apart and within
+/// Unicode; a font that breaks it is refused, naming the file.
+#[test]
+fn a_font_whose_cmap_groups_pass_unicode_or_overlap_is_refused_before_it_is_read() {
+    let original = std::fs::read(font("stix/STIXTwoMath-Regular.otf")).unwrap_or_else(|error| unreachable!("{error}"));
+    let tables = usize::from(u16::from_be_bytes([original[4], original[5]]));
+    let record = (0..tables)
+        .map(|index| 12 + 16 * index)
+        .find(|at| &original[*at..*at + 4] == b"cmap")
+        .unwrap_or_else(|| unreachable!("a cmap table"));
+    let cmap = usize::try_from(u32::from_be_bytes([
+        original[record + 8],
+        original[record + 9],
+        original[record + 10],
+        original[record + 11],
+    ]))
+    .unwrap_or_else(|error| unreachable!("{error}"));
+    let records = usize::from(u16::from_be_bytes([original[cmap + 2], original[cmap + 3]]));
+    let subtable = (0..records)
+        .map(|index| {
+            let at = cmap + 4 + 8 * index + 4;
+            cmap + usize::try_from(u32::from_be_bytes([
+                original[at],
+                original[at + 1],
+                original[at + 2],
+                original[at + 3],
+            ]))
+            .unwrap_or_else(|error| unreachable!("{error}"))
+        })
+        .find(|at| original[*at..*at + 2] == [0, 12])
+        .unwrap_or_else(|| unreachable!("a format 12 subtable"));
+    let first_group = subtable + 16;
+    let folder = std::env::temp_dir().join(format!("tabard-cmap-{}", std::process::id()));
+    std::fs::create_dir_all(&folder).unwrap_or_else(|error| unreachable!("{error}"));
+    for (what, edit) in [
+        ("a group past Unicode", (first_group + 4, 0xFFFF_FFFF_u32)),
+        ("a group that ends before it starts", (first_group + 4, 0)),
+        ("a second group inside the first", (first_group + 12, 0)),
+    ] {
+        let mut broken = original.clone();
+        broken[edit.0..edit.0 + 4].copy_from_slice(&edit.1.to_be_bytes());
+        let path = folder.join("broken.ttf");
+        std::fs::write(&path, &broken).unwrap_or_else(|error| unreachable!("{error}"));
+        let result = font_info(&path).map(|info| info.family);
+        assert!(
+            matches!(&result, Err(Error::Font(message)) if message.contains("cmap")),
+            "{what}: {result:?}"
+        );
+    }
+    std::fs::remove_dir_all(&folder).unwrap_or_else(|error| unreachable!("{error}"));
+}
+
 /// A condensed cut keeps the width word in its family: Typst trims it (`Courier Prime Condensed` is `Courier Prime`),
 /// which made the cut and the regular width of the design one family a document could not tell apart. The condensed
 /// file is Courier Prime Regular with its advances at 80 % and its width class (`OS/2`) set to condensed, as fontTools

@@ -1,0 +1,64 @@
+# Test coverage: branch coverage of src/tabard over the Python suite (coverage.py, pytest-cov) and line and region
+# coverage of the Rust crates over their own tests (cargo-llvm-cov). Called by nightly.yml, and by hand; it measures and reports, never
+# gates (there is no threshold). The reports (HTML, XML, JSON, lcov) are uploaded as an artifact and the per-module
+# tables are in the run's summary. Nothing leaves GitHub: no third-party upload service.
+name: Coverage
+
+on:
+  workflow_call:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  coverage:
+    name: Measure the coverage
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@07a047e608db84b3d8c06cd9a7c7dcc9c355c18e # v10.3.2
+        with:
+          enable-cache: true
+          python-version: "3.12"
+      # rustup is on the runner; with no argument it installs the toolchain rust-toolchain.toml pins. llvm-cov reads
+      # the profile data with that toolchain's own LLVM tools
+      - name: Install the pinned Rust toolchain (rust-toolchain.toml) and its LLVM tools
+        run: rustup toolchain install --no-self-update && rustup component add llvm-tools && cargo --version
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      # the cargo tools the gate proofs need (their versions are written once, in Cargo.toml's [workspace.metadata.tools])
+      # and cargo-llvm-cov, whose version is written here only: nothing else runs it
+      - name: Read the cargo tools' versions (Cargo.toml)
+        id: cargo-tools
+        run: echo "specs=$(uv run --no-project python tools/rust_tools.py specs),cargo-llvm-cov@0.9.4" >> "$GITHUB_OUTPUT"
+      - uses: taiki-e/install-action@8cca0918f8471c33515202b73f56ab27f2bed283 # v2.87.29
+        with:
+          tool: ${{ steps.cargo-tools.outputs.specs }}
+      - name: Fetch the locked crates (cargo fetch)
+        run: cargo fetch --locked
+      - name: Install the locked dependencies (builds the Rust extension)
+        run: uv sync --locked
+      - name: Python coverage (pytest-cov, branch)
+        run: uv run --locked poe coverage-python
+      - name: Rust coverage (cargo-llvm-cov)
+        run: uv run --locked poe coverage-rust
+      # the least covered module first, as the report sorts them
+      - name: Summary
+        run: |
+          {
+            echo "## Python: branch coverage of src/tabard"
+            uv run --locked coverage report --format=markdown
+            echo "## Rust: line and region coverage"
+            echo '```'
+            cargo llvm-cov report
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+      - name: Keep the reports
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: coverage
+          path: dist/coverage
+          if-no-files-found: error

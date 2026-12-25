@@ -31,6 +31,78 @@ print(paper.save("paper.pdf", "paper.png", "paper.html", "paper.docx") or "no pr
 `tabard example two-column-paper` (a journal paper in two columns, a wide table across both) and
 `tabard example equations` (inline, display, matrix, cases and aligned maths, with `@eq:` references).
 
+## The look of the reference list
+
+`tb.references()` is set at the body size with the text colour unless the kit's `[references]` says otherwise. An academic
+kit sets it a step smaller with a number in its colour:
+
+```toml
+# references-section.toml  (a section of the kit's tabard.toml)
+[references]
+size = "caption"     # a type element: body, caption, ...
+number = "primary"   # the colour of the [1] (a colour role); the entry's text keeps the text colour
+hanging = true       # an entry with no number (author-date): its lines after the first start indented
+```
+
+The values are checked when the kit loads, and a key a kit leaves out keeps the built-in theme's. PDF, PNG, SVG and HTML (of a report or a deck) and PowerPoint set
+the entries so; Word gets a `Bibliography` paragraph style with the same size and the number in its colour.
+
+A numbered style (IEEE, Vancouver, AMA, Elsevier with titles) sets every number in a column as wide as the widest number of
+its list, `[12]` or `12.`, and a gap, as Word's bibliography and LaTeX's `thebibliography` do: every entry's text starts at
+one place, and its later lines start there too (`hanging` does not apply). It is measured in the body font when the
+references are written out, so a list of nine is narrower than a list of twelve, and every writer uses the one width (a tab
+stop in Word and PowerPoint). An entry with no number (author-date) starts at the margin, and hangs its later lines by 2.5
+ems of the entry's text (`blocks.ENTRY_HANG`) when `hanging` is true.
+
+## A journal's page: IEEE Transactions
+
+`brand="journal-ieee"` is the page of an IEEE Transactions article: no look of its own, the layout the publisher's LaTeX
+class and instructions fix. A script: `examples/showcase/journal-paper.py`.
+
+```python
+from pathlib import Path
+
+import tabard as tb
+
+Path("refs.bib").write_text(
+    "@article{vale2021, author = {Vale, I.}, title = {A power law for creep},"
+    " journaltitle = {Journal of Examples}, volume = {12}, pages = {101--118}, date = {2021}}\n",
+    encoding="utf-8",
+)
+paper = tb.Report(
+    "A Journal Paper", author="I. Vale", brand="journal-ieee", bibliography="refs.bib", section_numbers=True
+)
+paper.summary("## Abstract", "A power law fits the tests [@vale2021].")
+paper.add("## Introduction", "Creep follows a power law [@vale2021].", tb.references())
+print(paper.save("journal.pdf") or "no problems")
+```
+
+The kit sets US Letter, ten-point text in STIX Two (the Times-like faces of IEEE's own journals), two columns, black on
+white, and the title on the paper with the abstract across the page. Citations are the Report's default style, `ieee`
+(`[1]`). `tests/test_journals.py` builds a paper and checks each rule on the PDF, against IEEE's numbers in picas (1 pc =
+12 pt):
+
+| Rule | Source | Checked |
+|---|---|---|
+| US Letter, 8.5 x 11 in | IEEEtran.cls: `\DeclareOption{letterpaper}{\setlength{\paperwidth}{8.5in}...{11in}}`, the default of `\ExecuteOptions{letterpaper,10pt,twocolumn,oneside,final,journal}` | every page is 612 x 792 pt |
+| 10 pt text | the same `\ExecuteOptions` line | the commonest glyph size of a body page is 10 pt |
+| two columns, each "3.5 inches / 88 mm / 21 picas" wide | "Most charts, graphs, and tables are one column wide (3.5 inches / 88 mm / 21 picas) or page wide (7.16 inches / 181 millimeters / 43 picas)" (the template's instructions) | no word crosses the page's middle; each column's edges sit at 21 pc |
+| text 43 pc wide, centred, columns 1 pc apart | IEEEtran.cls: `\columnsep 1pc`, `\textwidth 43pc   % 2 x 21pc + 1pc`, `\IEEEsetsidemargin{c}{0pt}` | the left edge is at (612 - 516) / 2 pt, the right column starts 264 pt from it and ends at 564 pt |
+| "The reference numbers are on the line, enclosed in square brackets." | the template's instructions, References | the text cites `[1]`, no author-year; the list is numbered `[1]`, `[2]` |
+
+Sources: IEEEtran.cls V1.8b, <https://ctan.org/pkg/ieeetran> (the class IEEE's authors use for Transactions); "Preparation of
+Articles for IEEE TRANSACTIONS and JOURNALS", the template's instructions (a society's copy of the Word template:
+<https://sscs.ieee.org/images/files/Transactions-template-and-instructions-on-how-to-create-your-article-formatted_4.pdf>).
+Checked on 2026-12-24. IEEE publishes no page margins or body size outside its template files, so the kit takes them from
+IEEEtran.
+
+The title and the abstract run across the page above the columns (`Report.summary`); no IEEE source here fixes that, and
+the test checks that a line of the abstract is wider than a column.
+
+Not matched: IEEE's roman-numeral, small-capital headings (headings are numbered "1", "2.1" in bold), its bold abstract
+and index terms, the journal's running head, and the IEEE logo and name marks (none is used). A submission is checked by
+the journal, not by this page: confirm its current requirements before you send one.
+
 ## Equations
 
 The syntax is [Typst's math](https://typst.app/docs/reference/math): `sigma_(e q)` (a subscript of two letters is
@@ -56,9 +128,13 @@ grouped and spelled `e q`, since a run of letters is a name), `sqrt(3/2 s)`, `in
 ## Citations
 
 `[@key]` cites one entry, `[@a; @b]` a group, `[@key, p. 4]` adds a locator. The file is BibTeX or BibLaTeX. The style is
-`ieee` (the default), `apa`, `chicago-author-date`, `elsevier-harvard`, `elsevier-with-titles`, or the path of a `.csl` file;
-the in-text form and the reference list both follow it. `tb.references(heading="References")` lists the cited entries, in
-the style's order. An unknown key or style is a `CitationError` naming the allowed values.
+`ieee` (the default), `apa`, `chicago-author-date`, `elsevier-harvard`, `elsevier-with-titles`, `vancouver` (NLM's Citing
+Medicine, numbers in parentheses), `vancouver-superscript`, `ama` (the American Medical Association's, raised numbers; also
+`american-medical-association`), or the path of a `.csl` file; the in-text form and the reference list both follow it.
+`tb.references(heading="References")` lists the cited entries, in the style's order.
+A kit sets how a numbered style's numbers look with `[citations] form` (`style`, the default, keeps the style's own: `[1]`
+in IEEE, `(1)` in `vancouver`, raised in `ama`; `superscript` raises them without brackets; `brackets` sets them in
+line); an author-date style ignores it. An unknown key or style is a `CitationError` naming the allowed values, as is a `.csl` file with a tag of more than 64 attributes.
 
 Known limits of the citation engine (hayagriva 0.10.1), not tabard's to fix:
 
@@ -103,7 +179,7 @@ print(paper.save("paper-notes.pdf", "paper-notes.docx", "paper-notes.html") or "
   definition stays text, as in any Markdown.
 - A note nobody points to, a note pointed to twice, a note inside a note, an empty note, a note with a list, a quote, code or
   a heading in it, and a definition inside a list or a quote raise `MarkdownError` naming the label.
-- A `tb.Deck` or `tb.Document` has no footnotes: it raises `InvalidError`.
+- A `tb.Deck` or `tb.Document` has no footnotes: it raises `InvalidError`. A deck does cite and number ([Decks](decks.md#citations-and-numbered-figures)).
 
 ## Numbered sections
 
@@ -133,14 +209,15 @@ print(paper.save("paper-columns.pdf", "paper-columns.docx", "paper-columns.html"
 ```
 
 - `columns=` is the number of columns (the kit's `[page] columns` is the default, 1; `[page] gutter`, 6 mm, is the space
-  between them). The title block and `summary(...)` span the page; everything else runs in the columns.
+  between them; `[page] measure` does not apply: a column is the measure). The title block and `summary(...)` span the page; everything else runs in the columns.
 - A figure, image, table or equation fits its column, drawn for its width. `wide=True` on `tb.figure`, `tb.image`,
   `tb.table` or `tb.equation` makes it span all of them (a journal's "figure\*"): it is placed at the top or foot of the
   page it reaches, so a block that follows may be read before it, a wide equation before a lower-numbered one. The headings that end the text before it go with it.
-  In one column `wide` changes nothing, so a script switches `columns=` freely.
+  In one column `wide` changes nothing, so a script switches `columns=` freely. `place="top"` or `"bottom"` on a wide
+  figure picks the edge it floats to (`auto` otherwise).
 - A table that is longer than a column runs into the next, its header repeated. One too wide for its column is a
   problem (`table wider than its place`): make it `wide`. A wide block taller than a page cannot run on, so it is a
-  problem too (`block across the columns taller than a page`): leave `wide` out.
+  problem too (`float taller than a page`): leave `wide` out.
 - Captions, numbering, `@fig:` references and citations work as in one column. A display equation too wide for its
   column is reported (`equation wider than its column`): break it at a `\`, or make it `wide`; one too wide for the
   text is `equation wider than the text`: break it.

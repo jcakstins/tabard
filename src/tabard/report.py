@@ -18,9 +18,9 @@ from .errors import BrandError, InvalidError, unknown
 from .formats import in_pixels, size
 from .layouts import FLOW, TITLES
 from .outputs import docx, paged, web
-from .pages import Pages, lay_out
+from .pages import Pages, kit_problems, lay_out
 from .problems import Problem, Problems
-from .refs import DEFAULT_STYLE, Bibliography, refuse, resolve
+from .refs import bibliography_of, refuse, resolve
 from .source import as_blocks
 from .webfonts import Fonts, check_fonts
 
@@ -136,8 +136,8 @@ class Report:
             bibliography: A BibTeX or BibLaTeX file of the works the text cites (`[@key]`, `[@a; @b, p. 4]`), listed
                 by `references()`.
             citation_style: How they are set: a name of a bundled CSL style (`ieee`, `apa`, `chicago-author-date`,
-                `elsevier-harvard`, `elsevier-with-titles`, ...; `engine.citation_styles()` lists them all) or the
-                path of a `.csl` file. Without one: `ieee`.
+                `elsevier-harvard`, `elsevier-with-titles`, `vancouver`, `ama`, ...;
+                `engine.citation_styles()` lists them all) or the path of a `.csl` file. Without one: `ieee`.
             section_numbers: Number the headings, as a paper's sections: "1", "1.1", counted from the top heading
                 level, and let `@sec:method` (a heading written `## Method {#sec:method}`) read "Section 2". The
                 numbers are written for you: do not type them in the headings. A heading starting "Appendix", and every
@@ -160,11 +160,7 @@ class Report:
         loaded = Brand.load(brand)
         self._brand = loaded.plain if plain else loaded
         self._plain = plain
-        if bibliography is None and citation_style is not None:
-            raise InvalidError("citation_style is given without a bibliography: Report(..., bibliography='refs.bib')")
-        self._bibliography = (
-            None if bibliography is None else Bibliography.load(bibliography, str(citation_style or DEFAULT_STYLE))
-        )
+        self._bibliography = bibliography_of(bibliography, citation_style, self._brand.citations.form)
         self._summary: list[Block] = []
         self._blocks: list[Block] = []
         self._filled: dict[str, Text | Image] = {}
@@ -368,7 +364,7 @@ class Report:
             if file.suffix.lower() in (".docx", ".dotx"):
                 docx.check_paper((self._paper[0] * POINTS_PER_MM, self._paper[1] * POINTS_PER_MM))
         pages = self._lay_out(mode or "light", press.bleed, guide=press.guide)
-        problems = list(pages.problems)
+        problems = [*kit_problems(self._brand, mode, files), *pages.problems]
         for file in files:
             file.parent.mkdir(parents=True, exist_ok=True)
             problems += WRITERS[file.suffix.lower()](self, pages, file, mode, ppi, press, fonts)
@@ -384,15 +380,16 @@ class Report:
             mode: The brand's light or dark colours; the layout, and so the problems, are the same in both.
 
         Returns:
-            The problems, each naming its page: a summary longer than its page, a table wider than its place, a
-            figure's own problems, text in an image set below the brand's minimum size, a warning of the layout engine.
-            An empty list when there are none.
+            The problems of the brand's kit (`Brand.lint`: a graphic below 3:1 contrast) and of the layout, each naming
+            its page: a summary longer than its page, a table wider than its place, a
+            figure's own problems, text in an image set below the brand's minimum size or in a family none of the
+            brand's fonts is, a warning of the layout engine. An empty list when there are none.
 
         Raises:
             InvalidError: `mode` is not light or dark, the brand has no dark mode, a link to `#id` names no heading, or
                 the page layout needs an area not placed.
         """
-        return Problems(self._lay_out(mode, 0).problems)
+        return Problems([*self._brand.lint(mode=mode), *self._lay_out(mode, 0).problems])
 
     def _lay_out(self, mode: str, bleed: float, *, guide: bool = False) -> Pages:
         self._brand.color("background", mode)  # the mode is checked here, naming the allowed ones
@@ -425,6 +422,7 @@ class Report:
         done = resolve(
             (*self._summary, *self._blocks),
             self._bibliography,
+            self._brand,
             section_numbers=self._section_numbers,
             summary=len(self._summary),
         )

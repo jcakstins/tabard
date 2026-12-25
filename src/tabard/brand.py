@@ -3,13 +3,14 @@ and slide layouts.
 
 A kit is a folder holding `tabard.toml` and the files it names, by paths relative to the folder (docs/design.md, "Brand
 kits"). It is checked once, when it loads; a kit that fails a check cannot be used, and the `BrandError` names the
-file, the key and the value. Colours a mode does not give are derived from those it does, by the rules and the named
+file, the key and the value; a graphic below 3:1 on its ground is no such failure: the kit loads and `Brand.lint` names
+it. Colours a mode does not give are derived from those it does, by the rules and the named
 parameters below; a colour the kit gives is kept exactly. Type, space and layout values a kit leaves out come from the
 built-in `tabard` theme's file. A kit's slide layouts are tabard's own, then each pack's it names, then each of its own
 folders' (`[layout]`), a later one replacing an earlier one of the same name, less those it hides; each read and checked
 by `layouts`.
 
-Dependency direction: the style layer. It imports `engine` (to read font files), `layouts` and `errors`.
+Dependency direction: the style layer. It imports `engine` (to read font files), `layouts`, `errors` and `problems`.
 """
 
 import ast
@@ -35,9 +36,11 @@ from types import MappingProxyType
 from typing import Any, ClassVar, Literal, TypeVar, cast, get_args, overload
 from xml.sax.saxutils import escape
 
-from . import engine, formats, layouts
+from . import engine, formats, layouts, tomlfile
 from .errors import BrandError, FontError, InvalidError, unknown
-from .layouts import FLOW, TITLES, VARIANTS, Art, Layout, Names, Problems
+from .layouts import BODY, FLOW, REGULAR, TITLES, VARIANTS, Art, Layout, Names, Problems
+from .problems import FAINT_GRAPHIC, Problem
+from .problems import Problems as ProblemList
 
 __all__ = [
     "Brand",
@@ -56,6 +59,7 @@ __all__ = [
     "TableStyle",
     "TextStyle",
     "contrast",
+    "foreign_families",
     "mix",
     "variant",
     "view_box",
@@ -121,6 +125,11 @@ FONT_PATHS = "TABARD_FONT_PATHS"
 system's font folders: folders separated by the path separator (`os.pathsep`)."""
 FONT_FILES = (".ttf", ".otf")
 """What a font file of a kit may be; a font role names a file by its path, any other value an installed family."""
+SHARED_FONTS = Path(__file__).parent / "fonts"
+"""The fonts that ship with tabard outside any kit, each stored once: a kit's font path `tabard:Name.otf` names the file
+`Name.otf` here (STIX Two, shared by the built-in theme and `journal-ieee`)."""
+SHARED_FONT_PREFIX = "tabard:"
+"""What a kit's font path starts with to name a file of `SHARED_FONTS`."""
 ENVIRONMENT = "TABARD_BRAND"
 """The environment variable naming the brand to use when a call names none: a kit folder or a kit's name."""
 ENTRY_POINTS = "tabard.brands"
@@ -145,12 +154,11 @@ MIN_TEXT_CONTRAST = 4.5
 """The least contrast text needs on what it sits on: WCAG 2.x success criterion 1.4.3 (contrast, level AA) for body
 text. Applies to `text` and `text-muted` on every ground, and to `on-primary` on `primary`."""
 MIN_MARK_CONTRAST = 3.0
-"""The least contrast `positive`, `caution`, `info` and `negative` need on `background`: WCAG 2.x success criterion
-1.4.11 (non-text contrast), as they mark things (icons, bars, changes)."""
+"""The least contrast a graphic needs on what it sits on: WCAG 2.x success criterion 1.4.11 (non-text contrast), for
+what a reader needs to understand the content. Applies to `positive`, `caution`, `info` and `negative` on `background`
+(they mark things: icons, bars, changes: a kit below it does not load), and to each `series` colour on `background` and
+the pairs of `SEEN` (a kit below it loads, and `Brand.lint` names each)."""
 
-REGULAR = 400
-"""The regular weight (CSS Fonts, OpenType usWeightClass). Typst draws text in an SVG image that asks for it with a
-variable font's default instance, so a variable font's default must be this weight."""
 
 HEX = re.compile(r"#[0-9A-Fa-f]{6}")
 SVG_ROOT = "{http://www.w3.org/2000/svg}svg"
@@ -306,12 +314,13 @@ class Page:
     """Where the kit's first logo sits on every page, and on every slide whose layout places it nowhere else: top-left,
     top-right, bottom-left, bottom-right or none."""
     figure_shrink: float
-    """A report's figure that does not fit at the foot of a page is drawn again to fill the room left there when that
-    room is at least this share (0 to 1) of its height with its caption, and its text stays at or above the minimum;
-    else it moves whole to the next page. 1: never drawn shorter."""
+    """A report's figure or image that does not fit at the foot of a page is drawn again (an image, scaled in its shape)
+    to fill the room left there when that room is at least this share (0 to 1) of its height with its caption, and its
+    text stays at or above the minimum; else it moves whole to the next page. 1: never drawn shorter."""
     empty: float
     """A report's table that would move whole to the next page and leave more than this share (0 to 1) of the page it
-    left empty splits there instead; a figure that does is a problem, naming the room left and its height. 1: never."""
+    left empty splits there instead; a figure or image that does is a problem, naming the room left and its height.
+    1: never."""
     lead_in: int
     """A paragraph that leads into what follows it (ends with a colon, or comes just before a table, figure or image)
     stays on that one's page when it is at most this many lines, as a heading does; a longer one stays where it is.
@@ -322,6 +331,12 @@ class Page:
     image, table or equation made with `wide=True` spans them all."""
     gutter: float
     """The space between columns, in millimetres."""
+    measure: float
+    """How many characters a line of running text holds: a report's paragraphs, lists, quotes and headings run at most
+    this wide, centred in the text's width (`Brand.measure_width` gives the width in millimetres). Typography puts a
+    comfortable line at 45 to 75 characters (Bringhurst: 66), and WCAG 1.4.8 (AAA) asks for at most 80. Figures, images,
+    tables, metrics, cards, columns, equations and code keep the text's whole width; a measure wider than the text
+    leaves it as wide as it is. A report in several columns is not narrowed: its column is the measure."""
 
     @property
     def layouts(self) -> tuple[str, str]:
@@ -334,6 +349,7 @@ class Page:
 # Each type's fields are the keys of its section in tabard.toml (`_` written `-`); no field has a default in code, so
 # the built-in theme's file gives every one and fills what a kit leaves out. A field's kind says what its value is:
 ROLE = MappingProxyType({"kind": "role"})  # a colour role; a style resolves it to `#RRGGBB`
+PAINT = MappingProxyType({"kind": "paint"})  # a role, or a colour `#RRGGBB` (one in every mode); a style resolves it
 GROUND = MappingProxyType({"kind": "ground"})  # a role, or none (clear); a style resolves it to `#RRGGBB` or None
 FILL = MappingProxyType({"kind": "fill"})  # a role with a -soft fill (FILLED); a style resolves it to (colour, fill)
 SIZE = MappingProxyType({"kind": "size"})  # a type element or a heading level (SIZES); a style resolves it to points
@@ -343,6 +359,8 @@ COLOR = MappingProxyType({"kind": "color"})  # a colour, `#RRGGBB`
 SHARE = MappingProxyType({"kind": "share"})  # a number from 0 to 1
 DEGREES = MappingProxyType({"kind": "degrees"})  # a hue on the colour wheel, 0 to 360
 COUNT = MappingProxyType({"kind": "count"})  # a whole number, 1 or more
+CITATION_FORMS = ("style", "superscript", "brackets")
+CITATION_FORM = MappingProxyType({"kind": "citation-form"})  # how a numbered citation style's numbers are set
 AMOUNT = MappingProxyType({"kind": "amount"})  # a number, 0 or more
 EMS = MappingProxyType({"kind": "amount"})  # a length in ems of the element's text size: a number, 0 or more
 WEIGHT = MappingProxyType({"kind": "weight"})  # a font weight, 100 (thin) to 900 (black); 400 is regular, 700 bold
@@ -421,6 +439,20 @@ class CodeStyle:
     size: float = field(metadata=SIZE)
     """The size of code."""
     READABLE: ClassVar = (("color", "background"),)
+
+
+@dataclass(frozen=True)
+class ReferencesStyle:
+    """How the reference list looks ([references]): `references()`'s entries, in a report and a deck."""
+
+    size: float = field(metadata=SIZE)
+    """The size of the entries (an academic document sets them a step smaller: `caption`)."""
+    number: str = field(metadata=ROLE)
+    """The colour of an entry's number or label (`[1]`); the entry's text keeps the text colour."""
+    hanging: bool = field(metadata=FLAG)  # noqa: V107  (read by writers through Brand.style)
+    """Whether the lines after the first of an entry with no number (author-date) start indented, by
+    `blocks.ENTRY_HANG`. A numbered entry always has its label column (`Paragraph.column`) and hangs under its text."""
+    READABLE: ClassVar = (("number", "@background"),)
 
 
 @dataclass(frozen=True)
@@ -539,12 +571,13 @@ class CoverStyle:
     band or a cover (`[page] title`; a plain one is set in `[text]`'s heading and muted colours on the paper). A
     deck's cover is a layout."""
 
-    background: str = field(metadata=ROLE)
-    """The fill of a band, and of a cover page: the kit's `primary` unless it says otherwise."""
-    title: str = field(metadata=ROLE)
-    """The colour of the title on a band or a cover."""
-    text: str = field(metadata=ROLE)
-    """The colour of the subtitle, author and date on a band or a cover."""
+    background: str = field(metadata=PAINT)
+    """The fill of a band, and of a cover page: the kit's `primary` unless it says otherwise. A role changes with the
+    mode; a colour `#RRGGBB` is the same in both, for a cover whose art keeps it dark (or light) in either."""
+    title: str = field(metadata=PAINT)
+    """The colour of the title on a band or a cover: a role, or a colour as `background`."""
+    text: str = field(metadata=PAINT)
+    """The colour of the subtitle, author and date on a band or a cover: a role, or a colour as `background`."""
     rule: str | None = field(metadata=GROUND)  # noqa: V107  (read by writers through Brand.style)
     """The colour of a short hairline over the title, or none."""
     rule_length: float = field(metadata=SHARE)  # noqa: V107  (read by writers through Brand.style)
@@ -591,11 +624,12 @@ class DiagramStyle:
     detail: str = field(metadata=ROLE)  # noqa: V107  (read by the diagram through Brand.style)
     """The colour of a node's detail line."""
     icon: str = field(metadata=ROLE)  # noqa: V107  (read by the diagram through Brand.style)
-    """The colour of an icon."""
+    """The colour of an icon: at least 3:1 on its tile (`icon-fill`), as a graphic (WCAG 1.4.11)."""
     icon_fill: str = field(metadata=ROLE)  # noqa: V107  (read by the diagram through Brand.style)
     """The fill of the square tile behind an icon."""
     highlight: str = field(metadata=ROLE)  # noqa: V107  (read by the diagram through Brand.style)
-    """The colour of a highlighted node's outline and icon, and of a highlighted link."""
+    """The colour of a highlighted node's outline and icon, and of a highlighted link: at least 3:1 on the ground, a
+    box and an icon's tile (WCAG 1.4.11)."""
     highlight_fill: str = field(metadata=ROLE)  # noqa: V107  (read by the diagram through Brand.style)
     """The fill of a highlighted node."""
     box: str = field(metadata=ROLE)  # noqa: V107  (read by the diagram through Brand.style)
@@ -605,7 +639,7 @@ class DiagramStyle:
     box_label: str = field(metadata=ROLE)  # noqa: V107  (read by the diagram through Brand.style)
     """The colour of a box's title."""
     link: str = field(metadata=ROLE)  # noqa: V107  (read by the diagram through Brand.style)
-    """The colour of a link and its arrow."""
+    """The colour of a link and its arrow: at least 3:1 on the ground and on a box (WCAG 1.4.11)."""
     link_label: str = field(metadata=ROLE)  # noqa: V107  (read by the diagram through Brand.style)
     """The colour of a link's label."""
     tooltip: str = field(metadata=ROLE)  # noqa: V107  (read by the diagram through Brand.style)
@@ -619,7 +653,8 @@ class DiagramStyle:
     control, so no contrast is asked of it (WCAG 1.4.3)."""
     focus: str = field(metadata=ROLE)  # noqa: V107  (read by the diagram through Brand.style)
     """The ring round what has the keyboard's focus in HTML (a node, a button, the drawing): at least 3:1 against what
-    is round it (WCAG 1.4.11), thin and rounded."""
+    is round it, the ground, a live band and the focus tint (WCAG 1.4.11, checked when the kit loads), thin and
+    rounded."""
     focus_ground: str = field(metadata=ROLE)  # noqa: V107  (read by the diagram through Brand.style)
     """The soft tint a drawing takes while the keyboard has focus on it, behind its ring."""
     live_ground: str | None = field(metadata=GROUND)  # noqa: V107  (read by the diagram through Brand.style)
@@ -749,7 +784,7 @@ class ChartStyle:
     ramp_start: str = field(metadata=ROLE)  # noqa: V107  (read by the chart through Brand.style)
     """The colour of the smallest value where colour shows a quantity (a heat map, a colour scale)."""
     ramp_end: str = field(metadata=ROLE)  # noqa: V107  (read by the chart through Brand.style)
-    """The colour of the largest value where colour shows a quantity."""
+    """The colour of the largest value where colour shows a quantity: at least 3:1 on the page (WCAG 1.4.11)."""
     size: float = field(metadata=SIZE)
     """The size of axis and legend labels and titles; every length below is in ems of it."""
     title_size: float = field(metadata=SIZE)  # noqa: V107  (read by the chart through Brand.style)
@@ -783,6 +818,34 @@ class ChartStyle:
     """The space between an axis's labels and its title: more than between two lines of text, so the title does not
     read as one more line of labels."""
     READABLE: ClassVar = (("text", "@background"), ("label", "@background"), ("text", "tooltip"))
+
+
+@dataclass(frozen=True)
+class MarkerStyle:
+    """How a callout marker on an image looks ([marker]): a filled circle holding its label, with a ring round it where
+    the picture is busy and, for a marker with a target, a leader line to the point it names. Lengths are in ems of
+    `size`."""
+
+    fill: str = field(metadata=ROLE)
+    """The fill of the circle, and the colour of the legend's badges."""
+    text: str = field(metadata=ROLE)
+    """The colour of the label in the circle."""
+    size: float = field(metadata=SIZE)
+    """The size of the label; a crowded image draws it smaller, never below the brand's `minimum` type size."""
+    weight: int = field(metadata=WEIGHT)  # noqa: V107  (read by writers through Brand.style)
+    """The weight of the label."""
+    diameter: float = field(metadata=EMS)  # noqa: V107  (read by writers through Brand.style)
+    """The width of the circle."""
+    line: float = field(metadata=EMS)  # noqa: V107  (read by writers through Brand.style)
+    """The width of the ring and of the leader line, and the least gap between two circles' rings: circles that would
+    be nearer are drawn smaller."""
+    ring: str | None = field(metadata=GROUND)  # noqa: V107  (read by writers through Brand.style)
+    """The colour of the ring round the circle, which keeps it apart from the picture; at least 3:1 against the circle
+    (WCAG 1.4.11); none: no ring."""
+    leader: str | None = field(metadata=GROUND)  # noqa: V107  (read by writers through Brand.style)
+    """The colour of the leader line to a marker's target, and of the dot that ends it; none: a marker with a target
+    shows no line."""
+    READABLE: ClassVar = (("text", "fill"),)
 
 
 @dataclass(frozen=True)
@@ -832,6 +895,7 @@ class MotionStyle:
 Style = (
     TextStyle
     | QuoteStyle
+    | ReferencesStyle
     | CodeStyle
     | TableStyle
     | NoteStyle
@@ -841,6 +905,7 @@ Style = (
     | RunningStyle
     | DiagramStyle
     | ChartStyle
+    | MarkerStyle
     | SlideStyle
     | MotionStyle
 )
@@ -848,6 +913,7 @@ STYLES: Mapping[str, type[Style]] = MappingProxyType(
     {
         "text": TextStyle,
         "quote": QuoteStyle,
+        "references": ReferencesStyle,
         "code": CodeStyle,
         "table": TableStyle,
         "note": NoteStyle,
@@ -857,12 +923,36 @@ STYLES: Mapping[str, type[Style]] = MappingProxyType(
         "running": RunningStyle,
         "diagram": DiagramStyle,
         "chart": ChartStyle,
+        "marker": MarkerStyle,
         "slide": SlideStyle,
         "motion": MotionStyle,
     }
 )
 """Each element's style, by the name of its section in tabard.toml. `READABLE` lists the (text, ground) pairs that must
 reach `MIN_TEXT_CONTRAST`; `@role` is a ground outside the element."""
+SEEN: Mapping[str, tuple[tuple[str, str], ...]] = MappingProxyType(
+    {
+        "diagram": (
+            ("link", "background"),
+            ("link", "box"),
+            ("highlight", "background"),
+            ("highlight", "box"),
+            ("highlight", "icon_fill"),
+            ("icon", "icon_fill"),
+            ("focus", "background"),
+            ("focus", "live_ground"),
+            ("focus", "focus_ground"),
+        ),
+        "chart": (("ramp_end", "@background"),),
+        "marker": (("ring", "fill"),),
+    }
+)
+"""The graphics of an element's style: its (graphic, ground) pairs, in the notation of `READABLE`, that must reach
+`MIN_MARK_CONTRAST`, else the kit still loads and `Brand.lint` names the pair. A graphic the reader needs to follow the
+content: a link, an icon, a highlighted outline, the focus ring, the strongest colour of a ramp, a marker's ring against
+its circle. Not checked: what text or a fill beside it already says (the outline and fill of a node, a box, a note, a
+table's rules, a chart's axis and grid), the `ramp_start` end of a ramp (the smallest value), the inactive
+`control_off`, and decoration (`art`)."""
 
 
 @dataclass(frozen=True)
@@ -903,7 +993,8 @@ class Derivation:
     series_length: int = field(metadata=COUNT)
     """How many colours a derived `series` has: `primary`, then hues evenly spaced round the wheel from it."""
     series_lightness: float = field(metadata=SHARE)
-    """The HLS lightness of the derived series colours after `primary` on a light page (1 minus it on a dark one)."""
+    """The HLS lightness a derived series colour after `primary` starts from, on a light page (1 minus it on a dark
+    one); it then moves toward the ink until it reaches 3:1 on `background`."""
     series_saturation: float = field(metadata=SHARE)
     """The HLS saturation of the derived series colours after `primary`."""
     series_distance: float = field(metadata=AMOUNT)
@@ -935,6 +1026,16 @@ class Print:
     a rich black."""
 
 
+@dataclass(frozen=True)
+class Citations:
+    """How a report sets the numbers of a numbered citation style ([citations])."""
+
+    form: str = field(metadata=CITATION_FORM)
+    """`style`: each style's own (IEEE's and Elsevier's in square brackets, Vancouver's in parentheses, AMA's raised);
+    `superscript`: raised, without the brackets; `brackets`: in line (a raised number gets square brackets). A style
+    whose numbers are not the citation (author-date) ignores it."""
+
+
 SECTIONS = (
     "name",
     "colors",
@@ -948,6 +1049,7 @@ SECTIONS = (
     "layout",
     "derive",
     "print",
+    "citations",
     *STYLES,
     "plain",
 )
@@ -975,7 +1077,7 @@ SYSTEM: dict[str, Mapping[str, Any]] = {
     | {m: {"base": None, "minimum": None, "steps": None} for m in MEDIA},  # a medium's steps: read by `_sizes`
     "space": {medium: dict.fromkeys(SPACES) for medium in MEDIA},
     "page": dict.fromkeys(
-        ("paper", "title", "running", "logo", "figure-shrink", "empty", "lead-in", "columns", "gutter")
+        ("paper", "title", "running", "logo", "figure-shrink", "empty", "lead-in", "columns", "gutter", "measure")
     ),
     "art": dict.fromkeys(("opacity", "under-content", *MEDIA, "cover")),
 }
@@ -987,7 +1089,9 @@ names its own."""
 SLIDE, HEADLINE = "slide", "headline"
 """The layouts `Deck.slide` falls back to when it names none: `SLIDE` for a slide with items, `HEADLINE` for a title
 alone. A kit cannot hide them."""
-TYPED: Mapping[str, type[Any]] = MappingProxyType({"derive": Derivation, "print": Print, **STYLES})
+TYPED: Mapping[str, type[Any]] = MappingProxyType(
+    {"derive": Derivation, "print": Print, "citations": Citations, **STYLES}
+)
 """The sections read into a type: one key per field."""
 SETTINGS: Mapping[str, Mapping[str, Any]] = MappingProxyType(
     SYSTEM | {name: dict.fromkeys(f.name.replace("_", "-") for f in fields(kind)) for name, kind in TYPED.items()}
@@ -1016,6 +1120,9 @@ class Brand:
     print: Print
     """How far in from a page's edge print is safe (`[print]`): `office` for a printer at home or in an office, `trim`
     for a print shop's cut."""
+    citations: Citations
+    """How the numbers of a numbered citation style are set (`[citations]`): `form` is `style`, `superscript` or
+    `brackets`."""
     layouts: Mapping[str, Layout] = field(hash=False)
     """The kit's slide layouts by name: tabard's own, each pack's it names, each of its own folders' (`[layout]`), a
     later one replacing an earlier one of the same name, less those it hides. `print(brand.layouts["cover"])` lists
@@ -1041,7 +1148,28 @@ class Brand:
     _assets: Mapping[str, Path] = field(hash=False, repr=False)
     _styles: Mapping[str, Mapping[str, Any]] = field(hash=False, repr=False)
     _given: Mapping[str, Any] = field(hash=False, repr=False)
+    _faint: tuple[tuple[str, str], ...] = field(hash=False, repr=False)
     _plain: "Brand | None" = field(hash=False, repr=False)
+
+    def lint(self, *, mode: str | None = None) -> ProblemList:
+        """What is wrong with the kit that does not stop it loading: each graphic a reader needs to follow a drawing
+        (a series colour, a diagram's link, icon, highlight or focus ring, a chart ramp's strongest colour, a marker's
+        ring, or one of them on a ground the kit's art makes) that falls below 3:1 contrast (`MIN_MARK_CONTRAST`, WCAG
+        1.4.11) on its ground. A faint graphic degrades a drawing but leaves the text readable, so the kit loads; text
+        below 4.5:1 does not load. Each problem is in the words `Brand.load` gave while graphics were refused. A
+        report, a deck and a document return them from `save` and `lint`, once each however many pages they have.
+
+        Args:
+            mode: `"light"` or `"dark"` for the problems of that mode's colours; without one, each mode the kit has.
+
+        Returns:
+            The problems, in the order the checks found them: an empty list when every graphic holds its 3:1.
+        """
+        return ProblemList(
+            Problem(FAINT_GRAPHIC, f"kit {self.name!r}", message)
+            for found, message in self._faint
+            if mode is None or found == mode
+        )
 
     @property
     def plain(self) -> "Brand":
@@ -1168,6 +1296,17 @@ class Brand:
         top = self.size(text["heading_size"], medium)
         return max(self.size(text["size"], medium), top / self._ratio**depth)
 
+    def measure_width(self) -> float:
+        """The width in millimetres of a line of running text: `[page] measure` characters of the body text (the body
+        font at the page's body size, a character being the mean advance of ordinary English running text, spaces
+        counted: `CHARACTER`).
+
+        Returns:
+            The width in millimetres.
+        """
+        size = self.size(self._styles["text"]["size"], "page")
+        return self.page.measure * _character(self.font_files, self.font("body").family, size)
+
     def space(self, name: str, medium: str) -> float:
         """The space in millimetres of `name` on a `medium` (page or slide): margin (page edge to content), gap (between
         blocks, paragraphs and side-by-side items), section (above a heading), pad (inside a box: a note, card, metric
@@ -1192,6 +1331,8 @@ class Brand:
     @overload
     def style(self, element: Literal["quote"], mode: str = "light", medium: str = "page") -> QuoteStyle: ...
     @overload
+    def style(self, element: Literal["references"], mode: str = "light", medium: str = "page") -> ReferencesStyle: ...
+    @overload
     def style(self, element: Literal["code"], mode: str = "light", medium: str = "page") -> CodeStyle: ...
     @overload
     def style(self, element: Literal["table"], mode: str = "light", medium: str = "page") -> TableStyle: ...
@@ -1210,14 +1351,16 @@ class Brand:
     @overload
     def style(self, element: Literal["chart"], mode: str = "light", medium: str = "page") -> ChartStyle: ...
     @overload
+    def style(self, element: Literal["marker"], mode: str = "light", medium: str = "page") -> MarkerStyle: ...
+    @overload
     def style(self, element: Literal["slide"], mode: str = "light", medium: str = "page") -> SlideStyle: ...
     @overload
     def style(self, element: Literal["motion"], mode: str = "light", medium: str = "page") -> MotionStyle: ...
     @overload
     def style(self, element: str, mode: str = "light", medium: str = "page") -> Style: ...
     def style(self, element: str, mode: str = "light", medium: str = "page") -> Style:
-        """How `element` (text, code, table, note, metric, card, cover, running, diagram, chart, slide, motion) looks in
-        `mode` on a `medium` (page or slide): its colours as `#RRGGBB`, its sizes in points.
+        """How `element` (text, code, table, note, metric, card, cover, running, diagram, chart, marker, slide, motion)
+        looks in `mode` on a `medium` (page or slide): its colours as `#RRGGBB`, its sizes in points.
 
         Returns:
             The element's style type (`TextStyle`, ...), resolved.
@@ -1240,6 +1383,8 @@ class Brand:
         kind = part.metadata["kind"]
         if kind == "role":
             return self.color(value, mode)
+        if kind == "paint":
+            return value if value.startswith("#") else self.color(value, mode)
         if kind == "ground":
             return None if value == CLEAR else self.color(value, mode)
         if kind == "fill":
@@ -1383,6 +1528,8 @@ class _Kit:
         self.folder = folder
         self.toml = folder / KIT_FILE
         self.problems: list[str] = []
+        self.faint: list[tuple[str, str]] = []
+        """The graphics below `MIN_MARK_CONTRAST` on their ground, each as its mode and its message: the kit loads."""
 
     def fail(self, message: str) -> _Problem:
         return _Problem(message)
@@ -1417,13 +1564,35 @@ class _Kit:
         if not isinstance(value, str):
             raise self.fail(f"{key} must be a path, not {value!r}")
         path = self.folder / value
-        if Path(value).is_absolute() or not path.resolve().is_relative_to(self.folder.resolve()):
+        if Path(value).is_absolute() or not self.looked_up(key, value, path.resolve).is_relative_to(
+            self.folder.resolve()
+        ):
             raise self.fail(f"{key} {value!r} is outside the kit; give a path relative to {self.folder}")
-        if not path.is_file():
+        if not self.looked_up(key, value, path.is_file):
             raise self.fail(f"{key}: no file {value!r} in the kit")
         if path.suffix.lower() not in suffixes:
             raise self.fail(f"{key} {value!r} is not a {' or '.join(suffixes)} file")
         return path
+
+    def folders(self, key: str, values: Sequence[str]) -> list[Path]:
+        """The folders the kit's paths `values` at `key` name: relative to the kit, or absolute, `~` the home folder."""
+        folders = [self.folder / self.looked_up(key, value, Path(value).expanduser) for value in values]
+        for value, folder in zip(values, folders, strict=True):
+            if not self.looked_up(key, value, folder.is_dir):
+                raise self.fail(f"{key}: no folder {value!r} ({folder})")
+        return folders
+
+    def looked_up(self, key: str, value: str, look: Callable[[], T]) -> T:
+        """`look()`, which asks the file system about the kit's path `value` at `key`: a name the system cannot look up
+        (too long, a NUL, a home folder it cannot find) is a problem of the kit, not an error of the system's.
+
+        Returns:
+            What `look()` returns.
+        """
+        try:
+            return look()
+        except (OSError, ValueError, RuntimeError) as error:
+            raise self.fail(f"{key} {value!r} is not a path this system can look up: {error}") from error
 
     def color(self, key: str, value: object) -> str:
         if not isinstance(value, str) or not HEX.fullmatch(value):
@@ -1436,7 +1605,7 @@ class _Kit:
         """`value` at `key`: a number, at least `least` when given (more than it when `above`), at most `most`."""
         bound = "" if least is None else f" {'above' if above else 'of at least'} {least:g}"
         bound += "" if most is None else f" and at most {most:g}"
-        if isinstance(value, bool) or not isinstance(value, int | float):
+        if isinstance(value, bool) or not isinstance(value, int | float) or not math.isfinite(value):
             raise self.fail(f"{key} {value!r} must be a number{bound}")
         if least is not None and (value < least or (above and value == least)):
             raise self.fail(f"{key} {value!r} must be a number{bound}")
@@ -1448,6 +1617,32 @@ class _Kit:
         if value not in allowed:
             raise self.fail(unknown(key, value, allowed))
         return str(value)
+
+
+CHARACTER = (
+    "Most people who read a page of text do so in a hurry, and the lines they read should never tire the eye, "
+    "so a good page keeps each line short enough to find the start of the next."
+)
+"""Ordinary English running text, spaces counted: one character of `[page] measure` is the mean advance of its
+characters in the body font, the way typographers count characters to a line (Bringhurst, *The Elements of Typographic
+Style*, 2.1.2)."""
+MAX_TYPE_POINTS = 10_000.0
+"""The largest type size in points, a medium's base and minimum included: an A0 poster is 3370 pt tall, so no text is
+set larger than three of them."""
+MIN_MEASURE = 20.0
+"""The least `[page] measure`, in characters: a narrower line is no longer a column of text (a newspaper's narrowest
+holds about 25)."""
+
+
+@functools.cache
+def _character(fonts: tuple[Path, ...], family: str, size: float) -> float:
+    """The mean advance in millimetres of a character of `CHARACTER` set in `family` (one of `fonts`) at `size` points.
+
+    Returns:
+        The width of one character.
+    """
+    [(width, _)] = engine.measure([(CHARACTER, family, size, 400)], fonts)
+    return width / len(CHARACTER) * formats.MM_PER_INCH / formats.POINTS_PER_INCH
 
 
 def _discover(start: Path) -> Path | None:
@@ -1494,9 +1689,9 @@ def _load(folder: Path) -> Brand:
     if not toml.is_file():
         raise BrandError(f"{folder}: not a brand kit (no {KIT_FILE})")
     try:
-        data = tomllib.loads(toml.read_text(encoding="utf-8"))
-    except (tomllib.TOMLDecodeError, UnicodeDecodeError) as error:
-        raise BrandError(f"{toml}: not valid TOML: {error}") from error
+        data = tomlfile.loads(toml.read_text(encoding="utf-8"))
+    except (InvalidError, UnicodeDecodeError) as error:
+        raise BrandError(f"{toml}: {error}") from error
     return _build(folder, data)
 
 
@@ -1541,11 +1736,12 @@ def _build(folder: Path, given: Mapping[str, Any], *, plain: bool = False) -> Br
     icon_table = kit.check(NOTHING, kit.keys, "icons", data.get("icons", {}), None)
     icons: dict[tuple[str, str], Path] = kit.check({}, _icons, kit, icon_table, logos)
     spaces = _settings(kit, "space", data.get("space", {}))
-    types = _settings(kit, "type", data.get("type", {}))
+    given_types = data.get("type", {})
+    types = _settings(kit, "type", given_types)
     ratio = kit.check(1.0, kit.number, "type.ratio", types["ratio"], least=1)
     styles = {element: _typed(kit, element, data.get(element, {})) for element in STYLES}
     page = kit.check(
-        Page("a4", "plain", "quiet", "none", 1.0, 1.0, 0, 1, 0.0),
+        Page("a4", "plain", "quiet", "none", 1.0, 1.0, 0, 1, 0.0, MIN_MEASURE),
         _page,
         kit,
         _settings(kit, "page", data.get("page", {})),
@@ -1562,13 +1758,14 @@ def _build(folder: Path, given: Mapping[str, Any], *, plain: bool = False) -> Br
         modes=tuple(palettes),
         page=page,
         print=Print(**_typed(kit, "print", data.get("print", {}))),
+        citations=Citations(**_typed(kit, "citations", data.get("citations", {}))),
         layouts=MappingProxyType({name: one for name, one in found.items() if one.medium == "slide"}),
         pages=MappingProxyType({name: one for name, one in found.items() if one.medium == "page"}),
         art=MappingProxyType({medium: _art(kit, f"art.{medium}", art[medium], names) for medium in (*MEDIA, "cover")}),
         art_under_content=kit.check(0.0, kit.number, "art.under-content", art["under-content"], least=0, most=1),
         _colors=MappingProxyType({mode: MappingProxyType(colors) for mode, (colors, _) in palettes.items()}),
         _series=MappingProxyType({mode: series for mode, (_, series) in palettes.items()}),
-        _sizes=MappingProxyType(_sizes(kit, types, ratio, data.get("type", {}))),
+        _sizes=MappingProxyType(_sizes(kit, types, ratio, given_types if isinstance(given_types, dict) else {})),
         _ratio=ratio,
         _spaces=MappingProxyType(
             {
@@ -1583,12 +1780,15 @@ def _build(folder: Path, given: Mapping[str, Any], *, plain: bool = False) -> Br
         _assets=MappingProxyType(_assets(kit)),
         _styles=MappingProxyType(styles),
         _given=MappingProxyType(dict(given)),
+        _faint=(),
         _plain=None,
     )
     kit.report()
     for mode in brand.modes:  # the element styles' own text on their grounds, once every value is known
         for element in STYLES:
             _readable(kit, brand, element, mode)
+        for element in SEEN:
+            _seen(kit, brand, element, mode)
         if brand.style("cover", mode).background == brand.color("background", mode):  # any report may ask for a band
             kit.problems.append(
                 f"cover.background is the paper's colour in the {mode} mode, so a report's title band would not show: "
@@ -1603,7 +1803,9 @@ def _build(folder: Path, given: Mapping[str, Any], *, plain: bool = False) -> Br
     _kit_art_fits(kit, brand)
     _svg_text(kit, brand, logos, icons)
     kit.report()
-    brand = dataclasses.replace(brand, layouts=_sized(brand, brand.layouts), pages=_sized(brand, brand.pages))
+    brand = dataclasses.replace(
+        brand, layouts=_sized(brand, brand.layouts), pages=_sized(brand, brand.pages), _faint=tuple(kit.faint)
+    )
     if plain:
         return brand
     try:
@@ -1714,36 +1916,54 @@ def _colors(
                 f"colors.{mode}.{role} {colors[role]} on {on} {colors[on]} has contrast {ratio:.2f}:1, below "
                 f"{least}:1 ({origins})"
             )
-    series = _series(kit, mode, given.get("series"), primary, dark=dark, rules=rules)
+    series = _series(kit, mode, given.get("series"), primary, background=background, ink=ink, rules=rules)
     return {role: colors[role] for role in ROLES if role != "series"}, series
 
 
-def _series(kit: _Kit, mode: str, given: object, primary: str, *, dark: bool, rules: Derivation) -> tuple[str, ...]:
-    """The data palette: the kit's own, or `primary` and `series_length - 1` hues evenly spaced from it; any two at
-    least `series_distance` apart.
+def _series(
+    kit: _Kit, mode: str, given: object, primary: str, *, background: str, ink: str, rules: Derivation
+) -> tuple[str, ...]:
+    """The data palette: the kit's own, or `primary` and `series_length - 1` hues evenly spaced from it, each as light
+    or dark (toward the `ink`: its lightness, not its saturation) as it needs to reach `MIN_MARK_CONTRAST` on
+    `background`; any two at least `series_distance` apart, and each reaching `MIN_MARK_CONTRAST` on `background` (a
+    mark a reader tells by its colour).
 
     Returns:
         The palette's colours.
     """
     key = f"colors.{mode}.series"
     if given is None:
-        lightness = 1 - rules.series_lightness if dark else rules.series_lightness
-        series = tuple(
-            _hls(primary, turn=step / rules.series_length, lightness=lightness, saturation=rules.series_saturation)
-            if step
-            else primary
-            for step in range(rules.series_length)
-        )
+        start = 1 - rules.series_lightness if ink == WHITE else rules.series_lightness
+
+        def derived(step: int) -> str:
+            """The colour `step` hues round from `primary`, its lightness moved toward the ink until it holds."""
+            turned = [
+                _hls(primary, turn=step / rules.series_length, lightness=lightness, saturation=rules.series_saturation)
+                for lightness in _steps(start, 1.0 if ink == WHITE else 0.0, rules.step)
+            ]
+            return next((c for c in turned if contrast(c, background) >= MIN_MARK_CONTRAST), turned[-1])
+
+        series = tuple(derived(step) if step else primary for step in range(rules.series_length))
     elif isinstance(given, list) and given:
         series = tuple(kit.color(f"{key}[{index}]", value) for index, value in enumerate(given))
     else:
         raise kit.fail(f"{key} must be a non-empty list of colours, not {given!r}")
+    origin = "given" if given is not None else f"derived, each held at {MIN_MARK_CONTRAST:g}:1 on that background"
     for index, first in enumerate(series):
+        ratio = contrast(first, background)
+        if ratio < MIN_MARK_CONTRAST:
+            kit.faint.append(
+                (
+                    mode,
+                    f"{key}[{index}] {first} on background {background} has contrast {ratio:.2f}:1, below "
+                    f"{MIN_MARK_CONTRAST:g}:1 ({'given' if given is not None or not index else origin})",
+                )
+            )
         for second in series[index + 1 :]:
             if _distance(first, second) < rules.series_distance:
                 kit.problems.append(
                     f"{key} {first} and {second} are too alike to tell apart: ΔE {_distance(first, second):.1f}, below "
-                    f"{rules.series_distance:g} ({'given' if given is not None else 'derived'})"
+                    f"{rules.series_distance:g} ({origin})"
                 )
     return series
 
@@ -1762,8 +1982,18 @@ def _sizes(
     shared: Mapping[str, Any] = given["steps"] if isinstance(given.get("steps"), dict) else {}
     sizes = {}
     for medium in MEDIA:
-        base = kit.check(1.0, kit.number, f"type.{medium}.base", settings[medium]["base"], least=0, above=True)
-        minimum = kit.check(1.0, kit.number, f"type.{medium}.minimum", settings[medium]["minimum"], least=0, above=True)
+        base = kit.check(
+            1.0, kit.number, f"type.{medium}.base", settings[medium]["base"], least=0, above=True, most=MAX_TYPE_POINTS
+        )
+        minimum = kit.check(
+            1.0,
+            kit.number,
+            f"type.{medium}.minimum",
+            settings[medium]["minimum"],
+            least=0,
+            above=True,
+            most=MAX_TYPE_POINTS,
+        )
         sizes[medium, "minimum"] = minimum
         own = isinstance(given.get(medium), dict) and "steps" in given[medium]
         steps = kit.check(NOTHING, kit.keys, f"type.{medium}.steps", settings[medium]["steps"], TYPE_ELEMENTS)
@@ -1771,7 +2001,13 @@ def _sizes(
             key, step = f"type.steps.{element}", settings["steps"][element]
             if element in steps and (own or element not in shared):
                 key, step = f"type.{medium}.steps.{element}", steps[element]
-            size = base * ratio ** kit.check(0.0, kit.number, key, step)
+            step = kit.check(0.0, kit.number, key, step)
+            if step * math.log(ratio) > math.log(MAX_TYPE_POINTS / base):  # `ratio ** step` may overflow a float
+                kit.problems.append(
+                    f"{key} {step:g} sets {element} text larger than {MAX_TYPE_POINTS:g} pt on a {medium}"
+                )
+                step = 0.0
+            size = base * ratio**step
             if size < minimum:
                 kit.problems.append(
                     f"{key} sets {element} text at {size:.2f} pt on a {medium}, below "
@@ -1782,8 +2018,9 @@ def _sizes(
 
 
 def _fonts(kit: _Kit, given: Mapping[str, object]) -> dict[str, Font]:
-    """The font of each role: the kit's (a path or a list of paths, each a font Typst reads, all of one family; or the
-    name of an installed family, its files found at load), or the built-in theme's for a role it leaves out.
+    """The font of each role: the kit's (a path or a list of paths, each a font Typst reads, all of one family, in the
+    kit or `tabard:Name.otf` in tabard's shared fonts; or the name of an installed family, its files found at load), or
+    the built-in theme's for a role it leaves out.
 
     Returns:
         The fonts by role.
@@ -1794,7 +2031,9 @@ def _fonts(kit: _Kit, given: Mapping[str, object]) -> dict[str, Font]:
             files = _installed(kit, f"fonts.{role}", value)
         else:
             files = tuple(
-                kit.file(f"fonts.{role}", path, FONT_FILES)
+                _shared_font(kit, f"fonts.{role}", path)
+                if isinstance(path, str) and path.startswith(SHARED_FONT_PREFIX)
+                else kit.file(f"fonts.{role}", path, FONT_FILES)
                 for path in (value if isinstance(value, list) and value else [value])
             )
         families = {}
@@ -1825,6 +2064,19 @@ def _fonts(kit: _Kit, given: Mapping[str, object]) -> dict[str, Font]:
         role: kit.check(Font("", ()), font, role, given[role]) if role in given else _theme().font(role)
         for role in FONT_ROLES
     }
+
+
+def _shared_font(kit: _Kit, key: str, value: str) -> Path:
+    """The file of `SHARED_FONTS` that `value` (`tabard:Name.otf`) names.
+
+    Returns:
+        The font file.
+    """
+    name = value.removeprefix(SHARED_FONT_PREFIX)
+    available = sorted(file.name for file in SHARED_FONTS.iterdir() if file.suffix.lower() in FONT_FILES)
+    if name not in available:
+        raise kit.fail(unknown(f"{key} font of tabard's own", name, available))
+    return SHARED_FONTS / name
 
 
 def _installed(kit: _Kit, key: str, family: str) -> tuple[Path, ...]:
@@ -2070,6 +2322,7 @@ def _page(
         lead_in=kit.check(0, _lines, kit, "page.lead-in", settings["lead-in"]),
         columns=kit.check(1, _count, kit, "page.columns", settings["columns"]),
         gutter=kit.check(0.0, kit.number, "page.gutter", settings["gutter"], least=0),
+        measure=kit.check(MIN_MEASURE, kit.number, "page.measure", settings["measure"], least=MIN_MEASURE),
     )
     if page.logo != "none":
         _logo_on(kit, "page.logo", logos, {mode: colors["background"] for mode, (colors, _) in palettes.items()})
@@ -2251,10 +2504,7 @@ def _places(kit: _Kit, where: Mapping[str, Any]) -> list[Path]:
     elif not isinstance(paths, list) or not all(isinstance(path, str) for path in paths):
         raise kit.fail(f"layout.paths must be a list of folders, relative to the kit or absolute, not {paths!r}")
     else:
-        own = [kit.folder / Path(path).expanduser() for path in paths]
-        for path, folder in zip(paths, own, strict=True):
-            if not folder.is_dir():
-                raise kit.fail(f"layout.paths: no folder {path!r} ({folder})")
+        own = kit.folders("layout.paths", paths)
     return [layouts.BUILT_IN, *(Path(str(resources.files(installed[pack].module))) for pack in packs), *own]
 
 
@@ -2324,6 +2574,27 @@ def _pages_fit(kit: _Kit, brand: Brand, layout: Layout) -> None:
             )
     if layout.flows:
         _flows_agree(kit, brand, layout, brand.pages[layout.next or layout.name], where)
+        _under_flow(kit, brand, layout, where)
+
+
+def _under_flow(kit: _Kit, brand: Brand, layout: Layout, where: str) -> None:
+    """Each piece of a page layout's own art in a colour that lies under its flow, on the kit's paper, is a ground the
+    report's text and graphics are seen on, in each mode: they keep their contrast on it (`_leaves`: text refuses the
+    kit, a graphic is in its `lint`)."""
+    left, top, width, height = _flow(brand, layout)
+    paper = formats.size(brand.page.paper)
+    for index, piece in enumerate(layout.art):
+        if piece.color is None:  # an SVG's colours are the kit's choice
+            continue
+        x, y, across, down = piece.on(paper, layout.scale(paper))
+        if x >= left + width or left >= x + across or y >= top + height or top >= y + down:
+            continue
+        for mode in brand.modes:
+            background = brand.color("background", mode)
+            ground = mix(background, _resolve(brand, piece.color, mode), piece.opacity)
+            _leaves(
+                kit, brand, ground, mode, f"{where}: art[{index}] {piece.color} at {piece.opacity:g} under the flow"
+            )
 
 
 def _flow(brand: Brand, layout: Layout) -> tuple[float, float, float, float]:
@@ -2355,15 +2626,10 @@ def _flows_agree(kit: _Kit, brand: Brand, first: Layout, later: Layout, where: s
 
 SVG_NUMBER = re.compile(r"-?\d+(?:\.\d+)?")
 """A number of an SVG's `viewBox`."""
-SVG_LENGTH = re.compile(r"(-?\d+(?:\.\d+)?)(?:px)?")
-"""A length an SVG text's `x` or `font-size` gives in user units (a `px` is one); another unit is left unmeasured."""
 VIEW_BOX_PARTS = 4
 """The numbers of an SVG's `viewBox`: its left, top, width and height."""
-TEXT_SLACK = 0.05
-"""How far, in ems, a text's advance may pass the viewBox before it is cut: the advance holds the side bearings."""
 GENERIC_FAMILIES = ("serif", "sans-serif", "monospace", "cursive", "fantasy", "system-ui")
 """CSS Fonts 4's generic font families: a name that is no family of any file."""
-FONT_FAMILY = re.compile(r"font-family\s*:\s*([^;]+)")
 
 
 def _svg_text(
@@ -2372,29 +2638,44 @@ def _svg_text(
     """Each logo and icon's text is set in a family the kit has (its three roles): a page has no other font, so text in
     another would not draw. A `font-family` list is met by any of its families the kit has; a list of generic families
     only names no font, so it is not a problem here."""
-    families = {brand.font(role).family for role in FONT_ROLES}
-    have, named = {family.casefold() for family in families}, ", ".join(sorted(families))
+    named = ", ".join(sorted({brand.font(role).family for role in FONT_ROLES}))
     keys = {path: f"logos.{name}.{variant}" for (name, variant), path in logos.items()}
     keys |= {path: f"icons.{name}.{variant}" for (name, variant), path in icons.items() if path not in keys}
     for path, key in keys.items():
         if path.suffix.lower() not in ICON_SUFFIXES:
             continue
-        lists: set[str] = set()
-        root = ElementTree.parse(path).getroot()  # noqa: S314  (as `_picture`)
         relative = path.relative_to(kit.folder).as_posix() if path.is_relative_to(kit.folder) else str(path)
-        for element in root.iter():
-            lists.add(element.attrib.get("font-family", ""))
-            lists.update(FONT_FAMILY.findall(element.attrib.get("style", "")))
-        for cut in _text_past_view(root, brand):
+        try:
+            drawn = engine.svg_texts(path.read_text(encoding="utf-8"), brand.font_files)
+        except InvalidError as error:
+            kit.problems.append(f"{key} {relative!r}: {error}")
+            continue
+        root = ElementTree.parse(path).getroot()  # noqa: S314  (as `_picture`)
+        for cut in _text_past_view(drawn, root, brand):
             kit.problems.append(f"{key} {relative!r}: {cut}")
-        for listed in sorted(lists - {""}):
-            names = [name.strip().strip("\"'") for name in listed.split(",")]
-            specific = [name for name in names if name and name.casefold() not in GENERIC_FAMILIES]
-            if specific and not any(name.casefold() in have for name in specific):
-                kit.problems.append(
-                    f"{key} {relative!r}: its text is set in {specific[0]!r}, a family the kit does not have "
-                    f"(its fonts are {named}): set the text in one of them, or outline it in the logo's editor"
-                )
+        for family in foreign_families(drawn, brand):
+            kit.problems.append(
+                f"{key} {relative!r}: its text is set in {family!r}, a family the kit does not have "
+                f"(its fonts are {named}): set the text in one of them, or outline it in the logo's editor"
+            )
+
+
+def foreign_families(drawn: engine.SvgTexts, brand: Brand) -> list[str]:
+    """The family each `font-family` list of a text of the SVG `drawn` names first, for each list that names a family
+    but none the brand has (its three roles): the text is drawn in a fallback font. A list is met by any of its
+    families the brand has; a list of generic families only names no font. A text naming no family is set in the
+    brand's first font, so it is never one of these.
+
+    Returns:
+        The families, each once, in alphabetical order.
+    """
+    have = {brand.font(role).family.casefold() for role in FONT_ROLES}
+    found = set()
+    for names in {span.families for text in drawn.texts for span in text.spans}:
+        specific = [name for name in names if name.casefold() not in GENERIC_FAMILIES]
+        if specific and not any(name.casefold() in have for name in specific):
+            found.add(specific[0])
+    return sorted(found)
 
 
 def _logo_sheet(brand: Brand) -> str:
@@ -2437,56 +2718,40 @@ def _logo_sheet(brand: Brand) -> str:
     )
 
 
-def _text_past_view(root: ElementTree.Element, brand: Brand) -> list[str]:
-    """What each `<text>` of an SVG whose `font-family` is one of the kit's, set at its own `font-size` from its `x` and
-    `text-anchor`, runs out of the root's `viewBox`: the page clips it, so a tag line is cut there and nowhere else.
-
-    shortcut: only a text's own attributes are read (no inherited size or family, no transform, one line, `tspan`s
-    joined), and a text not so given is left unmeasured; upgrade when a real logo needs more.
+def _text_past_view(drawn: engine.SvgTexts, root: ElementTree.Element, brand: Brand) -> list[str]:
+    """What each text of an SVG, set in one of the kit's families, runs out of its box as the SVG draws it (its size,
+    family, transforms and place as its CSS gives them: `engine.svg_texts`): the page clips it, so a tag line is cut
+    there and nowhere else. The box is the root's `viewBox`, else its width. A text in no family of the kit is not
+    measured: its family is a problem of its own (`_svg_text`), and no font of the page draws it.
 
     Returns:
-        A sentence per text that runs out, with its width and the box's.
+        A sentence per text that runs out, with where it spans and the box's.
     """
     view = SVG_NUMBER.findall(root.attrib.get("viewBox", ""))
-    if len(view) != VIEW_BOX_PARTS:
-        return []
-    left, width = float(view[0]), float(view[2])
-    families = {brand.font(role).family.casefold(): brand.font(role).family for role in FONT_ROLES}
+    boxed = len(view) == VIEW_BOX_PARTS
+    left, width = (float(view[0]), float(view[2])) if boxed else (0.0, drawn.width)
+    units = width / drawn.width  # user units per unit of the drawn SVG
+    ours = {brand.font(role).family.casefold() for role in FONT_ROLES}
     cut = []
-    for element in root.iter():
-        if element.tag.rpartition("}")[2] != "text":
+    for text in drawn.texts:
+        said = " ".join(text.text.split())
+        if not said or not any(name.casefold() in ours for span in text.spans for name in span.families):
             continue
-        listed = element.attrib.get("font-family") or next(
-            iter(FONT_FAMILY.findall(element.attrib.get("style", ""))), ""
-        )
-        ours = [
-            families[name]
-            for name in (n.strip().strip("\"'").casefold() for n in listed.split(","))
-            if name in families
-        ]
-        said = " ".join("".join(element.itertext()).split())
-        sizes, xs = (
-            SVG_LENGTH.fullmatch(element.attrib.get(name, default)) for name, default in (("font-size", ""), ("x", "0"))
-        )
-        if not (ours and said and sizes and xs and float(sizes[1]) > 0):
-            continue
-        size, x = float(sizes[1]), float(xs[1])
-        bold = element.attrib.get("font-weight", "400") in ("bold", "700", "800", "900")
-        [(needs, _)] = engine.measure([(said, ours[0], size, 700 if bold else 400)], brand.font_files)
-        start = x - {"middle": needs / 2, "end": needs}.get(element.attrib.get("text-anchor", "start"), 0)
-        slack = TEXT_SLACK * size
-        if start < left - slack or start + needs > left + width + slack:
+        if text.left < 0 or text.right > drawn.width:
             cut.append(
-                f"its text {said!r} runs past the viewBox (it needs {needs:.0f} wide from x = {start:.0f}, the box is "
-                f"{width:g} wide): widen the viewBox, or outline the text in the logo's editor"
+                f"its text {said!r} runs past the {'viewBox' if boxed else 'width'} (it spans "
+                f"{left + text.left * units:.0f} to {left + text.right * units:.0f}, the box is {left:g} to "
+                f"{left + width:g}): widen the viewBox, or outline the text in the logo's editor"
             )
     return cut
 
 
 def _kit_art_fits(kit: _Kit, brand: Brand) -> None:
     """What the kit's own art needs: the variant of each ground it sits on (under every layout that draws it, behind a
-    report's pages or its cover, in each mode), each missing one named once; a report's text readable on its page art's
-    shapes, each drawn at its opacity over the page; and the variant of a placed logo a cover's ground needs."""
+    report's pages or its cover, in each mode), each missing one named once; the text and graphics of the kit's styles
+    seen on each coloured shape that may lie under content (a page's, at its opacity over the page; a slide's, and a
+    layout's own under its body, at the least of its opacity and `[art] under-content`: lint refuses more under a
+    table, a figure or a metric), `_leaves`; and the variant of a placed logo a cover's ground needs."""
     slides: dict[str, str] = {}
     for layout in brand.layouts.values():
         if layout.kit_art:
@@ -2498,20 +2763,25 @@ def _kit_art_fits(kit: _Kit, brand: Brand) -> None:
     for mode in brand.modes:
         background = brand.color("background", mode)
         pages.setdefault(variant(background), f"a report's page in the {mode} mode")
-        for index, piece in enumerate(brand.art["page"]):
-            if piece.color is None:  # an SVG's colours are the kit's choice
-                continue
-            ground = mix(background, _resolve(brand, piece.color, mode), piece.opacity)
-            for element in STYLES:
-                style = brand.style(element, mode)
-                for text in (text for text, on in style.READABLE if on == "@background"):
-                    ratio = contrast(getattr(style, text), ground)
-                    if ratio < MIN_TEXT_CONTRAST:
-                        kit.problems.append(
-                            f"art.page[{index}] {piece.color} at {piece.opacity:g} over background {background} "
-                            f"leaves {element}.{text} {getattr(style, text)} at contrast {ratio:.2f}:1 in the {mode} "
-                            f"mode, below {MIN_TEXT_CONTRAST}:1"
-                        )
+        arts = [("art.page", brand.art["page"], 1.0), ("art.slide", brand.art["slide"], brand.art_under_content)]
+        arts += [
+            (f"{one.file}: art", one.art, brand.art_under_content)
+            for one in brand.layouts.values()
+            if BODY in one.areas
+        ]
+        for key, pieces, strongest in arts:
+            for index, piece in enumerate(pieces):
+                if piece.color is None:  # an SVG's colours are the kit's choice
+                    continue
+                opacity = min(piece.opacity, strongest)  # a slide's art may lie under content only up to the kit's own
+                ground = mix(background, _resolve(brand, piece.color, mode), opacity)
+                _leaves(
+                    kit,
+                    brand,
+                    ground,
+                    mode,
+                    f"{key}[{index}] {piece.color} at {opacity:g} over background {background}",
+                )
     _variants(kit, "art.page", brand.art["page"], pages)
     covers = {mode: brand.style("cover", mode).background for mode in brand.modes}  # a cover page's ground
     needs: dict[str, str] = {}
@@ -2542,6 +2812,7 @@ NAMES = MappingProxyType(
         "place": LEGEND_PLACES,
         "font": FONT_ROLES,
         "slant": ("normal", "italic"),
+        "citation-form": CITATION_FORMS,
     }
 )
 """What a value of each naming kind may name."""
@@ -2550,12 +2821,12 @@ NAMES = MappingProxyType(
 def _typed(kit: _Kit, section: str, given: object) -> dict[str, Any]:
     """`[section]`'s values by field name (`TYPED`), each checked for its kind; the theme's for any left out."""
     settings = _settings(kit, section, given)
+    theme = _theme_settings()[section]
     values = {}
     for part in fields(TYPED[section]):
         key = part.name.replace("_", "-")
-        values[part.name] = kit.check(
-            settings[key], _value, kit, f"{section}.{key}", settings[key], part.metadata["kind"]
-        )
+        # a value that fails is replaced by the theme's, so what is read before the problems are reported never sees it
+        values[part.name] = kit.check(theme[key], _value, kit, f"{section}.{key}", settings[key], part.metadata["kind"])
     if section == "text":  # the heading levels are sized from these two, so they name type elements
         for key in ("size", "heading-size"):
             if settings[key] in LEVELS:
@@ -2580,6 +2851,9 @@ def _value(kit: _Kit, key: str, value: object, kind: str) -> object:
         return value
     if kind == "color":
         return kit.color(key, value)
+    if kind == "paint":  # a colour written out, else a role
+        written = isinstance(value, str) and value.startswith("#")
+        return kit.color(key, value) if written else _value(kit, key, value, "role")
     if kind == "count":
         if isinstance(value, bool) or not isinstance(value, int) or value < 1:
             raise kit.fail(f"{key} {value!r} must be a whole number, 1 or more")
@@ -2601,17 +2875,24 @@ def _value(kit: _Kit, key: str, value: object, kind: str) -> object:
     return kit.number(key, value, least=bounds[0], most=bounds[1])
 
 
+def _ground_of(brand: Brand, style: Style, ground: str, mode: str) -> str:
+    """The colour of a ground named in `READABLE` or `SEEN`: one of the style's colours (a fill's fill colour; a clear
+    ground is the page's), or `@role`, a colour outside the element.
+
+    Returns:
+        The ground, `#RRGGBB`.
+    """
+    if ground.startswith("@"):
+        return brand.color(cast(ColorRole, ground[1:]), mode)
+    value = getattr(style, ground)
+    return value[1] if isinstance(value, tuple) else brand.color("background", mode) if value is None else value
+
+
 def _readable(kit: _Kit, brand: Brand, element: str, mode: str) -> None:
-    """Each (text, ground) pair of the element's style reaches `MIN_TEXT_CONTRAST` in `mode`: a ground is one of the
-    style's colours (a fill's fill colour), or `@role`, a colour outside the element."""
+    """Each (text, ground) pair of the element's style reaches `MIN_TEXT_CONTRAST` in `mode`."""
     style = brand.style(element, mode)
     for text, ground in style.READABLE:
-        if ground.startswith("@"):
-            on = brand.color(cast(ColorRole, ground[1:]), mode)
-        else:
-            value = getattr(style, ground)
-            # a fill is (colour, fill); a clear ground is the page's
-            on = value[1] if isinstance(value, tuple) else brand.color("background", mode) if value is None else value
+        on = _ground_of(brand, style, ground, mode)
         ratio = contrast(getattr(style, text), on)
         if ratio < MIN_TEXT_CONTRAST:
             kit.problems.append(
@@ -2620,12 +2901,60 @@ def _readable(kit: _Kit, brand: Brand, element: str, mode: str) -> None:
             )
 
 
+def _seen(kit: _Kit, brand: Brand, element: str, mode: str) -> None:
+    """Each (graphic, ground) pair of `SEEN` for the element reaches `MIN_MARK_CONTRAST` in `mode`, else the kit's
+    `faint` says so; a graphic the kit sets to none is not drawn, so not checked."""
+    style = brand.style(element, mode)
+    for graphic, ground in SEEN[element]:
+        color = getattr(style, graphic)
+        if color is None:
+            continue
+        on = _ground_of(brand, style, ground, mode)
+        ratio = contrast(color, on)
+        if ratio < MIN_MARK_CONTRAST:
+            kit.faint.append(
+                (
+                    mode,
+                    f"{element}.{graphic.replace('_', '-')} {color} on {ground.lstrip('@').replace('_', '-')} "
+                    f"{on} has contrast {ratio:.2f}:1 in the {mode} mode, below {MIN_MARK_CONTRAST:g}:1",
+                )
+            )
+
+
+def _leaves(kit: _Kit, brand: Brand, ground: str, mode: str, lead: str) -> None:
+    """What a page-ground element cannot be seen on if its ground is `ground` (`#RRGGBB`) in `mode`; art drawn under
+    content makes such a ground. Each text colour of the kit's styles that `READABLE` sets on the page itself
+    (`@background`, or a clear ground) below `MIN_TEXT_CONTRAST` on it is a problem of the kit; each graphic of `SEEN`
+    on the page below `MIN_MARK_CONTRAST`, one of its `faint`. Each is worded `lead` (what makes the ground), then what
+    it leaves."""
+    for element in STYLES:
+        style = brand.style(element, mode)
+        for pairs, least in ((style.READABLE, MIN_TEXT_CONTRAST), (SEEN.get(element, ()), MIN_MARK_CONTRAST)):
+            for front, on in pairs:
+                color = getattr(style, front)
+                if color is None or not (
+                    on == "@background" or (not on.startswith("@") and getattr(style, on) is None)
+                ):
+                    continue
+                ratio = contrast(color, ground)
+                if ratio < least:
+                    message = (
+                        f"{lead} leaves {element}.{front.replace('_', '-')} {color} at contrast {ratio:.2f}:1 in the "
+                        f"{mode} mode, below {least:g}:1"
+                    )
+                    if least == MIN_TEXT_CONTRAST:
+                        kit.problems.append(message)
+                    else:
+                        kit.faint.append((mode, message))
+
+
 # --- a new kit's file -------------------------------------------------------------------------------------------------
 
 NOTES: Mapping[str, str] = MappingProxyType(
     {
         "colors": f"[colors.light]: colours as '#RRGGBB' by role: {', '.join(ROLES[:-1])}, and series (a list: the "
-        "data palette). A role left out is derived from those given, by the rules of [derive].",
+        "data palette, each colour 3:1 on the background). A role left out is derived from those given, by the rules "
+        "of [derive].",
         "colors.dark": "[colors.dark]: the same roles for a dark mode, primary required; without it the kit has a "
         "light mode only.",
         "fonts": f"[fonts]: {', '.join(FONT_ROLES)}: a font file in this folder or a list of files of one family "

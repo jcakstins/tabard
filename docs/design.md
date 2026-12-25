@@ -26,7 +26,7 @@ text set too small is a defect.
 - Agents check their own output: `lint()` returns problems (a slide that overflows, a table wider than the page,
   overlapping diagram nodes and labels, text that would fall below the brand's minimum size) with the page, slide or
   node; PNG pages to look at; `tabard check` names what overlaps, is cut or fails axe-core in saved HTML, in every state of
-  its live diagrams.
+  its live diagrams and, in a deck, with the notes and with the overview of all slides shown.
 
 ## Non-goals (first version)
 
@@ -101,7 +101,7 @@ Every slide takes `notes=` (Markdown; the HTML file and PowerPoint show them). `
 once, with what it needs and has (`slide 3 'Error budget...', area body: content overflows its area (needs 714 pt, has
 400 pt)`); content that runs onto another page is `content overflows the slide`.
 
-Blocks are functions: `tb.note(text, kind="info"|"success"|"warning"|"danger", title=)`, `tb.metric(value, label,
+Blocks are functions (the types they return, `tb.Note`, `tb.Metrics`, `tb.FigureBlock` and so on, are exported for annotations only): `tb.note(text, kind="info"|"success"|"warning"|"danger", title=)`, `tb.metric(value, label,
 change=)`, `tb.metrics(*metrics)`, `tb.card(title, text)`, `tb.columns(*items)`, `tb.table(rows, columns=, caption=)` (a cell set apart: `tb.cell(text, tone=, strong=)`; the tones are `[table]`'s colours),
 `tb.figure(source, caption=)`, `tb.image(path, alt=, caption=)` (alt required), `tb.page_break()` (a report's: what
 follows starts the next page, weak as Typst's; refused in columns and on a slide, and a summary it runs over is a
@@ -118,6 +118,15 @@ centre), and on a slide the shorter column of a row sits at the same place in th
 (alone, or in columns that are the slide's one item) is drawn for the room's height as well as its width, less its
 caption. A display equation is the slide's focus: set at `[slide] equation-size` (the theme: the heading size), not the
 body's.
+
+**Citations and numbering are shared, by composition.** `Deck(..., bibliography=, citation_style=)` takes them as `Report`
+does, and `[@key]`, `label=`, `@fig:name` and `tb.references()` mean the same. No document type owns the logic and none
+inherits it: `refs` works on any sequence of blocks (`bibliography_of` reads the two arguments, `resolve` numbers,
+cites and lists), and a document type calls it. A `Report` hands it its flow; a `Deck` hands it every slide's blocks in
+order and puts the result back (`Slide.rewritten`) when it is laid out, so a slide is numbered in the deck. What a type
+adds is its own: a deck splits a `references()` slide into as many as its list needs (the slide's title is the heading;
+`resolve(titled=True)`), and refuses the footnote, `@sec:` and a citation in a title, notes or footer. A `Document`
+refuses all of it today (pages without a flow); giving it the same is a call to `resolve` and no new code in `refs`.
 
 ### Document: pages of their own
 
@@ -172,8 +181,11 @@ every font a PDF uses (a test reads each built-in theme's PDF).
 - **A deck** is one file to present from: each slide drawn as vector SVG from the same layout as its PDF page, in
   layers (its ground, then each area of its layout, a body item by item) that fade in and rise a little, one after
   another, when it opens (`[motion]`; with `prefers-reduced-motion` set, nothing moves). A visually hidden text copy of each slide serves screen
-  readers and search. Keys: → ↓ Space Enter PageDown next, ← ↑ Backspace PageUp back, Home, End, N notes, F full
-  screen, D light or dark; buttons do the same; `#3` in the address opens slide 3.
+  readers and search. A quiet bar of icon buttons (Lucide, inline; each has an `aria-label` and a tooltip with its key)
+  sits under the slide: first slide, previous, "3 / 9", next, all slides; then speaker notes, light or dark, full
+  screen. Keys: → ↓ Space Enter PageDown next, ← ↑ Backspace PageUp back, Home first, End last, O all slides (an
+  overview of every slide, small: click one, or move with the arrows and press Enter, to go there; Escape closes), N
+  notes, F full screen, D light or dark; `#3` in the address opens slide 3.
 - **Modes:** `save(path)` carries every mode the brand has and a switch, opening in the reader's
   `prefers-color-scheme`; `save(path, mode="dark")` carries the dark mode only, with no switch.
 - Scripts and stylesheets ship as package files (`outputs/*.css`, `*.js`) and are inlined when a page is written;
@@ -222,7 +234,7 @@ wide as its widest word and a digit more: a reader breaks a word its box cannot 
 
 | tabard | Word |
 |---|---|
-| the element styles | a paragraph style per look, each naming its fonts and holding the space above it: Normal, Title, Subtitle, Byline, Heading 1–6, List Bullet and List Number (with their numbering), Quote (`[quote]`, its rule and indent), Code, Caption, Table Text, Table Heading, Note Title and Text, Card Title and Text, Metric Value and Label, Header, Footer; character styles Hyperlink and Code Char; the table style Brand Table (header row, rules, stripes, cell margins). Every paragraph names its style; a run carries only what differs from it (strong, emphasis); a paragraph keeps its spacing too (a reader may ignore a style's); lines at least Typst's pitch apart, never exactly (an exact line cut text a user set bigger). LibreOffice sets a line no shorter than its face's own (`hhea` ascender to descender: a heading's tight spacing gives a shorter pitch), its baseline the descender above its foot, where Typst's line is cap height to baseline: each space runs from what reaches under the baseline over it, and a box's, a row's and a band's margins take up the rest, so the lines fall where Typst's do; no `contextualSpacing` (Pages and Quick Look ignore it). What Typst keeps on one page holds together: the title block, a quote, a code block and a caption keep their lines (in the paragraph and its style), a quote's paragraphs and a picture or a table's last row over its caption keep with the next, a box's row (a note, a card, a metric tile, on its own or among columns) does not split. A drawing is at least a point a side (Quick Look leaves out a thinner one: art's hairlines are padded). A list is Word's own numbering (bullets, and a decimal list per numbered list) |
+| the element styles | a paragraph style per look, each naming its fonts and holding the space above it: Normal, Title, Subtitle, Byline, Heading 1–6, List Bullet and List Number (with their numbering), Quote (`[quote]`, its rule and indent), Bibliography (`[references]`: the size; a numbered entry has its own indent and tab stop, as wide as its list's widest number, the number's own colour on its run; an author-date entry a hanging indent when the kit says), Code, Caption, Table Text, Table Heading, Note Title and Text, Card Title and Text, Metric Value and Label, Header, Footer; character styles Hyperlink and Code Char; the table style Brand Table (header row, rules, stripes, cell margins). Every paragraph names its style; a run carries only what differs from it (strong, emphasis); a paragraph keeps its spacing too (a reader may ignore a style's); lines at least Typst's pitch apart, never exactly (an exact line cut text a user set bigger). LibreOffice sets a line no shorter than its face's own (`hhea` ascender to descender: a heading's tight spacing gives a shorter pitch), its baseline the descender above its foot, where Typst's line is cap height to baseline: each space runs from what reaches under the baseline over it, and a box's, a row's and a band's margins take up the rest, so the lines fall where Typst's do; no `contextualSpacing` (Pages and Quick Look ignore it). What Typst keeps on one page holds together: the title block, a quote, a code block and a caption keep their lines (in the paragraph and its style), a quote's paragraphs and a picture or a table's last row over its caption keep with the next, a box's row (a note, a card, a metric tile, on its own or among columns) does not split. A drawing is at least a point a side (Quick Look leaves out a thinner one: art's hairlines are padded). A list is Word's own numbering (bullets, and a decimal list per numbered list, counting from its start number) |
 | `[page]` | the paper and margins; the background colour (none for white paper, a plain report's); each page layout's areas at an edge (the running text, from page 2 on the brand's own pages) as the header's and footer's line; the logo in its corner; the kit's page art behind the text, anchored to the page |
 | the title block | Title, Subtitle, a line for the author and date; `band` shades them in `[cover]`'s colours, margin to margin, its margins taking back Word's lower first baseline and taller lines (the rule over the title sits higher where the cell's space cannot hold the difference: 6 pt in the `tabard` theme); on the paper, the space under the block takes it back as far as it can; `cover` is a section of its own, the title block at its foot (a line of body text above it: Pages sets the section's last paragraph taller than its exact line), its first-page header holding its ground over the whole page, its art and the logo in the variant that ground needs |
 | a table | the column widths `pages` set, a header row repeated on each page, header fill, stripes and rules on its cells; margins that set each row's baseline where Typst's is, less the rule over a row |
@@ -258,10 +270,11 @@ band, its summary running on into the body) and documents (cards, a badge, a cer
 tabard's PDF: the same pages,
 grounds and colours, every word on its page, drawings where tabard draws them; a slide's words also within their own
 height of the PDF's place and size, its drawings within a line. A Word page flows (its lines fall where the reader sets
-them), so its words are held to their page, not their place. `check_office.py unchanged BASE` holds the PDF, PNG and
-HTML to what a reader sees when a change touches an Office writer: a PDF to the render check's rules for a slide, a PNG
-page to 0.05 % of its pixels, an HTML page to its visible text and its elements' nesting (bytes may differ between two
-versions; one version gives the same bytes for the same input).
+them), so its words are held to their page, not their place. `check_office.py unchanged BASE`, when a change touches an
+Office writer, runs the examples with the tree and with the tree whose changed writers are BASE's (BASE needs no build: a change to the Rust core or to a layout is on both sides, so
+only the writers' own effect shows) and holds the PDF, PNG and HTML to what a reader sees: a PDF to the render check's
+rules for a slide, a PNG page to 0.05 % of its pixels, an HTML page to its visible text and its elements' nesting (bytes
+may differ between two versions; one version gives the same bytes for the same input).
 
 **Where it lives.** `outputs.pptx` and `outputs.docx`, side by side, over `outputs.ooxml` (the package: parts, content
 types, relationships, a zip with fixed dates and system; the theme; font names; pictures). `pages` says where everything landed
@@ -600,7 +613,9 @@ name = "Fernhill"
 primary = "#7B2D8E"
 [fonts]                  # a file or a list of files (regular, italic, ...) per role, or an installed family's name
                          # (mono = "Courier Prime": its .ttf/.otf files found at load, in TABARD_FONT_PATHS's folders
-                         # or the system's; not installed: the kit fails, naming it); a role left out: the theme's
+                         # or the system's; not installed: the kit fails, naming it); "tabard:STIXTwoMath-Regular.otf" is
+                         # a file of src/tabard/fonts, the fonts tabard ships once for every kit (STIX Two);
+                         # a role left out: the theme's
 heading = "fonts/Fraunces.ttf"
 body = ["fonts/PublicSans.ttf", "fonts/PublicSans-Italic.ttf"]
 ```
@@ -625,11 +640,12 @@ gap = 4                  # rule (every line), logo (its height); [space.slide] l
 [page]                   # named arrangements, sized by the rest of the file: paper (a format), title (a
 title = "band"           # report's title block: plain, band, cover), running (quiet: the page number; full: title above,
 logo = "top-right"       # author and page below), logo (the first logo's corner on every page and slide: ..., none),
-figure-shrink = 0.75     # figure-shrink (a figure missing a page's foot is redrawn there when the room is this share)
-empty = 0.25             # empty (moving whole would leave more of its page empty: a table splits, a figure is a problem)
+figure-shrink = 0.75     # figure-shrink (a figure or image missing a page's foot is redrawn or scaled there when the room is this share)
+empty = 0.25             # empty (moving whole would leave more of its page empty: a table splits, a figure or image is a problem)
 lead-in = 3              # lead-in (a paragraph of at most these lines leading into a table, figure or image moves with it)
 columns = 1              # columns (a report's content runs in this many under its title block; wide=True blocks span them)
 gutter = 6               # gutter (the space between columns, mm)
+measure = 70             # measure (characters a line of running text holds: paragraphs, lists, quotes and headings are at most this wide, centred; blocks keep the text's width)
 [art]                    # the kit's own art, behind the content: opacity (0 to 1) where a piece sets none;
 opacity = 0.08           # [[art.slide]] behind every slide, under its layout's (a layout opts out: kit-art = false);
 under-content = 0.1      # under-content: the most a slide art piece may show under a table, figure or number (lint);
@@ -640,6 +656,7 @@ box = [0.55, 0.2, 0.45, 0.8]
 paths = ["designs"]
 [derive]                 # the shares, hues and distances that derive the colours a mode leaves out
 soft-share = 0.12
+[citations]              # form: how a numbered citation style's numbers are set: style, superscript or brackets
 [print]                  # millimetres from a printed page's edge: office (an office printer prints no nearer), trim
 office = 5               # (text this far inside a print shop's cut), guide (the role show_safe draws its line in),
                          # minimum (smallest text, pt), avoid-white and avoid-black (lint names pure white or black)
@@ -649,7 +666,7 @@ table.header = "sunken"  # built-in theme's first (white paper, no page art); ne
 ```
 
 ```toml
-# Level 3: one element at a time. Values name roles and type elements, never a hex or a size.
+# Level 3: one element at a time. Values name roles and type elements, never a hex or a size (but [cover]'s colours).
 [table]
 header = "primary"
 header-text = "on-primary"
@@ -658,12 +675,13 @@ stripes = true
 warning = "caution"      # each kind's colour; its fill is that role's -soft
 ```
 
-Element sections now: `[text]`, `[code]`, `[table]`, `[note]`, `[metric]`, `[card]`, `[cover]` (a report's title
+Element sections now: `[text]`, `[references]` (the reference list: its size, the colour of its number, a hanging indent for an entry with no number), `[code]`, `[table]`, `[note]`, `[metric]`, `[card]`, `[cover]` (a report's title
 block), `[running]` (the running text, a slide's number), `[diagram]` (its `background` is `none`, clear, unless a kit
 names a role), `[slide]` (what every slide layout shares: the title's size, where a body sits, a figure's share beside
 text, a rule's length), `[motion]` (how an HTML slide opens: durations, easing,
 rise), `[chart]` (Vega-Lite charts and `tb.chart()`: colours of text, labels, axes, grid, tooltip and the colour
-ramp, sizes, weights, the aspect, lengths in ems). Every key of every section, with what
+ramp, sizes, weights, the aspect, lengths in ems), `[marker]` (a numbered callout on an image: fill, label colour, size
+and weight, the circle's diameter, the ring, and the leader line to a target). Every key of every section, with what
 it does, is in `src/tabard/kits/tabard/tabard.toml` and in the docstrings of `brand`'s style types (`TextStyle`,
 `TableStyle`, ..., `Derivation`).
 
@@ -674,7 +692,7 @@ document's top heading level, never below body text); `.space(name, medium)` (mi
 (names; pages and slides place the first, `on-light` or `on-dark` by the luminance of what it sits on);
 `.logo(name, variant="on-light")` (`[logos] mark = "logos/mark.svg"` gives one file for both variants); `.icons` and
 `.icon(name, variant="on-light")` (`[icons]`, the same form, SVG only, both variants: a diagram's own icons); `.asset(name)`;
-`.page` (the `[page]` options); `.print` (`[print]`: the safe edges and a print shop's rules); `.layouts` (slide layouts by name); `.art`
+`.page` (the `[page]` options); `.print` (`[print]`: the safe edges and a print shop's rules); `.citations` (`[citations]`: the form of a numbered citation style's numbers); `.layouts` (slide layouts by name); `.art`
 (the kit's own art by medium, `slide` and `page`); `.plain` (the plain look: `[plain]` laid over the kit, built and
 checked when it loads; a failure says `with its [plain] keys`);
 `.replace(changes)`, a new brand with `changes` (the structure of a
@@ -722,9 +740,14 @@ for each problem, the key, the value, the allowed values and the closest one:
 - Fonts readable, one family per role; logos and art are SVG that parses, or PNG, JPEG or WebP whose signature matches
   its suffix; every file of `assets/` is one of those or a PDF.
 - Per mode: `text` and `text-muted` reach WCAG 2.x contrast 4.5:1 on `background`, `surface`, `sunken` and every soft
-  fill; `on-primary` 4.5:1 on `primary`; the status colours 3:1 on `background` (non-text contrast: they mark things);
-  any two `series` colours at least `series-distance` apart (CIE76 ΔE). Each element style's text reaches 4.5:1 on its
-  own ground. The message says which colours of a failing pair the kit gave and which were derived.
+  fill; `on-primary` 4.5:1 on `primary`; the status colours 3:1 on `background` (non-text contrast, WCAG 1.4.11: they mark
+  things); any two `series` colours at least `series-distance` apart (CIE76 ΔE). Each element style's text reaches 4.5:1
+  on its own ground. These refuse the kit. Each `series` colour on `background`, and each graphic a reader needs on its
+  own ground (`SEEN` in `brand.py`: a diagram's links, icons, highlight and focus ring, a chart ramp's strongest colour,
+  a marker's ring against its circle), 3:1: a kit below that loads, and `Brand.lint` names each pair (a document's
+  `save` and `lint`, and `tabard brand check`, report them); decoration is exempt. A coloured art shape that may lie
+  under content is one more ground they are seen on (a page's, a slide's up to `[art] under-content`, a page layout's
+  under its flow). The message says which colours of a failing pair the kit gave and which were derived.
 - Every type element on every medium is at least that medium's `minimum`; spaces are not negative.
 - `[page]` options are known values; a placed logo needs a logo, in the variant of each ground it sits on.
 - `[art]`: each piece as a layout's (below), in the variant of each ground it sits on (named once); a page's shape, at
@@ -732,13 +755,14 @@ for each problem, the key, the value, the allowed values and the closest one:
 - The kit's slide layouts ("Layouts", below).
 
 **The built-in themes**, in every install, each a kit folder in `src/tabard/kits/<name>` (`tabard.toml`, fonts with
-their licences, `layouts/`, `assets/`): `tabard` (the default), `altmatt`, `larchmere`, `moraine` and `sunmoth`. Chosen by
+their licences, `layouts/`, `assets/`; STIX Two, which two of them use, is in `src/tabard/fonts` once, named `tabard:`): `tabard` (the default), `altmatt`, `larchmere`, `moraine`, `sunmoth` and `journal-ieee`. Chosen by
 name (`brand="larchmere"`); `tabard brand init <dir> --from <name>` copies one to start a kit. All are made up, with
-OFL fonts and no logo. `tabard` is cool paper, ink text and an ink primary, a red secondary kept small (thin accents,
+OFL fonts and no logo, but `journal-ieee`: a page, not a look (US Letter, ten-point STIX Two, two columns of 21 pc, black on white), set as
+IEEE's own LaTeX class sets an IEEE Transactions article, each rule quoted and tested in `docs/guides/papers.md`; it uses no IEEE logo or mark. `tabard` is cool paper, ink text and an ink primary, a red secondary kept small (thin accents,
 links, rules, highlighted diagram paths; never a fill: it sits close to the status red, so a danger note also names its
 kind in a word), standard status colours and a five-colour data palette; Figtree and IBM Plex Mono. Its file holds every
 default a kit leaves out, so changing one of its values restyles each kit that leaves that value out. Light only:
-`altmatt` and `larchmere`; light and dark: `moraine`, `sunmoth` and `tabard`.
+`altmatt`, `larchmere` and `journal-ieee`; light and dark: `moraine`, `sunmoth` and `tabard`.
 
 **Where a kit comes from.** tabard is open source; another company's or product's brand is not, so none lives in this
 repository or the package. A kit is chosen in this order:
@@ -871,7 +895,9 @@ color = "#FFFFFF"
 
 **Areas.** `title` shows the slide's title; `body` takes the slide's items. Every other area takes, by keyword, `text`
 (Markdown), `image` (`tb.image`, filling the area), `metrics` (`tb.metric` or `tb.metrics`), or shows `deck` facts (the
-deck fills them, not the call). Area keys: `size`, `color`, `font` (text); `align` (every area; its vertical middle is
+deck fills them, not the call). Area keys: `size`, `color`, `font`, `weight` (text; `weight` is a number from 100 to 900, default the kit's `[text] heading-weight` in
+the heading font, else 400, as in a page layout's areas; a `body` takes `size` alone, the size of its text items, headings
+in their share of it); `align` (every area; its vertical middle is
 the theme's optical middle, `[slide] body-position`); `fill` (a role or colour behind the area, its content inset by
 `band`); `rule` and `rule-length`; `bleed` (images and filled areas); `crop`, `overlay` and `overlay-opacity` (images: a veil over the photo
 for text set on it); `over = "<image area>"` (an area outside the grid, drawn in an image area's box, on top);
@@ -1020,6 +1046,12 @@ X touches only Y" is checked by the gate. Each module answers one question, hide
 others only through its interface. Imports point down the table only. A module not in the public `__all__` is
 internal.
 
+**Prefer composition over inheritance.** A capability that more than one document type needs (citations, labels,
+numbering, references, a table of contents, a running chapter head) lives in one shared module, and each type that
+needs it calls that module; `Report`, `Deck` and `Document` do not share a base class to get it. This is guidance,
+not a ban: inheritance is fine where it is the clearer model, such as the error hierarchy under `TabardError`. Say why
+in the change when you reach for it.
+
 | Layer | Module | Its job, in one sentence | Interface | Hides |
 |---|---|---|---|---|
 | entry | `tabard` | The names an agent uses | `__all__`: `Report`, `Deck`, `Document`, `Diagram`, `Brand`, `FORMATS`, `chart`, the block functions, `Figure`, `Drawing`, `Problem`, the errors | Where everything lives |
@@ -1035,9 +1067,10 @@ internal.
 | write | `outputs.ooxml` | What the Office writers share (below them) | `Package` (parts to a zip), `theme(brand, mode)`, `typeface(brand, role, weight)`, `blip(...)` (a picture's SVG and PNG), `pitch(...)` (Typst's line pitch in Office's terms) | Packaging, relationships, content types, fixed zip dates, DrawingML pictures with their fallback, legacy font names |
 | paginate | `pages` | Lay a document out as fixed pages, with facts about where everything landed | `lay_out(front, blocks, brand, mode, sheets=, paper=, safe=, inset=, bleed=, guide=) -> Pages` (a report's or a document's); `lay_out_deck(front, slides, brand, mode, paper, layered=)` (page exports, each slide's pages, problems, the drawings' scripts, where every block and area landed: `Pages.placed`, `Pages.laid`); `join(documents)` (one PDF of several) | The Typst templates, the JSON they read, slot widths, table column widths, block markers and overflow measuring |
 | describe | `diagram` | Diagrams as graphs, laid out and drawn in the brand | `Diagram`, `.add/.box/.link`, `.save`, `Diagram.from_mermaid`; is a `Figure` (imports `drawing`) | Node vocabulary, sizing, drawing, the levels a node opens, the live script, a Mermaid level's marks and icon packs |
+| describe | `markers` (beside `diagram`) | An image with its numbered markers, drawn in the brand's `[marker]` look | `draw(image, brand, mode, medium, width, height=None, *, live=False) -> Drawing`, `natural_size(image)` | The picture as one SVG (the file inside it, the markers over it in the picture's own units), where a cover's crop puts them, the size the circles are drawn at for the box the picture covers (the kit's, smaller where they would touch), the page's custom properties and the tooltip attributes of a live drawing |
 | describe | `mermaid` (below `diagram`) | Mermaid diagrams drawn by Mermaid in the brand | `config(source, brand, mode, medium, width_pt, height_pt, unit)`, `read(source) -> Read` (nodes, links), `render(source, brand, mode, medium, place, packs) -> Rendered`, `icons(source)`, `NODES` | The brand as Mermaid's config, the nodes per kind, ids numbered afresh, the drawing as one group in points |
 | describe | `source` (above `diagram`) | What `add` takes as blocks: Markdown cut at its pipe tables and ```` ```mermaid ```` fences | `as_blocks(item)` | Drawing a fence as a Mermaid diagram |
-| describe | `refs` (beside `source`) | What a report's text refers to: numbers on labelled equations, figures and tables, cross-references, citations and the bibliography, written out before any writer sees the blocks | `resolve(blocks, bibliography) -> blocks`, `Bibliography.load(file, style)`, `DEFAULT_STYLE` | Reading `[@key]` and `@eq:name`, numbering per kind, hayagriva through `engine.cite`, the style's runs as `Run`s |
+| describe | `refs` (beside `source`) | What a report's or a deck's text refers to: numbers on labelled equations, figures and tables, cross-references, citations and the bibliography, written out before any writer sees the blocks | `resolve(blocks, bibliography, brand, titled=) -> blocks`, `bibliography_of(file, style)`, `Bibliography.load(file, style)`, `refuse`, `DEFAULT_STYLE` | Reading `[@key]` and `@eq:name`, numbering per kind, hayagriva through `engine.cite`, the style's runs as `Run`s, a numbered list's label column measured in the brand's body font (`Paragraph.column`) |
 | describe | `blocks` | The content model: what a document can hold; input conversion (a string is Markdown, a chart a figure) | frozen block types and their functions; `as_block(item)`, `markdown_parts(text)` | Markdown parsing, validation |
 | describe | `charts` (below `blocks`) | Charts in the brand: Vega-Lite (Altair) and, the escape hatch, matplotlib | `chart(brand=None) -> (fig, ax)`; `as_figure(source) -> Figure \| None`; `VegaLite`, `Plot` (the figures) | The brand as Vega-Lite config and rcParams, the spec checks, sizing to the slot, the live script |
 | describe | `drawing` (below `charts`) | What a document draws | the `Figure` protocol (`draw(brand, mode, medium, width_pt, height_pt=None) -> Drawing`), `Drawing(svg, problems, scripts)` | — |
@@ -1046,6 +1079,8 @@ internal.
 | style | `layouts` (below `brand`) | Slide and page layouts: the file format, read and checked alone | `Layout`, `Area`; reading a folder's files against the names a kit allows; each layout's (text, ground) pairs; a page layout's boxes on a paper (`Area.on`, `Layout.scale`, `.off`, `.crowding`) | The TOML format and its versions, grid areas as rectangles, the built-in layout files |
 | native | `engine` | The only door to the native and JavaScript engines | see "The engine interface" | The `_native` binding, the Typst compiler, mini-racer, elkjs, Vega, Mermaid and its DOM, pulldown-cmark |
 | shared | `formats` | Paper and slide sizes by name, and how a size is written | `FORMATS`, `size(value)` (millimetres), `points(value)` | The catalogue and its sources, the string a format is written as |
+| shared | `icons` | The Lucide icons by name | `lucide()` (each icon's SVG shapes), `GRID`, `STROKE` | The vendored set, how it is read |
+| shared | `tomlfile` | A user's TOML, read with one limit on nesting | `loads(text) -> dict`, `MAX_DEPTH` | Which depth `tomllib` stops at on this Python, how a `RecursionError` becomes the one refusal |
 | shared | `problems`, `errors` | Values every layer passes up: what went wrong where | `Problem(what, where, why)`, `shared(box, box)` (the one overlap rule, print and browser); `TabardError` and its subclasses; `unknown()`, the one did-you-mean message | — |
 
 Writers dispatch with `functools.singledispatch` on the block type, one function per block per output module.
@@ -1103,7 +1138,7 @@ class FontInfo:      # frozen; legacy_family: name ID 1 ("Figtree SemiBold"), bo
     family: str; weights: tuple[int, ...]; default_weight: int; italic: bool; axes: tuple[str, ...]
     legacy_family: str; bold: bool; ascender: int; descender: int; units_per_em: int   # hhea and head
 def font_info(path: Path) -> FontInfo                     # FontError on an unreadable font
-class MdNode:        # frozen; kinds: paragraph, heading(level, id), list(ordered), item, strong, emphasis, code,
+class MdNode:        # frozen; kinds: paragraph, heading(level, id), list(ordered, start), item, strong, emphasis, code,
                      # code_block(lang), link(url), text, line_break, quote, rule
     kind: str; text: str; attrs: Mapping[str, str | int | bool]; children: tuple[MdNode, ...]
 def parse_markdown(text: str) -> tuple[MdNode, ...]       # raw HTML comes back as literal text (agents write Vec<u8>);

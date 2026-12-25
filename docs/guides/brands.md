@@ -64,16 +64,24 @@ for kit in ("fernhill", "tidewater"):
 - **Fonts** as files in the kit: one for headings, one for body text, one for code. A role may name an installed family
   instead (`body = "Courier Prime"`): its files are found when the kit loads, which fails naming the family where it is
   not installed (`TABARD_FONT_PATHS`: folders to look in instead of the system's). Files in the kit travel with it.
+  `tabard:Name.otf` names a font tabard ships outside any kit (STIX Two, `STIXTwoMath-Regular.otf` among them) instead of a copy of it.
   A condensed cut is a family of its own (`Barlow Condensed` next to `Barlow`): name it as its files do. Text in a
-  logo or icon SVG is set in these fonts: `brand check` names an SVG whose `font-family` is none of them, so outline
+  logo or icon SVG is set in these fonts, and so is text in a piece of `[art]`: `brand check` names an SVG whose `font-family` is none of them, so outline
   that text in the logo's editor or give the kit the font, and an SVG whose text, measured in the kit's font, runs past
   the `viewBox` (the page clips it there: a tag line cut short), naming the file and the variant.
   A system font you name is embedded in the output like a kit's own: check its licence before publishing HTML or PDFs publicly.
-- **Type, space and page:** the type scale, margins and gaps, a report's title block, where the logo sits; how far
+- **Type, space and page:** the type scale, margins and gaps, a report's title block, where the logo sits; the
+  **measure** (`[page] measure`, the characters a line of running text holds: 70 in the built-in theme, where 45 to
+  75 reads comfortably and WCAG 1.4.8 AAA asks for at most 80): a report's paragraphs, lists, quotes and headings run
+  at most that wide, centred, while figures, tables, metrics, cards and diagrams keep the text's whole width; a
+  measure wider than the text leaves it as wide as it is, so `measure = 200` keeps the old line length; a report in columns is not narrowed; how far
   in from a printed page's edge text is safe (`[print]`: `office` for a printer at home or work, `trim` for a print
   shop's cut, `guide` the colour of the line `show_safe` draws), and a print shop's rules `lint` checks (`minimum`,
   the smallest text in points; `avoid-white` and `avoid-black`, no pure white or black).
-- **Each element's look** (tables, notes, cards, charts, diagrams), by role and type element, never a hex or a size.
+- **Citation numbers:** `[citations] form` sets the in-text numbers of a numbered citation style (IEEE, Vancouver, AMA,
+  Elsevier): `style` (the default) leaves each style's own, `superscript` raises them without brackets, `brackets` sets them
+  in line. An author-date style ignores it.
+- **Each element's look** (tables, notes, cards, charts, diagrams), by role and type element, never a hex or a size (but a report's `[cover]` ground, title and text, which may be a colour that stays the same in both modes).
 - **Logos and art** behind every slide or page, its boxes free to bleed off the edge (`box = [-0.2, 0, 1.4, 1]`): SVG
   is best, sharp at any size; PNG, JPEG and WebP work too. And **layouts** of its own ([Decks and layouts](decks.md)).
   `[logos]` usually wants a square `mark` beside the full lockup, for small places (`[icons] mark = { logo = "mark" }`
@@ -87,8 +95,19 @@ for kit in ("fernhill", "tidewater"):
   `page.title` and no `cover.*` (the kit refuses them), as a report's title block is the same in both looks
   ([Reports](reports.md)).
 
-A kit that fails a check (a colour pair below WCAG contrast, an unknown key, a missing font) doesn't load, and the
-error names every problem at once. `tabard brand check` draws a specimen of it.
+A kit that fails a check (text below WCAG contrast, an unknown key, a missing font) doesn't load, and the error names
+every problem at once. Contrast is checked in each mode. Text must reach 4.5:1 on what it sits on, and a status colour
+3:1 on the background: below that the kit does not load. What a reader needs to follow a drawing, at 3:1 (WCAG 1.4.11)
+on its ground, is reported, not refused: each series colour, a diagram's links, icons, highlight and focus ring, a
+chart ramp's strongest colour, a marker's ring against its circle, and each of those on a ground the kit's art makes
+under content. A kit with faint graphics loads, and a faint graphic makes a drawing harder to follow without making
+text unreadable. `Brand.lint()` lists them, each `save()` and `lint()` of a report, deck or document returns them (once
+per document, for the mode it draws), and `tabard brand check` prints them and exits 1. Outlines, grid lines and
+decoration are left out. `tabard brand check` draws a specimen of it.
+
+A kit's `tabard.toml` and its layout files nest tables, inline tables and arrays at most 32 levels deep (a dotted key
+counts a level for each part; the built-in kits reach 4). A deeper file does not load: `not valid TOML: tables and keys
+nest at most 32 levels`, the same on every Python.
 
 ## The logos as images
 

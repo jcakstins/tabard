@@ -39,15 +39,15 @@ problems = r.save("review.pdf")  # a Problems list, empty here
 `Report(title, *, subtitle=None, author=None, date=None, brand=None, plain=True, title_block=None, layout=None,
 format=None, columns=None, bibliography=None, citation_style=None, section_numbers=False)`: pages that flow, in a
 brand's look. `title_block` is `"plain"`, `"band"` or `"cover"`; `format` is a name of `FORMATS` or a size such as
-`"6x9 in"`; `bibliography` is a BibTeX or BibLaTeX file, `citation_style` a bundled CSL name (`ieee` by default) or a
-`.csl` path.
+`"6x9 in"`; `bibliography` is a BibTeX or BibLaTeX file, `citation_style` a bundled CSL name (`ieee` by default; `vancouver` and
+`ama` among the numbered medical ones) or a `.csl` path.
 
 | Member | Takes | Returns | Raises |
 |---|---|---|---|
 | `Report.add(*items)` | a Markdown string, a block, a `Figure`, a chart | `None` | `TypeError` for another item; `MarkdownError` for a Markdown image or a broken footnote |
 | `Report.summary(*items)` | as `add`: the one-page summary, shown first whenever it is called | `None` | as `add` |
 | `Report.place(**areas)` | a page layout's areas by name: Markdown, or `image(...)` | `None` | `InvalidError` for an area the layout lacks; `TypeError`, `MarkdownError` |
-| `Report.lint(*, mode="light")` | `mode`: `"light"` or `"dark"` | `Problems` | `InvalidError`: bad `mode`, a link to a missing heading, an area not placed |
+| `Report.lint(*, mode="light")` | `mode`: `"light"` or `"dark"` | `Problems`: the brand's `Brand.lint` for that mode, then the layout's | `InvalidError`: bad `mode`, a link to a missing heading, an area not placed |
 | `Report.save(path, *more, mode=None, ppi=None, bleed=0, marks=False, sheet=None, show_safe=False, fonts="embedded")` | paths; `ppi` for `.png`; `bleed`, `marks`, `sheet` for print; `fonts` is `"embedded"` or `"host"` | `Problems` | `InvalidError`: an unknown suffix, bad `mode`, `ppi` not above 0, `bleed` below 0, a print option on a format without print |
 
 The constructor raises `InvalidError` (a blank part, a bad `columns`, `title_block` or `format`), `CitationError` (a
@@ -55,13 +55,13 @@ bad bibliography or style), `BrandError` (the brand fails its checks) and `TypeE
 
 ### `Deck`
 
-`Deck(title, *, author=None, date=None, footer=None, brand=None, format="16:9")`: slides, one page each.
+`Deck(title, *, author=None, date=None, footer=None, brand=None, format="16:9", bibliography=None, citation_style=None)`: slides, one page each; `bibliography` and `citation_style` are as `Report` takes them, so a slide cites `[@key]`, numbers a labelled figure, image, table or equation, and lists what it cites with `references()`, which fills a slide of its own and runs over onto more when it is long.
 
 | Member | Takes | Returns | Raises |
 |---|---|---|---|
-| `Deck.slide(title, *items, layout=None, notes=None, **areas)` | a title written as the slide's point; items for the body; a brand layout and its areas by keyword; speaker `notes` | `None` | `InvalidError`: no such layout or area, a missing area, a blank text, a page break; `TypeError`; `MarkdownError` |
-| `Deck.lint(*, mode="light")` | as `Report.lint` | `Problems`, each naming its slide | `InvalidError` |
-| `Deck.save(path, *more, mode=None, ppi=None, fonts="embedded")` | as `Report.save`, without print options | `Problems` | `InvalidError`, and a `.pptx` slide outside PowerPoint's 1 to 56 in |
+| `Deck.slide(title, *items, layout=None, notes=None, **areas)` | a title written as the slide's point; items for the body; a brand layout and its areas by keyword; speaker `notes` | `None` | `InvalidError`: no such layout or area, a missing area, a blank text, a page break, a citation or reference in a title or in notes, a footnote, `references()` beside other items; `TypeError`; `MarkdownError` |
+| `Deck.lint(*, mode="light")` | as `Report.lint` | `Problems`, each naming its slide | `InvalidError`, and as `Report.lint`: a label used twice, a reference to no label, `references()` with nothing cited; `CitationError` |
+| `Deck.save(path, *more, mode=None, ppi=None, fonts="embedded")` | as `Report.save`, without print options | `Problems` | `InvalidError`, and a `.pptx` slide outside PowerPoint's 1 to 56 in; `CitationError` |
 
 ```python
 import tabard as tb
@@ -111,11 +111,21 @@ What a document takes besides Markdown strings. Each function returns a block to
 | `cell(text, *, tone=None, strong=False)` | a table cell; `tone` is `accent`, `muted`, `success`, `warning` or `danger` | a cell | `InvalidError`: bad `tone` |
 | `card(title, text)` | a titled box of Markdown | a card | `InvalidError`: blank part |
 | `columns(*items)` | blocks, Markdown strings, figures or charts, side by side in equal columns | a columns block | `TypeError` |
-| `figure(source, *, caption=None, label=None, wide=False)` | a chart, a `Diagram`, or any object with `draw`; `label` is `fig:name` | a figure block | `TypeError`: `source` cannot draw itself; `InvalidError`: a chart reading a URL, a bad `label` |
-| `image(path, *, alt, caption=None, label=None, wide=False)` | a PNG, JPEG or SVG file; `alt` is required | an image block | `InvalidError`: no such file, another kind of file, blank `alt`, a bad `label` |
+| `figure(source, *, caption=None, label=None, wide=False, place="here")` | a chart, a `Diagram`, or any object with `draw`; `label` is `fig:name`; `place` is `here` (in the text), or a float: `top`, `bottom` or `auto` (the nearer edge) | a figure block | `TypeError`: `source` cannot draw itself; `InvalidError`: a chart reading a URL, a bad `label`, a `place` that is none of the four |
+| `image(path, *, alt, caption=None, label=None, wide=False, markers=())` | a PNG, JPEG or SVG file; `alt` is required; an SVG's text is set in the brand's fonts, and text in another family is a `lint()` problem; `markers` are `marker(...)` callouts, drawn on it in the kit's `[marker]` look with a legend of their labels and notes under the caption (an image area of a slide or a page shows them without a legend); circles that would overlap are drawn smaller, down to the brand's `minimum` type size, and markers that still touch are a problem naming them in `lint()` and `save()` | an image block | `InvalidError`: no such file, another kind of file, blank `alt`, a bad `label`, two markers with one label; `TypeError`: an item of `markers` is not a marker |
+| `marker(*, x, y, label, note, target=None)` | `x`, `y`: shares of the image's width and height, 0 to 1 from the left and top; `label`: up to three characters shown in the circle; `note`: the legend's text and, in an HTML page, the tooltip; `target`: an `(x, y)` the circle is joined to by a leader line (the kit's `[marker] leader`) | a marker, for `image(markers=...)` | `InvalidError`: a share outside 0 to 1 (naming the marker by its label), a blank or longer `label`, a blank `note`; `TypeError`: a share that is not a number, a `target` that is not a pair |
 | `equation(source, *, label=None, wide=False)` | Typst math syntax; `label` is `eq:name` | an equation | `MathError`: not maths tabard draws, or too large; `InvalidError`: a bad `label` |
-| `references(*, heading="References")` | the heading of the bibliography of what the report cites | a bibliography | `InvalidError`: blank `heading` |
+| `references(*, heading="References")` | the heading of the bibliography of what the report cites; its look (size, number colour, hanging indent of an author-date entry) is the kit's `[references]`; a numbered list's numbers sit in a column as wide as its widest | a bibliography | `InvalidError`: blank `heading` |
 | `page_break()` | nothing | a page break | none |
+
+The types these functions return are exported for annotations, such as `def summary_row() -> tb.Metrics`: `Metric`,
+`Metrics`, `Note`, `Table`, `Cell`, `Card`, `Columns`, `FigureBlock` (what `figure` returns), `Image`, `Equation`,
+`References`, `PageBreak` and `Marker` (what `marker` returns). Make a block through its function above, never by calling the type.
+
+Read-only members beyond the arguments of the functions: `Table.numeric` (whether each column holds numbers, so it aligns
+right), `Cell.runs` (a Markdown cell's styled runs, `None` for plain text), `Columns.shares` (each column's share of the
+width, `None` for equal), `Equation.number` (which equation it is, once a report numbers them) and `Equation.tag` (the
+`(1)` beside it, `None` without a number).
 
 ```python
 import tabard as tb
@@ -177,14 +187,16 @@ A loaded, checked brand kit. `Brand.load()` returns the built-in `tabard` theme.
 
 | Member | Takes | Returns | Raises |
 |---|---|---|---|
-| `Brand.load(source=None)` | a `Brand`, a kit folder, or a kit's name (installed, or built in) | a `Brand` | `BrandError`: no such kit, or it fails its checks (every problem named with its file, key and value) |
+| `Brand.load(source=None)` | a `Brand`, a kit folder, or a kit's name (installed, or built in) | a `Brand` | `BrandError`: no such kit, or it fails its checks (every problem named with its file, key and value): text below 4.5:1, a status colour below 3:1, an unknown key, a missing font. A graphic below 3:1 does not refuse: see `Brand.lint` |
+| `Brand.lint(*, mode=None)` | `mode`: `"light"`, `"dark"`, or none for every mode the kit has | `Problems`: each graphic (a series colour, a diagram's link, icon, highlight or focus ring, a chart ramp's strongest colour, a marker's ring) below 3:1 on its ground, in the words `Brand.load` once refused it with; empty when every one holds | — |
 | `Brand.replace(changes)` | a mapping in the structure of `tabard.toml`, such as `{"table": {"stripes": False}}` | a new `Brand`; this one is unchanged | `BrandError` |
 | `Brand.color(role, mode="light")` | a role (`primary`, `text`, `surface`, `series`, ...); `mode` is `"light"` or `"dark"` | `"#RRGGBB"`; a tuple for `"series"` | `InvalidError`: bad `role` or `mode` |
 | `Brand.font(role)` | `heading`, `body`, `mono` or `math` | the font's family and files | `InvalidError` |
 | `Brand.size(element, medium)` | an element (`display`, `title`, `heading`, `body`, `caption`, `label`, `table`, `h1`..`h6`, `minimum`); `medium` is `"page"` or `"slide"` | points | `InvalidError` |
 | `Brand.heading_size(depth, medium)` | levels below the top heading | points | `InvalidError`: `depth` below 0 |
 | `Brand.space(name, medium)` | `margin`, `gap`, `section`, `pad`, ... | millimetres | `InvalidError` |
-| `Brand.style(element, mode="light", medium="page")` | `text`, `code`, `table`, `note`, `metric`, `card`, `cover`, `running`, `diagram`, `chart`, `slide` or `motion` | the element's resolved style type | `InvalidError` |
+| `Brand.measure_width()` | | the width of a line of running text, in millimetres: `[page] measure` characters of the body font | |
+| `Brand.style(element, mode="light", medium="page")` | `text`, `quote`, `references`, `code`, `table`, `note`, `metric`, `card`, `cover`, `running`, `diagram`, `chart`, `marker`, `slide` or `motion` | the element's resolved style type | `InvalidError` |
 | `Brand.logo(name, variant="on-light")` | a name from `Brand.logos`; `variant` is `"on-light"` or `"on-dark"` | the file's `Path` | `InvalidError` |
 | `Brand.icon(name, variant="on-light")` | a name from `Brand.icons` | the SVG's `Path` | `InvalidError` |
 | `Brand.asset(name)` | a path relative to the kit's `assets/` | the file's `Path` | `InvalidError` |
@@ -197,8 +209,9 @@ Read-only attributes and properties:
 | `Brand.name` | The kit's display name. |
 | `Brand.folder` | The kit's folder, a `Path`. |
 | `Brand.modes` | The colour modes: `("light",)` or `("light", "dark")`. |
-| `Brand.page` | The `[page]` options. |
+| `Brand.page` | The `[page]` options, among them `measure`: the characters a line of running text holds. |
 | `Brand.print` | How far in from the page's edge print is safe (`[print]`). |
+| `Brand.citations` | How a numbered citation style's in-text numbers are set (`[citations] form`: `style`, `superscript`, `brackets`). |
 | `Brand.layouts` | The slide layouts by name. `print(brand.layouts["cover"])` lists what its areas take. |
 | `Brand.pages` | The page layouts by name (`medium = "page"`). |
 | `Brand.art` | The kit's art by medium: `slide`, `page`, `cover`. |

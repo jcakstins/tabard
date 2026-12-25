@@ -341,7 +341,8 @@ box = [10, 60, 128, 60]
 - **HTML**: no pages: the first page's areas over the flow come before the title block and the text, in reading
   order, those under it after; a margin's line, on any page, once, its texts and logos in a row at its start, middle
   and end: a header's first, a footer's last, as the page's footer. The later pages' other areas, and the report's
-  facts in a margin (a page number, a running title), are for paper.
+  facts in a margin (a page number, a running title), are for paper. The first page's `[[art]]`: a band that holds an area
+  is a full-width block behind that area, in each mode's colour; the rest is drawn once, from the top, at the page's width.
 - **A document**: PDF, PNG, SVG; HTML (each page drawn as it prints, in every mode, its text for screen readers); and
   PowerPoint (a slide per page at its size, each layout a slide layout, each area's text in a placeholder; no bleed,
   marks or sheets: those are the PDF's).

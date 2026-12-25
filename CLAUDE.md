@@ -17,8 +17,8 @@ uv sync && uv run poe setup          # once per clone: environment (builds the R
 uv run pytest tests/test_brand.py -n 0   # the tests near your change, while you work
 cargo test -p tabard --test it markdown::  # one Rust area
 uv run poe fast                      # the inner loop, as often as you like: format, lint, types, quick tests
-uv run poe check                     # the gate, before you report or merge (then `uv run lint-imports`); skipped in seconds when only docs differ from main
-uv run poe check-all                 # the gate with no docs-only skip (the push hook runs this)
+uv run poe check                     # the gate, before you report or merge (then `uv run lint-imports`); skipped in seconds when only docs differ from main, and without the Rust gates when no Rust differs from main
+uv run poe check-all                 # the gate with no docs-only skip (the push hook runs this); `GATE_SCOPE=all uv run poe check-all` also runs the Rust gates whatever changed
 uv run poe gate-tests                # the gate proofs and the tools' own tests: after changing a gate or a tool (CI runs them)
 uv run poe full                      # `check`, the build and the gate proofs: in CI
 ```
@@ -45,6 +45,7 @@ uv run poe full                      # `check`, the build and the gate proofs: i
 | check Office output | the rules every .pptx and .docx keeps: `RULES` in `tests/outputs/test_ooxml.py` (a reader's new failure is a row); in LibreOffice against the PDF: `uv run poe office-render` (Docker; `full` and CI); PDF, PNG and HTML unchanged by Office work: `uv run python tools/check_office.py unchanged main` |
 | check live HTML (a diagram's levels, tooltips, zoom) | `uv run poe html-render` (headless Chromium, once: `uv run playwright install chromium-headless-shell`; `full` and CI): the checks are `CHECKS` in `tools/check_html.py`, the script `src/tabard/js/diagram-live.js` |
 | find what overlaps, is cut or fails axe-core in saved HTML | `uv run tabard check out/report.html`: `src/tabard/browser.py` (the rules, the states walked), `src/tabard/js/check.js` (what it measures, `audit` runs axe); its crowded documents and planted overlaps are `crowded` and `PLANTS` in `tools/check_html.py`; the one overlap rule is `problems.shared` |
+| word a changelog line | the commit subject, as a user reads it (`docs/rules.md`, "Git conventions"); never edit `CHANGELOG.md`: `uv run poe changelog` prints what the next release writes |
 | test it | "Testing" and "Rust tests" in `docs/rules.md`; `crates/core/tests/it/` (Rust), `tests/` (Python) |
 | add a macros crate | "Adding a macros crate" in `docs/rules.md` |
 | change a gate | `pyproject.toml` (Python tools, poe tasks), `Cargo.toml` (Rust lints, tool pins); a proof in `tests/tools/` (the template's shared gates all have one; for your own it is recommended) |
@@ -98,5 +99,6 @@ here, below them; this file is the project's and an update never changes it.
   `save(path, True)` says nothing at the call site; a boolean parameter is keyword-only.
 - **Portable tests:** expect what the run itself derives (Typst's box against Word's, a file saved twice), with a stated
   tolerance; exact only for what tabard computes from its inputs. Never a value captured on one machine (hash, pixel, size).
+- **Fuzz tests are one file:** `tests/test_fuzz.py` holds every boundary's input fuzzing (the default "a new test file only for a new module" is overridden: the file is about one concern, dynamic analysis, across modules, with one set of generators); a finding's regression test goes in its module's test file.
 - **Name guard:** `tools/check_names.py` (in `poe check`) fails on tokens whose SHA-256 is in its blocklist. Never add the
   words themselves to the repository, only their hashes.

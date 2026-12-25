@@ -1,0 +1,14 @@
+These are the STIX Two fonts that built-in kits share (a kit names one as `"tabard:STIXTwoMath-Regular.otf"`), each
+unmodified, the Times-like faces of IEEE's own journals, from the STIX Fonts project: STIX Two Text (journal-ieee's
+text) and STIX Two Math (the math font of the built-in theme and of journal-ieee, which Typst needs the OpenType MATH
+table of).
+
+    from: https://github.com/stipub/stixfonts/tree/v2.13/fonts/static_otf
+    sha256:
+        ab52d1c4b2f61578692e52543eb090ffa65a1ecae61140e3da069d838256e1af  STIXTwoText-Regular.otf
+        344379ddfc47919e643498560abe98f7395c87b2f740085382826367a316e1d8  STIXTwoText-Italic.otf
+        95d6d0d49b536d468317b169fcd954537b8128fb8c23712126265fdf55a56f17  STIXTwoText-Bold.otf
+        0f7bf0640511ded96b6307f61ee4031fead931e9fd8422fe2daf6c6f6635e62c  STIXTwoText-BoldItalic.otf
+        f2076b9f1676438439dd41e23676f5ab99056e83d6b8f8c27841591ef2ccfa72  STIXTwoMath-Regular.otf
+
+Licence: SIL Open Font License 1.1 (OFL-STIXTwo.txt).

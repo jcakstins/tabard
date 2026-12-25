@@ -1,11 +1,19 @@
 # Release the next version, started by hand on GitHub (Actions, "Release", "Run workflow" on main) with the number that
-# goes up: patch, minor or major (docs/releasing.md). Every check runs first on the commit to release: `ci` (the gate, on
-# the reference systems) and `platforms` (every other system, and a build). Then `release` (tools/release.py) bumps the
+# goes up: patch, minor or major (docs/releasing.md), and with `dry-run` unticked. `ci` (the gate, on the reference
+# systems) runs first on the commit to release; it checks nothing again on a tree that already passed it (the pull
+# request's, or main's), only waits for its `ci-ok`. The nightly checks do not gate a release: `release` prints the
+# latest nightly result in its summary. Then `release` (tools/release.py) bumps the
 # version, writes the changelog section, commits `chore(release): vX.Y.Z`, tags it and pushes main and the tag together;
 # it refuses, changing nothing, if main has moved since the checks began. `build` builds every wheel and the sdist from
 # the tag, `github-release` makes the GitHub Release with them and the changelog section, and `publish-pypi` uploads the
 # same files to PyPI through Trusted Publishing (no token stored anywhere) once the owner approves the `pypi`
 # environment. A failed or skipped job stops everything after it. Each job holds only the permissions it uses.
+#
+# A dry run (the `dry-run` input) rehearses the upload without releasing: it runs none of the above. `tools/release.py
+# --dry-run` makes the same checks and the same changes to the files as a release, in a checkout that is then thrown
+# away, and the patch of those changes goes to `build`, which builds every wheel and the sdist at the version the release
+# will make; `publish-testpypi` uploads them to TestPyPI through Trusted Publishing (environment `testpypi`). Nothing is
+# committed, tagged, pushed or released, and `ci` does not run: it gates a release, not a rehearsal.
 #
 # One workflow from start to end: a tag pushed with the workflow's own token starts no other workflow.
 name: Release
@@ -18,6 +26,10 @@ on:
         type: choice
         options: [patch, minor, major]
         required: true
+      dry-run:
+        description: "Rehearse: build the files of that release and upload them to TestPyPI; nothing is committed, tagged, pushed or released"
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -42,25 +54,24 @@ jobs:
   ci:
     name: CI
     needs: main-only
+    if: ${{ !inputs.dry-run }}
     permissions:
       contents: read
+      actions: read # CI's first job looks for the run that already passed on this tree
+      pull-requests: read # and its paths filter
       security-events: write # CI's CodeQL job uploads its findings to code scanning
     uses: ./.github/workflows/ci.yml # zizmor: ignore[self-repository] (see ci.yml)
 
-  platforms:
-    name: Platforms
-    needs: main-only
-    uses: ./.github/workflows/platforms.yml # zizmor: ignore[self-repository] (see ci.yml)
-
   release:
     name: Bump, tag and push
-    needs: [ci, platforms]
+    needs: ci
     runs-on: ubuntu-latest
     timeout-minutes: 15
     # the deploy key's secret lives only here; the environment admits main alone (docs/releasing.md)
     environment: release
     permissions:
       contents: read # the push goes over SSH with the deploy key, which the ruleset on main lets through
+      actions: read # the latest nightly run, for the summary
     outputs:
       version: ${{ steps.release.outputs.version }}
     steps:
@@ -70,6 +81,13 @@ jobs:
           ssh-key: ${{ secrets.RELEASE_DEPLOY_KEY }}
           # the push of main and the tag needs the key; this job uploads nothing from the checkout
           persist-credentials: true
+      # information for whoever approves the release, never a condition of it: a step that cannot read the runs fails
+      # alone and the release goes on
+      - name: Print the latest nightly result (nightly)
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 tools/nightly.py status
       - uses: astral-sh/setup-uv@07a047e608db84b3d8c06cd9a7c7dcc9c355c18e # v10.3.2
         with:
           enable-cache: false # a release restores nothing from a cache
@@ -136,6 +154,72 @@ jobs:
           GH_REPO: ${{ github.repository }}
           TAG: v${{ needs.release.outputs.version }}
         run: gh release create "$TAG" dist/* --verify-tag --title "$TAG" --notes-file notes/notes.md
+
+  # The dry run: the files of the release, built and uploaded to TestPyPI. None of the jobs above runs in it (`ci` is
+  # skipped, so everything that waits for it is), and none of these runs in a release.
+  dry-run-prepare:
+    name: Make the release's files, without releasing
+    needs: main-only
+    if: ${{ inputs.dry-run }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0 # every tag and the commits since the last one: the version checks and the changelog
+          persist-credentials: false # the repository is public: the fetch needs no credential, and nothing is pushed
+      - uses: astral-sh/setup-uv@07a047e608db84b3d8c06cd9a7c7dcc9c355c18e # v10.3.2
+        with:
+          enable-cache: false # a release restores nothing from a cache
+      - name: Install the release tools (git-cliff, packaging), not the package
+        run: uv sync --locked --no-install-project
+      - name: Change the files as the ${{ inputs.bump }} release does
+        env:
+          BUMP: ${{ inputs.bump }}
+        run: uv run --no-sync python tools/release.py "$BUMP" --dry-run
+      - name: Keep the changes as a patch
+        run: |
+          set -euo pipefail
+          git diff --binary > "$RUNNER_TEMP/release.patch"
+          test -s "$RUNNER_TEMP/release.patch"
+          git diff --stat
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-patch
+          path: ${{ runner.temp }}/release.patch
+          if-no-files-found: error
+
+  dry-run-build:
+    name: Dry-run build
+    needs: dry-run-prepare
+    uses: ./.github/workflows/build.yml # zizmor: ignore[self-repository] (see ci.yml); uploads the `dist` artifact
+    with:
+      patch: release-patch
+
+  publish-testpypi:
+    name: Publish to TestPyPI (dry run)
+    needs: dry-run-build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment:
+      name: testpypi
+      url: https://test.pypi.org/project/tabard/
+    permissions:
+      id-token: write # Trusted Publishing, and the signed PEP 740 attestations uploaded with the files
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: dist
+          path: dist
+      - uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3
+        with:
+          repository-url: https://test.pypi.org/legacy/
+          attestations: true
+          # TestPyPI takes a file name once: a second dry run of the same version (or a rerun after a partial upload)
+          # skips what is there and uploads the rest, instead of failing on it
+          skip-existing: true
 
   publish-pypi:
     name: Publish to PyPI

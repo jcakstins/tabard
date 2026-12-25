@@ -128,16 +128,21 @@ def test_speaker_notes_stay_off_the_slides(tmp_path, pdf_text):
     "build",
     [
         pytest.param(lambda: tb.Deck("d").slide("Creep follows Norton [@norton1929]"), id="a slide's title"),
-        pytest.param(lambda: tb.Deck("d").slide("T", "see [@norton1929]"), id="a slide's text"),
-        pytest.param(lambda: tb.Deck("d").slide("T", "see @eq:a"), id="a cross-reference"),
+        pytest.param(lambda: tb.Deck("d").slide("T", "x", notes="see [@norton1929]"), id="a slide's notes"),
+        pytest.param(lambda: tb.Deck("d").slide("T", "x", notes="see @fig:a"), id="a cross-reference in the notes"),
         pytest.param(lambda: tb.Deck("d", footer="after [@norton1929]"), id="the footer"),
         pytest.param(lambda: tb.Deck("d [@norton1929]"), id="the deck's title"),
         pytest.param(lambda: tb.Document("d [@norton1929]"), id="a document's title"),
     ],
 )
-def test_a_citation_or_cross_reference_in_a_deck_or_document_is_refused_wherever_it_stands(build):
+def test_a_citation_or_cross_reference_where_the_text_is_shown_as_written_is_refused(build):
     with pytest.raises(tb.InvalidError, match="belong to a Report"):
         build()
+
+
+def test_a_footnote_on_a_slide_is_refused():
+    with pytest.raises(tb.InvalidError, match="footnotes belong to a Report"):
+        tb.Deck("d").slide("T", "A claim[^1].\n\n[^1]: The proof.")
 
 
 def test_light_and_dark_give_the_same_slides_and_text(tmp_path, pdf_text):
@@ -969,3 +974,190 @@ def test_a_display_equation_on_a_slide_is_set_larger_than_the_body_text(tmp_path
     # the built-in theme: a slide's body is 22 pt and the type scale steps by 1.25: "heading" is two steps up
     assert size_of(tmp_path / "talk.pdf", "Body text under") == pytest.approx(22, abs=0.1)
     assert size_of(tmp_path / "talk.pdf", "=") == pytest.approx(22 * 1.25**2, abs=0.1)
+
+
+# --- citations, labels and references ---------------------------------------------------------------------------------
+
+
+def a_bibliography(folder: Path, count: int = 2) -> Path:
+    """A BibLaTeX file of `count` made-up articles, keyed `work1` ... and titled "Study of case 1" ..."""
+    entries = [
+        f"@article{{work{n}, author = {{Author{n}, Ann}}, title = {{Study of case {n}}}, "
+        f"journaltitle = {{J. Cases}}, volume = {{{n}}}, pages = {{1--9}}, date = {{20{n % 20 + 10}}}}}"
+        for n in range(1, count + 1)
+    ]
+    path = folder / "refs.bib"
+    path.write_text("\n".join(entries), encoding="utf-8")
+    return path
+
+
+def cited_deck(folder: Path, **more: Any) -> tb.Deck:
+    """A deck citing `work2` then `work1`, with two numbered figures and a table, references to them and its sources."""
+    deck = tb.Deck("Cases", bibliography=a_bibliography(folder), **more)
+    deck.slide("Cases agree", "Case two [@work2] matches case one [@work1].")
+    deck.slide("The mesh holds", tb.figure(Recorder(), caption="The mesh", label="fig:mesh"), "See @fig:mesh.")
+    deck.slide("Loads rose", tb.table([{"load": "12"}], caption="Loads", label="tbl:loads"), "@tbl:loads shows it.")
+    deck.slide("Another view", tb.figure(Recorder(), caption="The beam", label="fig:beam"))
+    deck.slide("References", tb.references())
+    return deck
+
+
+def test_a_citation_on_a_slide_is_numbered_as_the_style_numbers_it_in_order_of_first_citation(tmp_path, pdf_text):
+    cited_deck(tmp_path).save(tmp_path / "deck.pdf")
+    first, *_, last = pdf_text(tmp_path / "deck.pdf", pages=True)
+    assert "Case two [1] matches case one [2]." in first
+    assert last.index("[1]") < last.index("Study of case 2") < last.index("[2]") < last.index("Study of case 1")
+
+
+def test_figures_and_tables_are_numbered_across_the_deck_and_references_to_them_say_the_number(tmp_path, pdf_text):
+    cited_deck(tmp_path).save(tmp_path / "deck.pdf")
+    _, mesh, loads, beam, _ = pdf_text(tmp_path / "deck.pdf", pages=True)
+    assert "Figure 1. The mesh" in mesh
+    assert "See Fig. 1." in mesh
+    assert "Table 1. Loads" in loads
+    assert "Table 1 shows it." in loads
+    assert "Figure 2. The beam" in beam
+
+
+def test_a_labelled_equation_on_a_slide_is_numbered_and_referred_to(tmp_path, pdf_text):
+    deck = tb.Deck("Creep")
+    deck.slide("Norton's law", tb.equation("a^2 + b^2 = c^2", label="eq:norton"), "Law: @eq:norton.")
+    deck.save(tmp_path / "deck.pdf")
+    text = pdf_text(tmp_path / "deck.pdf")
+    assert "Law: Eq. (1)." in text
+    assert "(1)" in text.replace("Eq. (1)", "")
+
+
+def test_the_references_slide_is_titled_by_its_slide_and_lists_each_work_once(tmp_path, pdf_text):
+    deck = tb.Deck("Cases", bibliography=a_bibliography(tmp_path))
+    deck.slide("Sources", "[@work1] and [@work1].", "[@work1; @work2]")
+    deck.slide("References", tb.references())
+    deck.save(tmp_path / "deck.pdf")
+    last = pdf_text(tmp_path / "deck.pdf", pages=True)[-1]
+    assert last.count("References") == 1, "the slide's title is the heading"
+    assert last.count("Study of case 1") == last.count("Study of case 2") == 1
+
+
+def test_a_list_too_long_for_a_slide_runs_over_onto_the_next_with_every_work_once_and_nothing_overflowing(
+    tmp_path, pdf_text
+):
+    deck = tb.Deck("Many", bibliography=a_bibliography(tmp_path, 40))
+    deck.slide("Sources", " ".join(f"[@work{n}]" for n in range(1, 41)))
+    deck.slide("References", tb.references())
+    deck.slide("Questions?", layout="end")
+    assert deck.lint() == []
+    deck.save(tmp_path / "deck.pdf")
+    pages = pdf_text(tmp_path / "deck.pdf", pages=True)
+    listed = pages[1:-1]
+    assert len(listed) >= 2, "40 works do not fit one slide"
+    assert [n for n in range(1, 41) if sum(f"Study of case {n}," in page for page in listed) != 1] == []
+    assert "Questions?" in pages[-1]
+    assert all("References" in page for page in listed), "each slide of the list is titled as the list"
+
+
+def test_the_numbers_of_a_long_list_continue_over_its_slides(tmp_path, pdf_text):
+    deck = tb.Deck("Many", bibliography=a_bibliography(tmp_path, 40))
+    deck.slide("Sources", " ".join(f"[@work{n}]" for n in range(1, 41)))
+    deck.slide("References", tb.references())
+    deck.save(tmp_path / "deck.pdf")
+    text = " ".join(pdf_text(tmp_path / "deck.pdf", pages=True)[1:])
+    assert [n for n in range(1, 41) if f"[{n}] A. Author{n}," not in text] == []
+
+
+def test_an_html_deck_shows_the_numbers_and_the_list(tmp_path):
+    cited_deck(tmp_path).save(tmp_path / "deck.html")
+    text = re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", (tmp_path / "deck.html").read_text(encoding="utf-8")))
+    for said in ("Case two [1] matches case one [2].", "Figure 1. The mesh", "See Fig. 1.", "Table 1. Loads"):
+        assert said in text
+    assert "Study of case 2" in text
+
+
+def test_a_powerpoint_deck_has_the_numbers_and_the_list_as_text(tmp_path):
+    cited_deck(tmp_path).save(tmp_path / "deck.pptx")
+    slides = Presentation(tmp_path / "deck.pptx").slides
+    said = [
+        " ".join(" ".join(shape.text_frame.text.split()) for shape in s.shapes if shape.has_text_frame) for s in slides
+    ]
+    assert "Case two [1] matches case one [2]." in said[0]
+    assert "See Fig. 1." in said[1]
+    assert "Study of case 2" in said[-1]
+
+
+def test_a_citation_style_sets_the_citations_of_a_deck(tmp_path, pdf_text):
+    cited_deck(tmp_path, citation_style="apa").save(tmp_path / "deck.pdf")
+    first = pdf_text(tmp_path / "deck.pdf", pages=True)[0]
+    assert "(Author2, 2012)" in first
+    assert "[1]" not in first
+
+
+def cites(folder: Path, *items: Any, bibliography: bool = True) -> None:
+    """Make a deck of one slide holding `items` and lay it out."""
+    deck = tb.Deck("d", bibliography=a_bibliography(folder) if bibliography else None)
+    deck.slide("T", *items)
+    deck.lint()
+
+
+@pytest.mark.parametrize(
+    ("build", "error", "named"),
+    [
+        pytest.param(
+            lambda tmp: cites(tmp, "see [@work1]", bibliography=False),
+            tb.CitationError,
+            "needs a bibliography",
+            id="a citation without a bibliography",
+        ),
+        pytest.param(
+            lambda tmp: cites(tmp, "see [@work9]"), tb.CitationError, "work9", id="a key the bibliography lacks"
+        ),
+        pytest.param(
+            lambda tmp: cites(tmp, "see @fig:nowhere"), tb.InvalidError, "fig:nowhere", id="a label no figure has"
+        ),
+        pytest.param(
+            lambda tmp: cites(tmp, "see @sec:intro"),
+            tb.InvalidError,
+            "sec:intro",
+            id="a section reference: a deck numbers no sections",
+        ),
+        pytest.param(
+            lambda tmp: cites(tmp, tb.references()),
+            tb.InvalidError,
+            "nothing is cited",
+            id="references() with nothing cited",
+        ),
+        pytest.param(
+            lambda tmp: cites(tmp, tb.figure(Recorder(), label="fig:a"), tb.figure(Recorder(), label="fig:a")),
+            tb.InvalidError,
+            "fig:a",
+            id="a label on two figures",
+        ),
+        pytest.param(
+            lambda tmp: cites(tmp, "[@work1]", tb.references(), "more text"),
+            tb.InvalidError,
+            "references() fills a slide",
+            id="references() beside other items",
+        ),
+        pytest.param(
+            lambda tmp: tb.Deck("d", citation_style="apa"),
+            tb.InvalidError,
+            "without a bibliography",
+            id="a style without a bibliography",
+        ),
+        pytest.param(
+            lambda tmp: tb.Deck("d", bibliography=tmp / "none.bib"),
+            tb.CitationError,
+            "none.bib",
+            id="a bibliography that is no file",
+        ),
+    ],
+)
+def test_a_mistake_in_citing_or_numbering_a_deck_names_what_is_wrong(build, error, named, tmp_path):
+    with pytest.raises(error, match=re.escape(named)):
+        build(tmp_path)
+
+
+def test_an_ordered_list_on_a_slide_keeps_the_number_it_starts_at_in_pdf_and_html(tmp_path, pdf_text):
+    deck = tb.Deck("Steps")
+    deck.slide("Cast off", "7. fetch the lines\n8. cast off")
+    assert deck.save(tmp_path / "steps.pdf", tmp_path / "steps.html") == []
+    assert "7. fetch the lines 8. cast off" in pdf_text(tmp_path / "steps.pdf")
+    assert '<ol start="7">' in (tmp_path / "steps.html").read_text(encoding="utf-8")

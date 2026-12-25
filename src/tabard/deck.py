@@ -6,7 +6,8 @@ Dependency direction: the assemble layer, beside `report`. It imports `outputs` 
 """
 
 from collections.abc import Callable, Mapping, Sequence
-from dataclasses import astuple
+from dataclasses import astuple, replace
+from itertools import islice
 from pathlib import Path
 from types import MappingProxyType
 from typing import Literal
@@ -20,6 +21,8 @@ from .blocks import (
     Metric,
     Metrics,
     PageBreak,
+    Prose,
+    References,
     Slide,
     Text,
     as_block,
@@ -38,33 +41,41 @@ from .errors import InvalidError, unknown
 from .formats import in_pixels, points
 from .layouts import BODY, SAMPLE_PHOTO, TITLE, Layout
 from .outputs import paged, pptx, slideshow
-from .pages import Pages, lay_out_deck
+from .pages import OVERFLOW, Pages, kit_problems, lay_out_deck
 from .problems import Problem, Problems
-from .refs import refuse
+from .refs import bibliography_of, refuse, refuse_shared_references, resolve
 from .webfonts import Fonts, check_fonts
 
 __all__ = ["Deck", "sample"]
 
 
-def _paged(deck: "Deck", pages: Pages, path: Path, mode: str | None, ppi: float, fonts: Fonts) -> Sequence[Problem]:
+def _paged(
+    deck: "Deck", slides: Sequence[Slide], pages: Pages, path: Path, mode: str | None, ppi: float, fonts: Fonts
+) -> Sequence[Problem]:
     paged.write(pages, path, deck._brand, ppi=ppi, press=paged.Press())  # noqa: SLF001  (its own module)
     return ()
 
 
-def _slideshow(deck: "Deck", pages: Pages, path: Path, mode: str | None, ppi: float, fonts: Fonts) -> Sequence[Problem]:
-    return slideshow.write(deck._front, deck._slides, deck._brand, deck._paper, path, mode=mode, fonts=fonts)  # noqa: SLF001  (its own module)
+def _slideshow(
+    deck: "Deck", slides: Sequence[Slide], pages: Pages, path: Path, mode: str | None, ppi: float, fonts: Fonts
+) -> Sequence[Problem]:
+    return slideshow.write(deck._front, slides, deck._brand, deck._paper, path, mode=mode, fonts=fonts)  # noqa: SLF001  (its own module)
 
 
-def _pptx(deck: "Deck", pages: Pages, path: Path, mode: str | None, ppi: float, fonts: Fonts) -> Sequence[Problem]:
+def _pptx(
+    deck: "Deck", slides: Sequence[Slide], pages: Pages, path: Path, mode: str | None, ppi: float, fonts: Fonts
+) -> Sequence[Problem]:
     brand = deck._brand  # noqa: SLF001  (its own module)
     # every layout of the brand becomes a PowerPoint layout, its placeholders where its sample slide's areas landed
     samples = [sample(layout, brand) for layout in brand.layouts.values()]
     laid = lay_out_deck(deck._front, samples, brand, mode or "light", deck._paper)  # noqa: SLF001  (its own module)
-    return pptx.write(deck._front, deck._slides, pages, laid, brand, path, mode=mode or "light", paper=deck._paper)  # noqa: SLF001  (its own module)
+    return pptx.write(deck._front, slides, pages, laid, brand, path, mode=mode or "light", paper=deck._paper)  # noqa: SLF001  (its own module)
 
 
-WRITERS: Mapping[str, Callable[["Deck", Pages, Path, str | None, float, Fonts], Sequence[Problem]]] = MappingProxyType(
-    {".pdf": _paged, ".png": _paged, ".svg": _paged, ".html": _slideshow, ".pptx": _pptx, ".potx": _pptx}
+WRITERS: Mapping[str, Callable[["Deck", Sequence[Slide], Pages, Path, str | None, float, Fonts], Sequence[Problem]]] = (
+    MappingProxyType(
+        {".pdf": _paged, ".png": _paged, ".svg": _paged, ".html": _slideshow, ".pptx": _pptx, ".potx": _pptx}
+    )
 )
 """The writer of each file suffix `save` takes."""
 
@@ -104,6 +115,8 @@ class Deck:
         footer: str | None = None,
         brand: Brand | Path | str | None = None,
         format: str = "16:9",  # noqa: A002  (the word the API uses: Report, Deck and Document take it)
+        bibliography: str | Path | None = None,
+        citation_style: str | Path | None = None,
     ) -> None:
         """Start a deck. `title` names the file (a PDF's title, an HTML page's); the cover shows its own.
 
@@ -119,17 +132,24 @@ class Deck:
                 `tabard.toml` from the working directory up, else the built-in `tabard` theme.
             format: The slides' size: a name of `FORMATS` ("16:9", "4:3", "16:10", "a4 landscape") or a size,
                 "254x190.5 mm" or "10x7.5 in"; "landscape" or "portrait" after it turns it.
+            bibliography: A BibTeX or BibLaTeX file of the works the slides cite (`[@key]`, `[@a; @b, p. 4]`), listed by
+                `references()`; as `Report` takes it.
+            citation_style: How they are set: a name of a bundled CSL style (`ieee`, `apa`, ...) or the path of a
+                `.csl` file; as `Report` takes it. Without one: `ieee`.
 
         Raises:
-            InvalidError: `title` or another part is blank, or `format` is not a format.
+            InvalidError: `title` or another part is blank, `format` is not a format, or `citation_style` is given
+                without a `bibliography`.
+            CitationError: the bibliography is no file or no BibLaTeX, or the style is not one.
             TypeError: a part is not text (write a date as it should read).
             BrandError: the brand cannot be found or fails its checks.
         """
         self._front = front(title, author=author, date=date, footer=footer)
-        refuse((), "a deck", plain=astuple(self._front))
+        refuse((), "a deck's titles, footer and notes", plain=astuple(self._front))
         self._format = format
         self._paper = points(format)
         self._brand = Brand.load(brand)
+        self._bibliography = bibliography_of(bibliography, citation_style, self._brand.citations.form)
         self._slides: list[Slide] = []
 
     def slide(  # noqa: V105  (public API)
@@ -153,7 +173,11 @@ class Deck:
             *items: What the layout's `body` holds, as `Report.add` takes it: a string is Markdown, a block
                 (`metrics`, `note`, `table`, `columns`, `figure`, `image`, ...) is placed as it is, and a figure
                 becomes `figure(item)`. One item fills the body; one figure or image with Markdown text sits beside
-                the text, in the order given; anything else is stacked.
+                the text, in the order given; anything else is stacked. As in a report, Markdown cites (`[@key]`),
+                a labelled figure, image, table or equation (`label="fig:mesh"`) is numbered through the whole deck
+                ("Figure 1."), and `@fig:mesh` reads "Fig. 1". `references()` lists what the deck cites; it fills
+                its slide alone, and a list too long for one slide runs over onto more, titled "References (1 of
+                2)". The slide's title is the list's heading, so `references()` leaves its own out.
             layout: The layout's name. Without one: "slide" (the title over its items), or "headline" (the title
                 alone, large) when nothing but a title is given.
             notes: What to say while it shows, as Markdown; the HTML file and the PowerPoint file show notes.
@@ -162,8 +186,11 @@ class Deck:
 
         Raises:
             InvalidError: the brand has no such layout, the layout has no such area or no body for items, an area
-                it needs is missing, the slide fills none of its areas, a text is blank or holds a citation or a
-                cross-reference (a report's), or an item is a page break (a slide is one page).
+                it needs is missing, the slide fills none of its areas, a text is blank, the title or the notes hold a
+                citation or a cross-reference (they are shown as written), a text holds a footnote, `references()`
+                has other items on its slide, or an item is a page break (a slide is one page). A label used twice,
+                a reference to no label, `@sec:...` (a deck numbers no sections) and a citation or `references()`
+                with nothing to cite raise when the deck is laid out, as `Report` does.
             TypeError: an area is given what it does not take, or an item is not a block, Markdown or a figure.
             MarkdownError: a string holds a Markdown image; use `image(path, alt=...)`.
         """
@@ -185,7 +212,8 @@ class Deck:
             MappingProxyType(filled),
             None if notes is None else markdown(words("notes", notes)),
         )
-        refuse((*slide.blocks, *(() if slide.notes is None else (slide.notes,))), "a deck", plain=(title,))
+        refuse(slide.blocks, "a deck's slides", numbered=True)
+        refuse(() if slide.notes is None else (slide.notes,), "a deck's titles, footer and notes", plain=(title,))
         self._slides.append(slide)
 
     def save(  # noqa: V105  (public API)
@@ -231,8 +259,10 @@ class Deck:
         Raises:
             InvalidError: a suffix is not one of those (every file is checked before any is written), `mode` is not
                 light or dark, the brand has no dark mode, `ppi` is not above 0, `fonts` is not `embedded` or
-                `host`, a link to `#id` names no heading, or a `.pptx` slide is outside PowerPoint's sizes (1 to 56
-                in a side).
+                `host`, a link to `#id` names no heading, a `.pptx` slide is outside PowerPoint's sizes (1 to 56
+                in a side), a label is used twice, a reference names no label, or `references()` has nothing cited.
+            CitationError: a citation, or `references()`, in a deck without a bibliography, or a citation of a key
+                the bibliography lacks.
         """
         files = [Path(one) for one in (path, *more)]
         ppi = paged.resolution(ppi, pixels=self._in_pixels())
@@ -242,11 +272,12 @@ class Deck:
                 raise InvalidError(unknown("suffix", file.suffix, WRITERS))
             if file.suffix.lower() in (".pptx", ".potx"):
                 pptx.check_paper(self._paper)
-        pages = self._lay_out(mode or "light")
-        problems = list(pages.problems)
+        slides = self._numbered()
+        pages = self._lay_out(slides, mode or "light")
+        problems = [*kit_problems(self._brand, mode, files), *pages.problems]
         for file in files:
             file.parent.mkdir(parents=True, exist_ok=True)
-            problems += WRITERS[file.suffix.lower()](self, pages, file, mode, ppi, fonts)
+            problems += WRITERS[file.suffix.lower()](self, slides, pages, file, mode, ppi, fonts)
         return Problems(problems)
 
     def _in_pixels(self) -> bool:
@@ -259,18 +290,76 @@ class Deck:
             mode: The brand's light or dark colours; the layout, and so the problems, are the same in both.
 
         Returns:
-            The problems, each naming its slide's number and title: content that does not fit its slide, a table
-            wider than its place, a figure's own problems, text in an image set below the brand's minimum size, a
-            warning of the layout engine. An empty list when there are none.
+            The problems of the brand's kit (`Brand.lint`: a graphic below 3:1 contrast), each once, and of the layout,
+            each naming its slide's number and title: content that does not fit its slide, a table
+            wider than its place, a figure's own problems, text in an image set below the brand's minimum size or
+            in a family none of the brand's fonts is, a warning of the layout engine. An empty list when there are none.
 
         Raises:
-            InvalidError: `mode` is not light or dark, the brand has no dark mode, or a link to `#id` names no heading.
+            InvalidError: `mode` is not light or dark, the brand has no dark mode, a link to `#id` names no heading, a
+                label is used twice, a reference names no label, or `references()` has nothing cited.
+            CitationError: a citation, or `references()`, in a deck without a bibliography, or a citation of a key
+                the bibliography lacks.
         """
-        return Problems(self._lay_out(mode).problems)
+        return Problems([*self._brand.lint(mode=mode), *self._lay_out(self._numbered(), mode).problems])
 
-    def _lay_out(self, mode: str) -> Pages:
+    def _lay_out(self, slides: Sequence[Slide], mode: str) -> Pages:
         self._brand.color("background", mode)  # the mode is checked here, naming the allowed ones
-        return lay_out_deck(self._front, self._slides, self._brand, mode, self._paper)
+        return lay_out_deck(self._front, slides, self._brand, mode, self._paper)
+
+    def _numbered(self) -> list[Slide]:
+        """The slides with their references written out (`refs.resolve`), numbered through the whole deck, a
+        `references()` slide spread over as many slides as its list needs.
+
+        Returns:
+            The slides to lay out and write.
+        """
+        every = [block for slide in self._slides for block in slide.blocks]
+        done = iter(resolve(every, self._bibliography, self._brand, titled=True))
+        out: list[Slide] = []
+        for slide in self._slides:
+            listed = any(isinstance(block, References) for block in slide.blocks)
+            written = slide.rewritten(islice(done, len(slide.blocks)))
+            out += self._spread(written) if listed else [written]
+        return out
+
+    def _spread(self, slide: Slide) -> list[Slide]:
+        """A slide whose body is a list of entries as the slides that hold it, each as many entries as fit its body,
+        laid out here to see (the titles are numbered, "References (1 of 2)", when there is more than one).
+
+        Returns:
+            The slides, in order; the one slide itself when the list fits.
+        """
+        body = slide.areas[BODY]
+        assert isinstance(body, tuple)  # noqa: S101  (a body holds items)
+        [text] = body
+        assert isinstance(text, Text)  # noqa: S101  (resolve wrote the list into one text)
+        entries = text.content
+
+        def held(part: tuple[Prose, ...], title: str) -> Slide:
+            return replace(slide, title=title, areas=MappingProxyType({**slide.areas, BODY: (Text(part),)}))
+
+        def fits(part: tuple[Prose, ...]) -> bool:
+            laid = lay_out_deck(self._front, [held(part, slide.title)], self._brand, "light", self._paper)
+            return not any(problem.what == OVERFLOW for problem in laid.problems)
+
+        parts: list[tuple[Prose, ...]] = []
+        rest = entries
+        while rest:
+            low, high = 1, len(rest) - 1  # one entry always goes, as a slide's own; the whole list does not fit
+            if fits(rest):
+                low = high = len(rest)
+            while low < high:
+                middle = (low + high + 1) // 2
+                if fits(rest[:middle]):
+                    low = middle
+                else:
+                    high = middle - 1
+            parts.append(rest[:low])
+            rest = rest[low:]
+        if len(parts) == 1:
+            return [slide]
+        return [held(part, f"{slide.title} ({n} of {len(parts)})") for n, part in enumerate(parts, start=1)]
 
     def __repr__(self) -> str:
         """The deck as one line: its title, how many slides it holds, its brand."""
@@ -337,6 +426,7 @@ def _fill(
             blocks = tuple(as_block(item) for item in items)
             if any(isinstance(block, PageBreak) for block in blocks):
                 raise InvalidError("a page break cannot sit on a slide: a slide is one page; start another slide")
+            refuse_shared_references(blocks)
             filled[name] = _place(blocks, share)
         else:
             filled[name] = _filling(layout, area.name, area.takes, given[name])

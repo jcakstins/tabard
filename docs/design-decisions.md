@@ -83,6 +83,27 @@ a diagram), never a fill; fills are neutral grounds. Why: a red primary sat clos
 tinted every fill. Links stay `text`, underlined: the theme's element styles are every kit's defaults, and not every
 kit's secondary (its primary, when it gives none) reads as text.
 
+## The measure: characters a line of running text, one key (owner, 2026-12-24)
+
+Chosen (owner, card 576): `[page] measure`, the characters a line of running text holds, 70 in the built-in theme (it
+was about 100: 10.5 pt Figtree across A4 less 22 mm margins). Why: 45 to 75 is the usual target (Bringhurst: 66) and
+WCAG 1.4.8 (AAA) allows 80.
+
+It narrows running text only, not the flow. A measure is a rule for prose; a figure, a table, a row of tiles or a diagram
+is laid out for the text's width (the page between the margins), and a first version that narrowed the flow made
+reports that fit stop fitting (four metric tiles, Mermaid's Gantt, journey, quadrant and XY charts). `blocks.RUNNING`
+(paragraphs, headings, lists, quotes) is the one place that says what a measure applies to, and `pages.running_inset`
+the one that says how far in: half of what the text's width has over the measure. Writers use both: the Typst template
+reads an `inset` on each item of a top-level text, the HTML page marks those items `data-prose` (its style sheet sets
+`max-width` from `--prose`, in the reader's text size), Word sets each such paragraph in from both sides. Text inside a
+note, card, table cell or row of columns is not narrowed (its box is the block). Code and rules keep the whole width.
+In a report of several columns (a journal's) nothing is narrowed, not even the summary above them: the column is the
+measure, and an abstract is as wide as the journal's format sets it (`pages.measure_applies`). Decks are not narrowed.
+
+A character is the mean advance of a fixed sentence of English running text in the body font at the body size
+(`brand.CHARACTER`, measured by Typst as the page is), not the width of a zero (CSS `ch`, about a fifth wider than the
+mean character in the built-in font), so that 70 reads as 70 characters on the page.
+
 ## Static Figtree; a variable font must default to regular
 
 The theme ships Figtree's static Regular, Italic, SemiBold, SemiBoldItalic and Bold, unmodified (`fonts/NOTICE`), not
@@ -123,7 +144,7 @@ configuration; stopping at the repository keeps a stray file elsewhere on the di
 
 ## Colour arithmetic: WCAG 2.x contrast, CIE76 distance, sRGB mixing
 
-Chosen: text contrast is the WCAG 2.x ratio (4.5:1, success criterion 1.4.3; 3:1 for status colours, 1.4.11), not
+Chosen: text contrast is the WCAG 2.x ratio (4.5:1, success criterion 1.4.3; 3:1 for status colours and graphics, 1.4.11), not
 APCA: it is the standard accessibility audits check against, with published reference pairs to test with. Series
 colours are told apart by CIE76 ΔE*ab in CIELAB (D65): a few lines of stdlib maths, with a threshold of 20 under the
 closest pair of Tableau 10 (25.9), Okabe-Ito (26.4) and matplotlib's tab10 (27.7), measured with colour-science; the
@@ -131,13 +152,65 @@ built-in dark series' closest pair is 20.7. Derived colours mix in sRGB and turn
 dependency. Cost: ΔE76 overstates differences among saturated blues and greens compared with CIEDE2000; colour-vision
 deficiency is not checked.
 
+## Graphics are held to 3:1 where a reader needs them (owner, 2026-12-24), and reported, not refused
+
+Chosen: at load, in each mode, `SEEN` in `brand.py` lists per element style the (graphic, ground) pairs that reach 3:1
+(WCAG 2.2 success criterion 1.4.11, non-text contrast), beside `READABLE`'s text pairs at 4.5:1, and checked in the same
+place; each `series` colour, given or derived, is checked on `background`. Held to 3:1:
+a diagram's `link` (on the ground and on a box), `icon` (on its tile), `highlight` (on the ground, a box and a tile),
+`focus` (on the ground, a live band, the focus tint); a chart's `ramp-end`; a marker's `ring` against its circle (`fill`);
+every series colour. Why: a built-in theme's diagram in the dark mode drew its links in `border-strong`, 2:1 on the
+page, readable and faint, and nothing flagged it.
+
+Not held to it, on purpose: the outline and fill of a node, a box, a note, a table's rules, a chart's axis and grid (their
+text and values say what they hold, as WCAG leaves out what is not needed to understand the content); the `ramp-start`
+end of a ramp (the smallest value); `control-off` (an inactive component, WCAG 1.4.11); the leader of a marker (it is
+drawn over a picture of any colour, which the ring is there for); and decoration, the kit's `art` seen by itself.
+A diagram's clear ground is the page's `background`.
+
+Every other ground is one more ground the same pairs are held on, through `_leaves` (the text pairs of `READABLE`, which
+refuse the kit, and the graphics of `SEEN` that sit on the page, which are reported): a coloured art shape of the kit's page art, at its
+opacity; its slide art, and a layout's own art in a layout with a body, at the least of its opacity and `[art]
+under-content` (lint refuses more under a table, a figure or a metric, and now under a body, whatever the kit's
+layouts: `layout art lies under the body`); a page layout's art under its flow, whose box is known on the kit's paper.
+A slide layout's own `background` hosts no graphic the kit draws: a body (the only area that holds a diagram, a chart or
+a table) must sit on the page's `background` (checked when the layout loads), and the other areas' text reads on
+the layout's ground, an area's fill or the art under it at 4.5:1 (`Readable`). Not knowable when the kit loads: the
+colours of a picture an image area shows, which a user gives and which carries its own ground; and where a slide's
+content-tall rows put its body, so a layout's art that does not lie under it for sure is checked when a deck is laid
+out (`lint()`), not as the kit loads. Body prose over art stronger than `under-content` is not checked either: its extent is its words', not its area's (as for a title beside art), and no geometry says whether art lies under
+them.
+
+A derived series colour keeps its hue and saturation and takes the HLS lightness toward the ink it needs to reach 3:1
+(mixing it toward the ink would grey it, and pastel greys close up: ΔE under `series-distance`). The primary is the first
+series colour, an icon and a ring, so a primary too close to the paper is reported, naming what it draws. A mid-tone
+paper (a teal, a slate) may leave no room for five colours told apart and 3:1 on it: the derived series ends as near
+3:1 as its lightness steps reach, `lint` names each colour below it, and colours too alike to tell apart are refused,
+saying so; the kit gives its `series`. A kit that gives a primary and the built-in papers (white, `#121212`) loads whenever its primary does.
+Visible change: the built-in theme's links are `text-muted`, not `border-strong`; its light series colours 2, 3 and 5 are a little darker;
+larchmere's, altmatt's and journal-ieee's greys and golds the same, and sunmoth's orange (its light primary) a little
+deeper.
+
+A graphic below 3:1 is a problem the kit reports, not one that stops it loading (2026-12-25). The first version
+refused such a kit, and a kit that loaded under v0.4.0 (a series of three light colours, 2.56, 1.97 and 2.45:1 on a pale
+grey) stopped loading on upgrade. Faint graphics make a drawing harder to follow and leave text readable, so an upgrade
+must not break a kit over them; text below 4.5:1 and a status colour below 3:1 still refuse, as before. One mechanism
+carries both outcomes: the checks of `SEEN`, of the series and of art under content write to `_Kit.faint`, which
+`Brand.lint(mode)` returns as `Problems` (the same message text, under `FAINT_GRAPHIC`), instead of to `_Kit.problems`,
+which `load` raises. A report, a deck and a document add those of the mode they draw (every mode when an HTML file with
+no `mode` carries all) once to `save()` and `lint()`, not per page, and `tabard brand check` prints them and exits 1.
+The plain look of a report is its own brand, so it says what its own paper makes of the kit's colours (a series on white
+paper). Cost: a kit can ship faint graphics unnoticed by a script that does not read the returned problems; the
+specimen check fails them.
+
 ## Derived colours move toward their target, never past it
 
 A derived ground or text colour starts at its share (`[derive]`) and, if that would fail a contrast check, steps the
 share down (`step`) until it holds; a derived status colour steps toward the ink until it reaches 4.5:1. Why: with
 fixed shares a valid background (a mid grey) could fail because of tabard's own tint. Black or white text reaches
-4.5:1 on any background, so a kit giving only a primary and a background always loads, and a failure always involves
-a colour the kit gave; the message says which.
+4.5:1 on any background, so a kit giving only a primary and a background loads, and a failure involves a colour the
+kit gave (a mid-tone background that leaves no room for a derived series: see "Graphics are held to 3:1"; a primary too
+faint where it is drawn loads, and `Brand.lint` names it); the message says which.
 
 ## A kit name resolves through entry points
 
@@ -172,6 +245,12 @@ it really has, and no figure is laid out twice.
   cover draws its own art (`[[art.cover]]`) and the logo in the variant its ground needs, never the page art. In Word
   it is a section of its own; its title sits at the foot of a cell the page's height, as LibreOffice ignores a
   section's own bottom alignment. In HTML the art is a sheet of the paper's shape that scrolls with the page.
+- **`[cover]`'s colours may be written out** (`background`, `title`, `text`: a role, or `#RRGGBB`, the same in both
+  modes). A cover's art is a picture, so its ground can stay dark where the mode's `primary` turns light; a role could
+  only follow the mode, and the title and logo then came in the variant of a ground that was not drawn. A written-out
+  ground is what the logo, the art variants and the contrast checks read, so they judge what is drawn. The smaller
+  alternative, a ground declared on the art, still left the title's colour to the role. Only `[cover]` takes it: any
+  other element sits on the mode's paper, which a role follows.
 - **The built-in theme gives its status fills.** Derived, a `-soft` fill mixes the page with a dark, text-safe status
   colour and turned grey-brown; the theme sets light tints of each hue instead. Kits still derive theirs.
 - **PNG pages at 144 ppi** (`outputs.paged.PNG_PPI`): twice a point's 72, sharp on a high-density screen; PNG is for
@@ -252,6 +331,12 @@ SVG. `[art]` holds the kit's own art, read like a layout's.
   the writers replace it with the drawing itself, ids prefixed per figure, layer and mode, scripts and outside links
   dropped. A slide's frame is `aria-hidden`; its visually hidden text copy (figures as their caption and text) is what
   screen readers and search read.
+- **The control bar is icons, and the overview is the deck itself.** Words made the bar wide and loud; Lucide's icons
+  (already vendored for diagrams, so `icons` is the one place that reads them) are inline SVG, named by `aria-label`
+  and a tooltip with the key. Each button's key is its `aria-keyshortcuts`, which the script binds: a key is written
+  once, in `Control` (`outputs/slideshow.py`), and what the tooltip says is what the key does. "All slides" shows every
+  slide in a grid by CSS alone (`:root[data-overview]`), each slide with a button over it, not copies of the slides:
+  a copy would repeat every id its drawing references.
 - **A deck's file carries each thing once.** Typst names each glyph outline for its shape and writes it into every page
   that uses it: one per slide, layer and mode, most of the file. The slideshow moves them into one hidden `<svg>` the
   pages share (1.95 MB to 0.66 MB for the example deck). A font file travels only for text the page shows: the body's
@@ -876,6 +961,12 @@ page can show and encoded as WOFF2 (`engine.web_font`).
   levels, notes and breadcrumb are SVG in the page, tooltips attributes), a chart's data, plus `webfonts.ALWAYS`, what a
   script may write (ASCII, the dashes, quotes and d3-format's minus and micro). A vendored script holds every escape
   of Unicode's identifiers: it is no reader's text.
+- **A picture in an `<img>` or a background carries its own font (logos, SVG images, kit art).** An `<img>` or a
+  CSS background image cannot reach the page's `@font-face`,
+  so a logo's text drew in the reader's serif. Options: inline the SVG (its `<style>`, classes and ids reach the page,
+  and its box sizes differently from an image); outline the text (a shaper in the writer, and the words stop being
+  text); embed the font in the SVG, as a saved `.svg` does (`standalone_svg`). Embedding keeps the `<img>` (its alt
+  text, its sizing, its isolation) and reuses the one routine; the cost is a few glyphs of font per picture and mode.
 - **A drawing on its own** (an embed, a saved `.svg`) carries only the files a browser picks for the weights and styles
   its text names (CSS font matching). **A page** keeps every file of the families it names: which weight its rules give
   an element is the browser's to work out, and a missing one would be faked.
@@ -1090,8 +1181,42 @@ A paper needs equations, a bibliography and "see Eq. (1)". Decided:
   for now. Cross-references are plain text, not links, in this change.
 - **Citations: hayagriva in the core.** `[@a; @b, p. 4]` and `@eq:name` are parsed Python-side over text runs (code spans
   stay literal); other `@words` stay text. The bundled styles are `ieee`, `apa`, `chicago-author-date`, `elsevier-harvard`,
-  `elsevier-with-titles`, or a `.csl` path. hayagriva's bundled CSL files are CC-BY-SA and compile into the extension with it. Tests compare each style's in-text citation and entry with strings written by hand
+  `elsevier-with-titles`, or a `.csl` path. hayagriva's bundled CSL files are CC-BY-SA and compile into the extension with it. `vancouver` and
+  `vancouver-superscript` are the exception: hayagriva draws the archive's NLM file with no authors and a stray space
+  after a year-only date, so the core carries its own copy in place of the archive's (`crates/core/styles`, CC-BY-SA like
+  the original, the two changes noted at the head of each file); `ama` is a name for `american-medical-association`. Tests compare each style's in-text citation and entry with strings written by hand
   from the style's guide over a hand-built `.bib`; the CSL display options (hanging indent, margin) are ignored.
+- **A numbered reference list sets its numbers in one column.** The text of entry 1 and entry 10 started at different places
+  (the text followed its number). Each writer would have needed the list's widest number, which Typst, CSS, Word and PowerPoint
+  each measure differently, so `refs.resolve` measures it once, as Typst shapes it in the brand's body font (`engine.measure`),
+  and puts it on every entry as `Paragraph.column`, in ems of the entry's text, with a gap of `ENTRY_GAP`: Typst boxes the
+  number in it, HTML sets the number inline-block and the paragraph's `--hang` to it, Word and PowerPoint set an indent and a
+  tab stop at it. A column fixed in ems (the old 2.5, enough for "[99]") is wide for "[1]" and short for a long label. A
+  numbered entry always hangs: a label column with later lines under the number is no layout any style asks for, so
+  `[references] hanging` is left to entries with no number. `resolve` takes the brand for the font, so the content model
+  holds a width a writer cannot get wrong; a browser's fallback font moves the text by a fraction of a point, the box's
+  width being fixed.
+- **A `.csl` file is checked before hayagriva reads it.** hayagriva's CSL reader (citationberg 0.7.0) is on quick-xml 0.38,
+  which takes time quadratic in a tag's attributes (RUSTSEC-2026-0194) and memory in its namespace declarations
+  (RUSTSEC-2026-0195); 0.41 fixes both and no citationberg release accepts it (its `main` does, unreleased). A style file is the
+  one untrusted XML tabard reads, so the core counts each tag's attributes first, with quick-xml 0.42 (the version the tree
+  already builds for plist; it has no such flaw and counts without the comparison), and refuses a tag of more than
+  `MAX_CSL_ATTRIBUTES` (64; the CSL schema's own tags carry a dozen) with a `CitationError`. Measured before the limit: 80 000
+  attributes in one tag took 12 s, 160 000 took 33 s. The two ignores stay in `deny.toml` as `guarded(...)`: the check
+  `tools/check_advisory_ignores.py` fails when quick-xml 0.38 leaves the graph (drop the ignores and `quick-xml` here) or the
+  guard's test is gone. A bibliography is BibLaTeX only, so hayagriva's YAML reader (unsafe-libyaml) is never called.
+- **Every ignored Rust advisory states a condition the gate checks.** A reason that said "tabard typesets no bibliography"
+  stayed in `deny.toml` after tabard began to. An ignore's reason now starts `kind(crate[ version][; argument]): why` with a
+  kind from `tools/check_advisory_ignores.py` (`unmaintained`, `build-only`, `guarded`, `unused`), and `poe check` fails when
+  the condition stops holding; `poe audit` runs `cargo deny -D advisory-not-detected`, which fails on an ignore whose
+  advisory applies to no locked crate. No standard tool ties a reason to the dependency graph: cargo-deny keeps the reason as
+  text.
+- **Citation numbers are the kit's choice.** A journal decides whether numbers are raised, so `[citations] form`
+  (`style`, `superscript`, `brackets`) is a kit key, not a `Report` argument. `style` is the default so that each style keeps
+  its own look (AMA's raised numbers win over the default; the kit has to say so to change them). The core rewrites the
+  in-text pieces of a style that says `citation-format="numeric"` (so the writers see only raised runs: PDF, HTML `<sup>`
+  and Word `vertAlign` already draw them): `superscript` drops the brackets and parentheses and raises, `brackets` lowers
+  a raised number into square brackets.
 - **MathML in HTML, SVG where MathML cannot say it.** Typst 0.15 exports MathML; it leaves out `overline`, `underline`,
   `cancel` and skewed fractions with a warning, and the core then compiles each equation alone to find which has none:
   those are drawn as SVG. Chromium needs two fixes the core makes: a combining accent draws left of its base (spacing accents
@@ -1115,6 +1240,149 @@ A paper needs equations, a bibliography and "see Eq. (1)". Decided:
   tests was compared before and after.
 - **Proof and slide HTML** (`outputs.proof`, `outputs.slideshow`) show a math run as its source in a `math-source` span:
   they have no resolver and no equation font in their own markup.
-- **Deck and Document refuse citations, labels and `tb.references()`** (`InvalidError`): numbering needs a flowing report.
+- **A Document refuses citations, labels and `tb.references()`** (`InvalidError`): its pages have no flow to number.
   Inline maths works there as in a report.
+- **A Deck cites and numbers through `refs.resolve`, the code a Report uses.** The deck hands it every block of every
+  slide in order and writes the result back (`Slide.rewritten`), at `save` and `lint`, so the slides it lays out and the
+  HTML and PowerPoint writers read are the numbered ones. A footnote, `@sec:` and a citation in a title, the notes or the
+  footer stay refused: no foot to put a note on, no sections, and those texts are shown as written. `references()` fills
+  its slide alone; the list is split by laying candidate slides out and keeping the most entries that do not overflow the
+  body (a binary search, one layout per probe), the slide's title standing for the heading (`resolve(titled=True)`).
+  Why not split by estimate: the body's room depends on the brand's layout and type, and the layout engine already
+  knows it.
 
+
+## Numbered markers on an image (2026-12-24)
+
+- **One drawing, in the picture's own units.** An image with markers is drawn once (`markers.draw`) as an SVG holding
+  the file and the circles, its view box the picture's own size, so a marker's `x` and `y` are shares of the picture
+  with no arithmetic anywhere else. Typst, Word and PowerPoint place that SVG as they place a figure; none of them draws
+  a circle of its own. Where an area covers its box (`fit: "cover"`), the crop cuts the whole drawing, so the markers
+  stay on the picture by construction; the box's size is used to size the circles and to name a marker the crop
+  cuts off. A slide's image area does not know its height until its rows are laid out, so a deck is laid out once
+  first with the picture drawn by its width (`_pictures`), only to measure each such area's box, and then drawn from
+  it: Typst, Word and PowerPoint size the circles from the same box.
+- **Circles shrink before they overlap, and a crowd is a problem.** The circles are the kit's size in points. A
+  picture drawn small, or markers placed close, would draw them on one another, and an area cannot grow, so the
+  circles are drawn smaller instead, all alike (label and ring in step), as much as the nearest two need to keep a
+  ring's width between their rings. The floor is the brand's `minimum` type size for the label: below it the text is
+  unreadable. Markers that still touch at the floor are drawn there and reported, one problem a pair naming both
+  (`CROWDED`): dropping a marker would lose what the author meant to show, and one number a kit cannot override
+  would be a hidden tunable. The rule reads only the markers' places and the drawn size, so every output gives the
+  same answer. A marker the crop cuts off does not count: it is reported already and is not on the picture.
+- **HTML draws it live, not through the Typst pages.** A report's HTML takes the same drawing with the page's custom
+  properties (`--marker-fill`, ...) for colours, so one drawing serves light and dark with the picture once in the
+  file, and a small script (`js/markers-live.js`) shows a marker's `data-tooltip` in the page's look. A slideshow and a
+  proof page are Typst's pages as SVG, like the PDF: no tooltips there.
+- **The legend is text, not part of the picture.** Under the caption in every output (a badge and the note; in Word and
+  PowerPoint the label strong and the note: neither has a badge to draw beside text), so it is read, searched and
+  translated, and a screen reader gets the notes: the markers in an HTML page are not tab stops (an image's children are
+  not exposed), the legend is the keyboard's route to the same text.
+- **A leader needs a target.** A marker sits at (`x`, `y`); `target=` is the point a leader line runs to, for a circle set
+  where there is room. The kit says whether leaders are drawn (`[marker] leader`, a role or `none`), as it says whether
+  a ring is.
+- **Rejected: markers as HTML elements over an `<img>`.** Responsive and simple in HTML, but a second implementation of
+  the circles and their positions beside the one every other output needs.
+
+
+## A figure's place: in the text by default, a float on request (2026-12-24)
+
+`tb.figure(..., place="here" | "auto" | "top" | "bottom")`. `here` is the default and is today's behaviour: a figure
+that misses the foot of its page is drawn shorter or moves whole, and the text after it moves with it. `auto` as the
+default would move every figure of every existing report to the top or foot of a page, so no document would stay as it
+is; a report opts in per figure. A float is Typst's `place(float: true)`, the same mechanism a `wide` figure in columns
+already used: the text after it fills the room it leaves. It is drawn at its natural height: the shrink-to-fit and the
+empty-page problem belong to figures in the text, where the room is known at the figure. A float taller than a page is
+a problem (`float taller than a page`, formerly worded for `wide` blocks only). HTML and Word keep every figure in the
+text: a screen has no page foot, and Word places its own.
+
+- **A font shared by built-in kits is stored once, in `src/tabard/fonts`, and a kit names it `tabard:Name.otf` (2026-12-25).**
+  `journal-ieee` and the built-in theme both set STIX Two Math, and each kit folder held its own copy: the wheel then
+  carried the file twice (check-wheel-contents W002). A kit's paths may not leave its folder (a kit is read from anywhere,
+  and a path out of it would read any file), so the shared folder is a second place with a name of its own, resolved by the
+  kit loader to a file that must exist there; any kit may use it, which gives a user kit tabard's math font without a copy.
+  The alternative, one built-in kit naming a file in another kit's folder, makes the theme depend on a kit that is not the
+  theme. The duplicate check stays check-wheel-contents's.
+
+
+## Fuzzing: Hypothesis for the public API, cargo-fuzz for the Rust readers (2026-12-25)
+
+OpenSSF's `dynamic_analysis` criterion asks that the inputs a program reads are run against it with random and
+malformed data. tabard's inputs enter at two layers, so it uses the standard tool of each.
+
+- **Hypothesis** (`tests/test_fuzz.py`, marker `fuzz`) for what Python reads and for end-to-end behaviour: a brand kit
+  (`tabard.toml` and its assets), Mermaid source, Markdown going into a report, an SVG picture saved as PDF and HTML.
+  A property over the public API finds a fault that is in no one function: a kit that loads and then breaks the layout
+  reader, an SVG the core accepts and the HTML writer cannot nest. It is a dev dependency already.
+- **cargo-fuzz** (`crates/core/fuzz`, libFuzzer) for the core's readers of bytes: Markdown, fonts, a bibliography, a
+  citation style, an SVG, an equation, a PDF. Coverage guidance reaches the input a generator does not (a font table, a
+  quick-xml state), and it runs the optimised build the wheels ship.
+- The seeds (`crates/core/fuzz/seeds`) are one set of valid inputs for both. A fuzzer writes what it finds to its first
+  corpus folder, so the workflow gives it `fuzz/corpus/<target>` before the seeds.
+- One property for both: the call returns, or raises a `TabardError` that is not an `InternalError`. A dependency's
+  traceback, a panic that reaches Python (`InternalError`), a hang and unbounded memory are findings. `poe test` runs the
+  Hypothesis tests with a fixed seed (about half a minute); the nightly workflow runs 20 times the examples with a new
+  seed and every cargo-fuzz target, under a memory cap and a deadline, and reports without gating (a finding is fixed
+  forward, like any failure on a platform that blocks nothing).
+- Fuzz tests are one file, as an exception to "a test file only for a new module": the concern is one, dynamic
+  analysis, with one set of generators. A finding's regression test goes in its module's file.
+
+What the first runs found, each fixed where the invalid state is made:
+
+| Input | Fault | Fix |
+|---|---|---|
+| bibliography | `@string{a = a # {x}}`, or a chain of 100 000 strings: stack overflow, the process killed; doubling strings and a large expansion: no end, gigabytes | `MAX_STRING_DEPTH` and `MAX_CITATION_BYTES` checked on the raw entries before biblatex resolves them |
+| bibliography | `crossref` or `xdata` naming its own entry, two entries naming each other, or a chain of fifty thousand: stack overflow in biblatex, the process killed; links that fan out double the steps at each level | the links of the raw entries are checked first: no cycle, at most 32 deep, at most 1000 resolutions for one entry |
+| citation style | a DOCTYPE inside an element: `unreachable!` in the XML reader inside hayagriva, an `InternalError` | the guard that already refuses crowded tags refuses a DOCTYPE (a CSL file has none) |
+| SVG | nested a thousand deep: `RecursionError` in the HTML writer | `MAX_SVG_DEPTH` checked before the SVG is parsed |
+| SVG | a filter chaining a hundred primitives: 1.3 GB in a PDF, a few hundred fill the machine | `MAX_FILTER_PRIMITIVES` checked before the SVG is parsed |
+| SVG | a blur on 317 rectangles: 88 s to draw a PDF, the filter applied by attribute or style sheet | `MAX_FILTER_RUNS`: the primitives of every filter, once per element it applies to, counted on usvg's resolved tree |
+| SVG | `xmlns:xlink=""`: usvg reads it, the HTML writer's expat raises `ParseError` | refused in the core's scan, as Namespaces in XML 1.0 forbids it |
+| font | a cmap group naming four billion code points: Typst reads each of them, gigabytes; `font_characters` the same | the cmap's groups must be ascending, apart and within Unicode, else the font is refused; `font_characters` visits Unicode once |
+| font | a font without `maxp`, and others: skera panics when cutting it down | `web_font` refuses it as a font that cannot be cut down |
+| brand kit | a path value the system cannot look up (too long, a NUL byte, `~unknownuser`): `OSError`, `ValueError`, `RuntimeError` | the kit's file lookup turns each into a kit problem |
+| brand kit | `[running] text = []` (an invalid style value): the layout reader used the invalid value, a `TypeError` | a style's fallback is the theme's value, never the invalid one |
+| brand kit | `type = "0"`: `AttributeError` | the type table is checked to be a table |
+| brand kit | a type size or step so large that `ratio ** step` overflows a float; a TOML key of a thousand parts; `nan` as a number | sizes are limited to `MAX_TYPE_POINTS` and a number must be finite; a kit's and a layout's TOML is read by `tomlfile`, which refuses nesting past `MAX_DEPTH` (32) and turns a parser's `RecursionError` into the same refusal, because `tomllib`'s own stop for a deep key or table varies with the Python's patch release and stack |
+| Mermaid | a character XML cannot carry (a control character, a lone surrogate): `ParseError`, `UnicodeEncodeError` | refused at the source as an `InvalidError` |
+| Mermaid | a diagram Mermaid takes more than the budget to draw: V8's `JSTimeoutException` | the engine's one wait for V8 reports it as an `InvalidError`; `render_mermaid` takes the budget as `seconds`, so a test needs no minute-long diagram |
+| SVG picture | an empty `style=""` attribute: `TypeError` in the web writer's font search | the search reads the attribute when it is there, else the style sheet |
+
+Limits that are not fixed: V8 runs a script to the end after its wait has timed out, so a Mermaid diagram that hangs
+holds its runtime until it finishes; a large diagram (an 18 KB sequence diagram took 37 s) draws, slowly, within the
+budget. The ELK, Vega and Mermaid bundles are vendored and unmodified, so a fault inside one
+is reported to its project and bounded by the budget, not patched here.
+
+## CI in two tiers, and a gate that runs once per tree (owner, 2026-12-25)
+
+Getting one release pull request green took a day. Measured on GitHub (a green run of the release-prep pull request, 2026-12-25):
+the Linux test job took 21 minutes, 10 of them the gate proofs and 3 the Rust tests; the live-HTML job 16 minutes, the Office job
+10, CodeQL 8, macOS 6, min-deps 5; the same tree was then checked again on the push to main and in the release, with the
+platform grid beside each. Locally `poe check` took 20 to 50 minutes under load, and the shared heavy slot added 30 to 80 minutes
+of queue.
+
+- **The gate keeps what can stop a change; a schedule keeps the rest.** `ci.yml` is lint, the two reference systems' tests, the
+  package check, security and the commit hooks. The proofs (a cold build each), the other systems and Pythons, every platform's
+  wheel, the lowest dependencies, coverage and fuzzing move to `nightly.yml`; the Office and live-HTML checks run on a pull
+  request only when a path they depend on changes. *Reason:* a check that fails for a reason the change did not make, or that
+  cannot fail for the paths a change touches, only delays the merge. *Cost:* a break the gate no longer sees shows up the next
+  morning, as an issue, and a release prints the latest result instead of waiting for it. A pull request that changes a gate, a tool
+  or a workflow runs the proofs itself, since those are the changes that can break them.
+- **One decision per tree, recorded as an artifact.** `ci-ok` uploads `ci-passed-tree-<git tree>` when it passes; `plan` looks
+  it up before anything runs. *Reason:* the tree the pull request tested is the tree main gets and the tree a release starts from,
+  so a second and third run prove nothing new. The tree is the commit's, not its hash, so a squash or merge commit finds its
+  pull request's pass. *Rejected:* a third-party action for skipping duplicate runs (`fkirc/skip-duplicate-actions`): the question is one exact
+  lookup, whether this tree passed `ci-ok`, which thirty lines of `gh api` answer with the workflow's own token, and the job that
+  decides whether CI runs should not run code we do not control. *Rejected:* a merge
+  queue, which tests the merge result itself: it exists only for repositories owned by an organization. Instead the ruleset
+  requires branches to be up to date, so the merge commit's tree is the pull request's.
+- **The local gate skips the three Rust tasks that compile when no Rust differs from `main`; the Python suite always runs
+  whole.** Measured here, step by step (2026-12-25): the static gates total 80 seconds; clippy 37, rustdoc 14 and `cargo test` 152
+  seconds cannot fail for a change that touches no crate or Rust config; the suite took 326 seconds with the machine's load at
+  30 and about 190 on a CI runner. The other Rust gates (format, shear, deny, layout) take a second each and always run. *Rejected:* selecting Python tests by what changed with pytest-testmon. Tried: after an edit
+  to a kit's `tabard.toml` it ran no test, though `tests/test_brand.py` reads that file; it records only code that runs in
+  the test's own process, so tests that start `tabard` in a subprocess, read the source or the docs, or use a rebuilt extension are
+  not tracked either. Making it sound means a full run for every change but pure `.py` edits, a list of tests to run
+  always, and a database per worktree to start from (a fresh worktree has no history, which is where the agents work). The suite
+  takes 3 to 4 minutes on a CI runner, so the gain is small beside the risk of a regression that the local gate passes and CI
+  finds.

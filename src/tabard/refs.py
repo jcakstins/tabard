@@ -6,7 +6,8 @@ reader sees it, every labelled equation, figure and table (and, on request, ever
 counted, and `references()` turned into the bibliography. Writers get blocks that need nothing more: they never see a
 reference.
 
-Dependency direction: the describe layer, beside `source`. It imports `blocks`, `engine` and `errors`.
+Dependency direction: the describe layer, beside `source`. It imports `blocks`, `brand` (to measure a numbered list's
+labels), `engine` and `errors`.
 """
 
 import re
@@ -44,9 +45,10 @@ from .blocks import (
     caption_runs,
     top_level,
 )
+from .brand import Brand
 from .errors import CitationError, InvalidError, unknown
 
-__all__ = ["DEFAULT_STYLE", "Bibliography", "refuse", "resolve"]
+__all__ = ["DEFAULT_STYLE", "Bibliography", "bibliography_of", "refuse", "refuse_shared_references", "resolve"]
 
 DEFAULT_STYLE = "ieee"
 """The citation style of a report that names none: numbered, as in IEEE's journals."""
@@ -60,6 +62,12 @@ CAPTION = {"fig": "Figure", "tbl": "Table"}
 """What a numbered caption starts with: "Figure 1. Mesh"."""
 HEADING_LEVEL = 2
 """The level of the bibliography's heading: that of a section of a paper."""
+ENTRY_GAP = 0.4
+"""The space, in ems of an entry's text, between the widest number of a numbered list and the text beside it."""
+MEASURED_SIZE = 100.0
+"""The size in points a label is measured at: its width in ems is the width in points over this."""
+REGULAR = 400
+"""The weight a label is measured at: a style's numbers are plain."""
 
 
 @dataclass(frozen=True)
@@ -71,11 +79,14 @@ class Bibliography:
     style: str
     """A bundled style's name, or with `xml` the text of a CSL file."""
     xml: bool
+    numbers: str = "style"
+    """How a numbered style's in-text numbers are set: the kit's `[citations] form`."""
 
     @classmethod
-    def load(cls, file: str | Path, style: str = DEFAULT_STYLE) -> "Bibliography":
+    def load(cls, file: str | Path, style: str = DEFAULT_STYLE, numbers: str = "style") -> "Bibliography":
         """The BibLaTeX file `file` and the style `style`: a name of a bundled CSL style (`ieee`, `apa`,
-        `chicago-author-date`, `elsevier-harvard`, `elsevier-with-titles`, ...) or the path of a `.csl` file.
+        `chicago-author-date`, `elsevier-harvard`, `elsevier-with-titles`, `vancouver`, `ama`, ...) or the path of a
+        `.csl` file. `numbers` is the kit's `[citations] form`.
 
         Returns:
             The bibliography, checked: the file reads as BibLaTeX and the style exists.
@@ -95,21 +106,49 @@ class Bibliography:
                 raise CitationError(f"citation_style: no file at {sheet}")
             xml = sheet.read_text(encoding="utf-8")
             engine.cite(text, xml, [], xml=True)  # reads the style: a style that is not CSL fails here
-            return cls(text, keys, xml, xml=True)
+            return cls(text, keys, xml, xml=True, numbers=numbers)
         names = engine.citation_styles()
         if style not in names:
             raise CitationError(unknown("citation_style", style, names))
-        return cls(text, keys, style, xml=False)
+        return cls(text, keys, style, xml=False, numbers=numbers)
+
+
+def bibliography_of(
+    bibliography: str | Path | None, citation_style: str | Path | None, numbers: str = "style"
+) -> Bibliography | None:
+    """The bibliography a `Report` or a `Deck` is given: `bibliography` read and set in `citation_style` (the default
+    style without one), its numbers in the kit's `[citations] form` (`numbers`).
+
+    Returns:
+        The bibliography, checked; None when `bibliography` is None.
+
+    Raises:
+        InvalidError: `citation_style` without a `bibliography`.
+        CitationError: as `Bibliography.load`.
+    """
+    if bibliography is None:
+        if citation_style is not None:
+            raise InvalidError("citation_style is given without a bibliography: Report(..., bibliography='refs.bib')")
+        return None
+    return Bibliography.load(bibliography, str(citation_style or DEFAULT_STYLE), numbers)
 
 
 def resolve(
-    blocks: Sequence[Block], bibliography: Bibliography | None, *, section_numbers: bool = False, summary: int = 0
+    blocks: Sequence[Block],
+    bibliography: Bibliography | None,
+    brand: Brand,
+    *,
+    section_numbers: bool = False,
+    summary: int = 0,
+    titled: bool = False,
 ) -> tuple[Block, ...]:
     """`blocks` with their references written out: numbers on labelled equations, figures and tables (a caption
     starts "Figure 1."), each `@eq:vm` as "Eq. (1)", each `[@key]` as the style sets it, `references()` as the
-    bibliography, footnotes counted in the order the text reaches them; with `section_numbers`, headings numbered
+    bibliography (a numbered list's label column measured in `brand`'s body font), footnotes counted in the order the
+    text reaches them; with `section_numbers`, headings numbered
     ("1", "1.1", counted from the top level) and each `@sec:method` as "Section 2"; the first `summary` blocks (a
-    report's summary: its abstract) keep their headings as written.
+    report's summary: its abstract) keep their headings as written; with `titled`, `references()` is the entries
+    without its heading (a deck's slide is titled already).
 
     Returns:
         The blocks, none left with a reference in it.
@@ -134,21 +173,26 @@ def resolve(
     else:
         cited = None
     citations = iter(cited.citations) if cited else iter(())
-    rewrite = _Rewrite(numbers, sections, citations, cited)
+    rewrite = _Rewrite(numbers, sections, citations, cited, brand, titled=titled)
     return tuple(rewrite.block(block) for block in blocks)
 
 
-def refuse(blocks: Sequence[Block], where: str, plain: Iterable[str | None] = ()) -> None:
+def refuse(blocks: Sequence[Block], where: str, plain: Iterable[str | None] = (), *, numbered: bool = False) -> None:
     """Refuse `blocks` that hold what only a report writes out: a citation, a cross-reference, a footnote, a label,
     `references()`; and the `plain` texts (a title, a footer: shown as written) that read as a citation or a
-    cross-reference.
+    cross-reference. With `numbered` (a deck's slides, which number and cite), only a footnote is refused, and
+    `plain` is not read.
 
     Raises:
-        InvalidError: naming the first, and that `where` (a deck, a document) has no numbers or bibliography.
+        InvalidError: naming the first, and that `where` (a deck's notes, a document) does not read it.
     """
     found: list[Run] = []
     for block in blocks:
-        _each_run(block, partial(_collect_references, found=found))
+        _each_run(block, partial(_collect_references, found=found, footnotes_only=numbered))
+    if numbered:
+        if found:
+            raise InvalidError(f"a footnote is not read in {where}: footnotes belong to a Report")
+        return
     named = [run.text or "a footnote" for run in found[:1]]
     named += [
         word[0] for text in plain if text and (word := re.search(f"{CITATION.pattern}|{CROSS_REFERENCE.pattern}", text))
@@ -157,8 +201,24 @@ def refuse(blocks: Sequence[Block], where: str, plain: Iterable[str | None] = ()
     named += ["references()" for block in _flat(blocks) if isinstance(block, References)][:1]
     if named:
         raise InvalidError(
-            f"{named[0]!r}: citations, cross-references, footnotes, labels and references() belong to a Report, which "
-            f"numbers and cites; {where} has neither (maths, $x$ and equation(), work in it)"
+            f"{named[0]!r}: not read in {where}: citations, cross-references, footnotes, labels and references() "
+            "belong to a Report, which numbers and cites (maths, $x$ and equation(), work in it)"
+        )
+
+
+def refuse_shared_references(blocks: Sequence[Block]) -> None:
+    """Refuse `references()` among other blocks, or inside columns: a list that may run over onto more slides fills its
+    slide.
+
+    Raises:
+        InvalidError: `blocks` hold `references()` and anything else.
+    """
+    if any(isinstance(block, References) for block in _flat(blocks)) and not (
+        len(blocks) == 1 and isinstance(blocks[0], References)
+    ):
+        raise InvalidError(
+            "references() fills a slide: give the list a slide of its own, which runs over onto more slides when "
+            "it is long"
         )
 
 
@@ -174,7 +234,9 @@ def _cite(cites: Sequence[Citation], bibliography: Bibliography | None, blocks: 
     if wanted and not cites:
         raise InvalidError("references() lists what the text cites, and nothing is cited: cite a work, [@key]")
     groups = [list(cite.items) for cite in cites]
-    return engine.cite(bibliography.text, bibliography.style, groups, xml=bibliography.xml)
+    return engine.cite(
+        bibliography.text, bibliography.style, groups, xml=bibliography.xml, numbers=bibliography.numbers
+    )
 
 
 def _flat(blocks: Sequence[Block]) -> Iterator[Block]:
@@ -281,8 +343,8 @@ def _collect(runs: tuple[Run, ...], found: list[Citation]) -> tuple[Run, ...]:
     return runs
 
 
-def _collect_references(runs: tuple[Run, ...], found: list[Run]) -> tuple[Run, ...]:
-    found.extend(run for run in runs if run.ref is not None or run.footnote is not None)
+def _collect_references(runs: tuple[Run, ...], found: list[Run], *, footnotes_only: bool) -> tuple[Run, ...]:
+    found.extend(run for run in runs if run.footnote is not None or (run.ref is not None and not footnotes_only))
     return runs
 
 
@@ -345,7 +407,12 @@ class _Rewrite:
         sections: dict[str, str] | None,
         citations: Iterator[tuple[engine.Piece, ...]],
         cited: engine.Cited | None,
+        brand: Brand,
+        *,
+        titled: bool,
     ) -> None:
+        self.titled = titled
+        self.brand = brand
         self.numbers = numbers
         self.sections = sections
         self.citations = citations
@@ -406,7 +473,8 @@ class _Rewrite:
         if kind == "sec":
             if self.sections is None:
                 raise InvalidError(
-                    f"{label!r}: sections are numbered when the report says so: Report(..., section_numbers=True)"
+                    f"{label!r}: sections are numbered when a report says so, Report(..., section_numbers=True); "
+                    "a deck numbers none"
                 )
             if label not in self.sections:
                 raise InvalidError(unknown("label", label, self.sections))
@@ -429,12 +497,28 @@ class _Rewrite:
 
     def bibliography(self, block: References) -> Text:
         assert self.cited is not None  # noqa: S101  (resolve cites before it rewrites a References)
+        labels = [tuple(_run(piece) for piece in label) for _, label, _ in self.cited.references]
+        column = _column(self.brand, labels)
         entries = tuple(
-            Paragraph((*(_run(piece) for piece in label), *((Run(" "),) if label else ()), *(_run(p) for p in body)))
-            for _, label, body in self.cited.references
+            Paragraph(tuple(_run(p) for p in body), entry=label, column=column if label else 0.0)
+            for label, (_, _, body) in zip(labels, self.cited.references, strict=True)
         )
-        heading = () if block.heading is None else (Heading(HEADING_LEVEL, (Run(block.heading),)),)
+        heading = () if block.heading is None or self.titled else (Heading(HEADING_LEVEL, (Run(block.heading),)),)
         return Text((*heading, *entries))
+
+
+def _column(brand: Brand, labels: Sequence[tuple[Run, ...]]) -> float:
+    """The label column of a numbered list: the widest of `labels` as Typst sets it in `brand`'s body font, and a gap.
+
+    Returns:
+        The width in ems of the entries' text; 0 when no entry has a number.
+    """
+    texts = [text for text in ("".join(run.text for run in label) for label in labels) if text]
+    if not texts:
+        return 0.0
+    family = brand.font("body").family
+    widths = engine.measure([(text, family, MEASURED_SIZE, REGULAR) for text in texts], brand.font_files)
+    return max(width for width, _ in widths) / MEASURED_SIZE + ENTRY_GAP
 
 
 def _run(piece: engine.Piece) -> Run:

@@ -2,7 +2,8 @@
 # [page] and element style a kit leaves out (docs/design.md, "Brand kits"). Cool paper, an ink primary, a red
 # secondary kept small (thin accents, links, rules: never a fill, and apart from the negative status red, which a note
 # also names in a word), light and dark. Fonts: Figtree (text, static weights: fonts/NOTICE) and IBM Plex Mono (code),
-# SIL Open Font License 1.1, licences in fonts/. Element styles name roles and type elements, never a hex or a size;
+# SIL Open Font License 1.1, licences in fonts/; the math font is STIX Two Math, shared with journal-ieee (`tabard:`,
+# src/tabard/fonts). Element styles name roles and type elements, never a hex or a size;
 # text stays on roles readable in any kit. Its slide layouts are tabard's own (src/tabard/layouts).
 name = "tabard"
 
@@ -25,7 +26,7 @@ positive-soft = "#E6F3EC"  # light tints of each status hue: a mix with the dark
 caution-soft = "#FBF1DC"
 info-soft = "#E7EEFA"
 negative-soft = "#FDECEC"
-series = ["#2976D4", "#1BAF7A", "#EDA100", "#6250D6", "#E87BA4"]  # each holds a label at 4.5:1 in white or text
+series = ["#2976D4", "#189E6E", "#BD8000", "#6250D6", "#E35D8F"]  # each 3:1 on the page, and holds a label at 4.5:1 in white or text
 
 [colors.dark]
 background = "#0D1015"
@@ -69,7 +70,7 @@ mono = [
     "fonts/IBMPlexMono-Bold.ttf",
     "fonts/IBMPlexMono-BoldItalic.ttf",
 ]
-math = "fonts/STIXTwoMath-Regular.otf"
+math = "tabard:STIXTwoMath-Regular.otf"
 
 [type]
 ratio = 1.25             # each step of the scale is this many times the one below
@@ -128,15 +129,18 @@ running = "quiet"        # beside the content from page 2 on: quiet (the page nu
                          # author and the page number below): page layout report-<running>
 logo = "none"            # where the first logo sits on every page and slide: top-left, top-right, bottom-left,
                          # bottom-right, none (a slide layout may place it elsewhere)
-figure-shrink = 0.75     # a report's figure that misses the foot of a page is drawn shorter to fill the room left when
-                         # that is at least this share of its height (text kept at its size); else it moves whole
+figure-shrink = 0.75     # a report's figure or image that misses the foot of a page is drawn shorter to fill the room
+                         # left when that is at least this share of its height (text kept at its size); else it moves whole
 empty = 0.25             # a report's table that would move whole to the next page and leave more than this share of
-                         # the page it left empty splits instead; a figure is a problem; 1: never
+                         # the page it left empty splits instead; a figure or image is a problem; 1: never
 lead-in = 3              # a paragraph of at most this many lines that leads into what follows (ends with a colon, or
                          # comes just before a table, figure or image) moves with it to the next page; 0: none
 columns = 1              # how many columns a report's content runs in, under its title block and summary (a report's
                          # columns= overrides it; a report with a layout= keeps one unless it says so)
 gutter = 6               # the space between columns, in millimetres
+measure = 70             # characters a line of running text holds: 45 to 75 is comfortable (Bringhurst: 66), WCAG 1.4.8
+                         # (AAA) at most 80. A report's paragraphs, lists, quotes and headings are at most this wide,
+                         # centred; figures, tables, tiles and diagrams keep the text's whole width
 
 [art]                    # the kit's own art: SVGs (paths in this folder, as [logos]) and shapes, behind the content
 opacity = 1              # how strongly art is drawn, 0 (not at all) to 1, where a piece sets no opacity: the kit's and
@@ -149,6 +153,10 @@ slide = []               # behind every slide, under its layout's art: [[art.sli
 page = []                # behind every page of a report but a cover: [[art.page]] tables, box in shares of the paper
 # behind a report's cover page (`[page] title = "cover"`), in place of page: [[art.cover]] tables, as page
 cover = []
+
+[citations]              # a numbered citation style's in-text numbers (IEEE, Vancouver, AMA, ...)
+form = "style"           # style: as each style sets them (square brackets, parentheses, raised); superscript: raised,
+                         # without brackets; brackets: in line (a raised number gets square brackets)
 
 [print]                  # what a page to print keeps to: how far in from its edge print is safe, in millimetres
 office = 5               # a home or office printer prints no nearer (they leave 3 to 6 mm blank): a plain report's
@@ -207,6 +215,11 @@ weight = 400
 style = "italic"         # normal or italic
 rule = "secondary"       # a line down its left side in a role, or none
 
+[references]             # `references()`: its entries; a kit sets them smaller with a hanging number for an academic look
+size = "body"
+number = "text"          # the colour of the [n] or label; the entry's text is `text`
+hanging = false          # an entry with no number (author-date): lines after the first indented (a numbered one always hangs)
+
 [code]
 color = "text"
 background = "sunken"
@@ -259,6 +272,8 @@ size = "body"
 
 [cover]                  # a report's title block: its sizes, its rule, its colours when [page] title is band or cover
 background = "primary"   # the brand colour, as everywhere it fills; the text on it is on-primary, which the kit pairs with it
+                         # (background, title and text: a role, which follows the mode, or "#RRGGBB", the same in both: for
+                         # cover art that stays dark in the dark mode, name all three, and the logo takes that ground's variant)
 title = "on-primary"
 text = "on-primary"
 rule = "secondary"       # the short red hairline over the title, as on the deck's cover (a role, or none)
@@ -286,7 +301,7 @@ highlight-fill = "surface"
 box = "sunken"
 box-border = "border"
 box-label = "text-muted"
-link = "border-strong"
+link = "text-muted"       # a line the reader follows: 3:1 on the ground and on a box (WCAG 1.4.11), as quiet as text can be
 link-label = "text-muted"
 tooltip = "surface"      # a node's or a link's tooltip, in HTML
 control = "text-muted"   # the icons of the zoom and fit buttons, in HTML (on `node`, outlined in `node-border`)
@@ -358,6 +373,16 @@ legend = "top"           # over the plot, read before the data and near it: righ
 tick-gap = 4             # the room a value axis gives each labelled tick: about 5 or 6 on a slide's chart
 axis-title-gap = 1       # between an axis's labels and its title: more than a line's 0.7, so it reads as a title
 padding = 0.4
+
+[marker]                 # a numbered callout on an image (tb.marker); lengths in ems of `size`, the label size
+fill = "primary"
+text = "on-primary"
+size = "label"
+weight = 600
+diameter = 1.8           # the circle's width
+line = 0.15              # the ring's and the leader line's width
+ring = "background"      # round the circle, so it reads on a dark or a busy picture; none: no ring
+leader = "primary"       # a marker made with a target (tb.marker(target=...)) draws a line to it; none: no line
 
 [slide]                  # what every slide layout shares; the layouts decide the rest, [running] the slide number
 title-size = "heading"   # a slide's title, where its layout sets no size

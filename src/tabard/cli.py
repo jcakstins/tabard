@@ -157,7 +157,8 @@ def _check(args: argparse.Namespace) -> int:
     The specimen goes to `--out`, else into the kit's folder: never the working folder.
 
     Returns:
-        The exit code: 1 when the specimen shows a problem (each printed), else 0.
+        The exit code: 1 when the kit has a problem (a graphic below 3:1, `Brand.lint`) or the specimen shows one
+        (each printed), else 0.
 
     Raises:
         InvalidError: the kit is named (installed or built-in), not a folder, and `--out` is missing.
@@ -203,7 +204,8 @@ def _check(args: argparse.Namespace) -> int:
     }
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_bytes(join([pages for both in laid.values() for pages in both]).pdf())
-    problems = [
+    problems = [str(problem) for problem in brand.lint()]  # the kit's own, once
+    problems += [
         f"{mode} mode: {problem}" for mode, both in laid.items() for pages in both for problem in pages.problems
     ]
     for problem in problems:

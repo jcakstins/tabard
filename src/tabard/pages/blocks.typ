@@ -78,10 +78,26 @@
 
 // `depth`: how many lists enclose `item`, which picks a bullet list's marker (`blocks.MARKERS`, the one every writer draws:
 // Typst's own default second marker is a glyph the kits' fonts lack, and its own depth skips numbered lists)
+// `item.inset`: running text set in from each side so its lines are no wider than the brand's measure (`pages.inset`)
 #let prose(item, depth: 0) = {
-  if item.kind == "paragraph" {
-    par(runs(item.runs))
+  let side = pt(item.inset)
+  let narrow(body) = if side == 0pt { body } else { block(inset: (x: side), body) }
+  if item.kind == "paragraph" and item.entry != none {
+    // a reference-list entry (`[references]`): its number in its colour and the text beside it. A numbered entry's number
+    // is in a column as wide as its list's widest number (`item.column` ems of the entry's own size) and the lines after
+    // the first start under the text; an entry with no number (author-date) starts at the margin and, hanging, hangs
+    // its other lines
+    let r = style.references
+    let number = text(fill: rgb(r.number), runs(item.entry))
+    narrow(text(size: pt(r.size), if item.column > 0 {
+      par(hanging-indent: item.column * 1em, [#box(width: item.column * 1em, number)#runs(item.runs)])
+    } else if r.hanging {
+      par(hanging-indent: brand.entry_hang * 1em, runs(item.runs))
+    } else { par(runs(item.runs)) }))
+  } else if item.kind == "paragraph" {
+    narrow(par(runs(item.runs)))
   } else if item.kind == "heading" {
+    show heading: set block(inset: (x: side))
     if item.label == none {
       heading(level: item.depth + 1, runs(item.runs))
     } else {
@@ -90,13 +106,13 @@
   } else if item.kind == "list" {
     // a block, so a list keeps the space between blocks from the text around it
     let entries = item.items.map(entry => entry.map(part => prose(part, depth: depth + 1)).join())
-    block(if item.ordered { enum(..entries) } else { list(marker: [#brand.markers.at(calc.rem(depth, brand.markers.len()))], ..entries) })
+    block(inset: (x: side), if item.ordered { enum(start: item.start, ..entries) } else { list(marker: [#brand.markers.at(calc.rem(depth, brand.markers.len()))], ..entries) })
   } else if item.kind == "quote" {
     // `[quote]`: quiet by default; a kit sets it large, in its heading font, ruled down the left: a pull quote
     let q = style.quote
     block(
       breakable: false,  // a quote and who said it stay on one page
-      inset: (left: pt(space.pad)),
+      inset: (left: pt(space.pad) + side, right: side),
       stroke: if q.rule != none { (left: hairline(q.rule)) },
       text(
         font: brand.fonts.at(q.font),
@@ -274,9 +290,27 @@
   caption(f.caption, id: f.box)
 }))
 
+// The legend of an image's markers, under its caption: each marker's badge (as the image draws it) and its note.
+#let legend(items, id: none) = if items.len() > 0 {
+  let s = style.marker
+  let badge(label) = box(
+    width: pt(s.diameter * s.size), height: pt(s.diameter * s.size), radius: 50%, fill: rgb(s.fill),
+    align(center + horizon, text(size: pt(s.size), weight: s.weight, fill: rgb(s.text), label)),
+  )
+  block(above: pt(space.cell), located(id, "legend", grid(
+    columns: (auto, 1fr), column-gutter: pt(space.cell), row-gutter: pt(space.cell) / 2, align: horizon,
+    ..items.map(item => (badge(item.label), text(size: pt(style.text.caption_size), fill: rgb(style.text.color), item.note))).flatten(),
+  )))
+}
+
+// An image and its caption, the image `i.scale` of the place's width, centred (the layout scales one that misses a page's
+// foot: `[page] figure-shrink`); without a file, the caption alone: what the caption takes from an image's room.
 #let image-block(i) = marked(i.mark, whole({
-  located(i.box, "block", image(i.file, width: 100%, alt: i.alt))
+  if i.file == none { block(height: 0pt) } else {
+    align(center, located(i.box, "block", image(i.file, width: i.scale * 100%, alt: i.alt)))
+  }
   caption(i.caption, id: i.box)
+  legend(i.legend, id: i.box)
 }))
 
 // A display equation, centred, its number (`e.tag`, "(1)") at the right edge; kept whole. One wider than its column (with

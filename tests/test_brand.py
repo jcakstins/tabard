@@ -18,6 +18,7 @@ from hypothesis import assume, event, given
 from hypothesis import strategies as st
 from PIL import Image as PILImage
 
+import tabard as tb
 from tabard import Brand, BrandError, InvalidError
 from tabard.brand import ColorRole, Font, contrast
 from tabard.engine import measure, picture, typeset
@@ -162,13 +163,214 @@ def test_a_kit_whose_colours_miss_their_contrast_cannot_load(good, bad, pair, tm
     assert "below" in message
 
 
+# --- graphics ---------------------------------------------------------------------------------------------------------
+
+DARK_LINK = """
+[colors.light]
+primary = "#7B2D8E"
+border-strong = "#6B6B6B"
+
+[colors.dark]
+primary = "#A99DFF"
+border-strong = "{strong}"
+
+[diagram]
+link = "border-strong"
+"""
+
+# What a reader needs to follow the content reaches 3:1 (WCAG 1.4.11) on what it is drawn on: a kit that just passes,
+# one that just fails (ratios from the WebAIM checker: #949494 3.03:1 on white, #959595 2.99:1), and the failing line.
+GRAPHIC_PAIRS = {
+    "a series colour on the page": (
+        with_colors('series = ["#7B2D8E", "#949494"]'),
+        with_colors('series = ["#7B2D8E", "#959595"]'),
+        r"colors.light.series\[1\] #959595 on background #FFFFFF has contrast",
+    ),
+    "a diagram's link in the dark mode, the light mode holding": (
+        KIT.replace(KIT[KIT.index("[colors.light]") : KIT.index("[fonts]")], DARK_LINK.format(strong="#7B7B7B")),
+        KIT.replace(KIT[KIT.index("[colors.light]") : KIT.index("[fonts]")], DARK_LINK.format(strong="#2A2A2A")),
+        "diagram.link #2A2A2A on background #121212 has contrast .* in the dark mode, below 3:1",
+    ),
+    "a diagram's link on a box": (
+        with_colors('sunken = "#F2F2F2"', 'border-strong = "#8A8A8A"') + '\n[diagram]\nlink = "border-strong"\n',
+        with_colors('sunken = "#C2C2C2"', 'border-strong = "#8A8A8A"') + '\n[diagram]\nlink = "border-strong"\n',
+        "diagram.link #8A8A8A on box #C2C2C2 has contrast .* in the light mode, below 3:1",
+    ),
+    "a diagram's icon on its tile": (
+        with_table('[diagram]\nicon = "text-muted"\nicon-fill = "sunken"\n'),
+        with_table('[diagram]\nicon = "border"\nicon-fill = "sunken"\n'),
+        "diagram.icon #.* on icon-fill #.* has contrast .* in the light mode, below 3:1",
+    ),
+    "a diagram's highlight on the page": (
+        with_colors('secondary = "#8A8A8A"'),
+        with_colors('secondary = "#959595"'),
+        "diagram.highlight #959595 on background #FFFFFF has contrast",
+    ),
+    "the focus ring on the page": (
+        with_table('[diagram]\nfocus = "text"\n'),
+        with_table('[diagram]\nfocus = "sunken"\n'),
+        "diagram.focus #.* on background #FFFFFF has contrast .* in the light mode, below 3:1",
+    ),
+    "a chart's ramp reaches a colour that shows": (
+        with_table('[chart]\nramp-end = "primary"\n'),
+        with_table('[chart]\nramp-end = "sunken"\n'),
+        "chart.ramp-end #.* on background #FFFFFF has contrast .* in the light mode, below 3:1",
+    ),
+    "a marker's ring against its circle": (
+        with_table('[marker]\nring = "background"\n'),
+        with_table('[marker]\nring = "primary"\n'),
+        "marker.ring #7B2D8E on fill #7B2D8E has contrast 1.00:1 in the light mode, below 3:1",
+    ),
+}
+
+
+@pytest.mark.parametrize(("good", "bad", "pair"), GRAPHIC_PAIRS.values(), ids=GRAPHIC_PAIRS.keys())
+def test_a_kit_whose_graphics_miss_their_contrast_loads_and_reports_the_pair(good, bad, pair, tmp_path):
+    assert Brand.load(write_kit(tmp_path / "good", good)).lint() == []
+    problems = Brand.load(write_kit(tmp_path / "bad", bad)).lint()
+    assert any(re.search(pair, str(problem)) for problem in problems), problems
+
+
+# A kit that loaded when graphics were not checked (a series of three light colours on a pale grey, 2.56, 1.97 and
+# 2.45:1 on it, WebAIM): it still loads, and each colour is a problem wherever the kit's problems are reported.
+FAINT = with_colors('background = "#F3F4F7"', 'series = ["#1BAF7A", "#EDA100", "#E87BA4"]')
+FAINT_SERIES = [
+    r"colors\.light\.series\[0\] #1BAF7A on background #F3F4F7 has contrast 2\.56:1, below 3:1",
+    r"colors\.light\.series\[1\] #EDA100 on background #F3F4F7 has contrast 1\.97:1, below 3:1",
+    r"colors\.light\.series\[2\] #E87BA4 on background #F3F4F7 has contrast 2\.45:1, below 3:1",
+]
+
+
+def test_a_kit_with_faint_series_colours_loads_and_names_each_in_its_lint(tmp_path):
+    brand = Brand.load(write_kit(tmp_path, FAINT))
+    assert brand.color("series") == ("#1BAF7A", "#EDA100", "#E87BA4")
+    assert all(re.search(expected, str(found)) for expected, found in zip(FAINT_SERIES, brand.lint(), strict=True))
+    assert len(brand.lint()) == 3
+    assert brand.lint(mode="light") == brand.lint()
+
+
+def test_a_graphic_faint_in_one_mode_is_reported_for_that_mode_only(tmp_path):
+    toml = FAINT + '\n[colors.dark]\nprimary = "#A99DFF"\n'
+    brand = Brand.load(write_kit(tmp_path, toml))
+    assert len(brand.lint(mode="light")) == 3
+    assert brand.lint(mode="dark") == []
+    assert brand.lint() == brand.lint(mode="light")
+
+
+def test_a_kit_that_fails_in_text_and_in_graphics_refuses_for_the_text_alone(tmp_path):
+    toml = FAINT.replace("[colors.light]\n", '[colors.light]\ntext = "#999999"\n')
+    with pytest.raises(BrandError) as refusal:
+        Brand.load(write_kit(tmp_path, toml))
+    assert "colors.light.text #999999 on background" in str(refusal.value)
+    assert "series" not in str(refusal.value)
+
+
+def test_replacing_a_value_of_a_kit_keeps_what_its_lint_says_of_the_rest(tmp_path):
+    brand = Brand.load(write_kit(tmp_path, FAINT))
+    assert len(brand.replace({"table": {"stripes": False}}).lint()) == 3
+    assert brand.replace({"colors": {"light": {"series": ["#000000", "#7B2D8E"]}}}).lint() == []
+
+
+def make_report(brand):
+    report = tb.Report("Faint", brand=brand, plain=False)
+    report.add("A paragraph.")
+    return report
+
+
+def make_deck(brand):
+    deck = tb.Deck("Faint", brand=brand)
+    deck.slide("First", "A paragraph.")
+    deck.slide("Second", "Another.")
+    return deck
+
+
+def make_document(brand):
+    cards = tb.Document("Faint", brand=brand, format="business-card")
+    cards.page(layout="card-front", name="Ana Berg")
+    cards.page(layout="card-front", name="Bo Dahl")
+    return cards
+
+
+@pytest.mark.parametrize("make", [make_report, make_deck, make_document], ids=["report", "deck", "document"])
+def test_a_document_in_a_kit_with_faint_graphics_returns_each_problem_once_from_lint_and_save(make, tmp_path):
+    brand = Brand.load(write_kit(tmp_path / "kit", FAINT))
+    document = make(brand)
+    for found in (document.lint(), document.save(tmp_path / "out.pdf")):
+        assert [str(problem) for problem in found] == [str(problem) for problem in brand.lint()]
+        assert all(re.search(expected, str(one)) for expected, one in zip(FAINT_SERIES, found, strict=True))
+    assert (tmp_path / "out.pdf").is_file()
+
+
+def art(kind: str, opacity: float, limit: str = "", color: str = "border-strong") -> str:
+    """The kit's tabard.toml, its diagram links `border-strong` (#8A8A8A, 3.45:1 on white, WebAIM) and its text near
+    black, with a rectangle of `color` over the whole of its `kind` (page or slide) art, at `opacity`, and `limit` in
+    its `[art]`: a ground under what a page or a slide holds."""
+    piece = f'[[art.{kind}]]\nshape = "rect"\ncolor = "{color}"\nbox = [0, 0, 1, 1]\nopacity = {opacity}\n'
+    colors = with_colors('text = "#000000"', 'text-muted = "#222222"', 'border-strong = "#8A8A8A"')
+    return f'{colors}\n[diagram]\nlink = "border-strong"\n\n[art]\n{limit}\n{piece}'
+
+
+# Art under content is a ground its text and graphics are seen on (a page's at its own opacity, a slide's up to the
+# kit's `[art] under-content`, the most it lets lie under a slide's content): faint, the kit's styles keep their
+# contrast on it; strong, the diagram's links (3:1, #8A8A8A) do not, and the near-black text still does.
+ART_GROUNDS = {
+    "a page's art under the content": (
+        art("page", 0.1),
+        art("page", 0.8),
+        r"art\.page\[0\] border-strong at 0\.8 over background #FFFFFF leaves diagram\.link #8A8A8A at contrast",
+    ),
+    "a slide's art, as strong as the kit lets it be under content": (
+        art("slide", 0.1, "under-content = 0.1"),
+        art("slide", 0.8, "under-content = 0.8"),
+        r"art\.slide\[0\] border-strong at 0\.8 over background #FFFFFF leaves diagram\.link #8A8A8A at contrast",
+    ),
+    "a slide's art the kit keeps from lying under content": (
+        art("slide", 0.8, "under-content = 0"),
+        art("slide", 0.8, "under-content = 0.8"),
+        r"art\.slide\[0\] border-strong at 0\.8 over background #FFFFFF leaves diagram\.link",
+    ),
+}
+
+
+@pytest.mark.parametrize(("good", "bad", "pair"), ART_GROUNDS.values(), ids=ART_GROUNDS.keys())
+def test_a_kit_whose_art_under_content_changes_the_contrast_of_its_styles_loads_and_reports_it(
+    good, bad, pair, tmp_path
+):
+    assert Brand.load(write_kit(tmp_path / "good", good)).lint() == []
+    problems = Brand.load(write_kit(tmp_path / "bad", bad)).lint()
+    assert any(re.search(pair, str(problem)) for problem in problems), problems
+
+
+def test_a_kit_whose_art_under_content_leaves_its_text_unreadable_cannot_load(tmp_path):
+    with pytest.raises(BrandError, match=r"art\.page\[0\] text at 0\.8 over background #FFFFFF leaves text\.color"):
+        Brand.load(write_kit(tmp_path, art("page", 0.8, color="text")))
+
+
+# Graphics the standard does not ask for: no ring is drawn, a control that does nothing (WCAG 1.4.11 leaves inactive
+# components out), a ramp's smallest value, a node's outline and a chart's axis and grid beside the text and the
+# values that say what they hold.
+EXEMPT = {
+    "a marker without a ring": '[marker]\nring = "none"\n',
+    "a control that does nothing": '[diagram]\ncontrol-off = "background"\n',
+    "the smallest value of a ramp": '[chart]\nramp-start = "background"\n',
+    "the outlines of a node and a box": '[diagram]\nnode-border = "background"\nbox-border = "background"\n',
+    "a chart's axis and grid": '[chart]\naxis = "background"\ngrid = "background"\n',
+}
+
+
+@pytest.mark.parametrize("table", EXEMPT.values(), ids=EXEMPT.keys())
+def test_a_graphic_the_standard_leaves_out_is_not_held_to_3_to_1(table, tmp_path):
+    Brand.load(write_kit(tmp_path, with_table(table)))
+
+
 # --- series -----------------------------------------------------------------------------------------------------------
 
-# CIE76 distances (colour-science): #777777-#ABABAB 19.95, #777777-#ACACAC 20.32, #FF0000-#0000FF 176.3
+# CIE76 distances (colour-science): #777777-#474747 19.87, #777777-#464646 20.31, #FF0000-#0000FF 176.3 (each colour
+# holds 3:1 on the white paper)
 SERIES = {
-    "two greys just far enough apart": (["#777777", "#ACACAC"], None),
-    "two greys just too close": (["#777777", "#ABABAB"], "#777777 and #ABABAB"),
-    "the close pair is found among others": (["#777777", "#FF0000", "#ABABAB"], "#777777 and #ABABAB"),
+    "two greys just far enough apart": (["#777777", "#464646"], None),
+    "two greys just too close": (["#777777", "#474747"], "#777777 and #474747"),
+    "the close pair is found among others": (["#777777", "#FF0000", "#474747"], "#777777 and #474747"),
     "red and blue": (["#FF0000", "#0000FF"], None),
 }
 
@@ -219,6 +421,11 @@ BROKEN = {
     "a style key names the closest": (with_table('[table]\nheadr = "primary"\n'), {}, "table key 'headr' .*'header'"),
     "a style section names the closest": (with_table('[tabel]\nheader = "primary"\n'), {}, "did you mean 'table'"),
     "a safe edge is millimetres, 0 or more": (with_table("[print]\ntrim = -1\n"), {}, "print.trim -1 must be a"),
+    "a citation form names a form": (
+        with_table('[citations]\nform = "raised"\n'),
+        {},
+        "citations.form 'raised' .*'superscript'",
+    ),
     "a print edge is a number": (with_table('[print]\noffice = "5 mm"\n'), {}, "print.office '5 mm'"),
     "the guide names a role": (with_table('[print]\nguide = "negativ"\n'), {}, "print.guide 'negativ' .*'negative'"),
     "a print minimum is points, 0 or more": (with_table("[print]\nminimum = -1\n"), {}, "print.minimum -1 must be a"),
@@ -258,6 +465,21 @@ BROKEN = {
         {},
         "diagram.link-label #.* on live-ground #.* has contrast",
     ),
+    "a marker's label reads on its circle": (
+        with_table('[marker]\ntext = "primary"\n'),
+        {},
+        "marker.text #.* on fill #7B2D8E has contrast",
+    ),
+    "a marker's circle has a width": (
+        with_table("[marker]\ndiameter = -1\n"),
+        {},
+        "marker.diameter -1 must be a number",
+    ),
+    "a marker's ring is a colour role or none": (
+        with_table('[marker]\nring = "mauve"\n'),
+        {},
+        "marker.ring 'mauve' is not",
+    ),
     "a chart's labels read on the page": (
         with_table('[chart]\nlabel = "border"\n'),
         {},
@@ -269,6 +491,63 @@ BROKEN = {
         "derive.background-light 'white' is not a colour",
     ),
     "a font file must exist": (KIT.replace("fonts/Mono.ttf", "fonts/Missing.ttf"), {}, "no file 'fonts/Missing.ttf'"),
+    "a style's role is a name, not a list: the layouts read after it see no list": (
+        with_table("[running]\ntext = []\n"),
+        {},
+        r"running.text \[\] is not one of",
+    ),
+    "a table header nests at most 32 levels, however the parser would fare": (
+        "[" + ".".join(["a"] * 40) + "]\n" + KIT,
+        {},
+        "not valid TOML: tables and keys nest at most 32 levels",
+    ),
+    "a TOML key of a thousand parts is the same refusal on every Python": (
+        "[" + ".".join(["a"] * 1200) + "]\n" + KIT,
+        {},
+        "not valid TOML: tables and keys nest at most 32 levels",
+    ),
+    "inline tables nest at most 32 levels": (
+        KIT + "\nx = " + "{a = " * 40 + "1" + "}" * 40 + "\n",
+        {},
+        "not valid TOML: tables and keys nest at most 32 levels",
+    ),
+    "inline tables too deep for the parser's stack are the same refusal": (
+        KIT + "\nx = " + "{a = " * 5000 + "1" + "}" * 5000 + "\n",
+        {},
+        "not valid TOML: tables and keys nest at most 32 levels",
+    ),
+    "a number is finite": (with_table("[text]\nline-spacing = nan\n"), {}, r"text.line-spacing nan must be a number"),
+    "a type step too large for a size is a problem, not an OverflowError": (
+        with_table("[type.steps]\nheading = 1e308\n"),
+        {},
+        r"type.steps.heading .* larger than",
+    ),
+    "a type size above the limit is a problem": (
+        with_table("[type.page]\nbase = 1e300\n"),
+        {},
+        r"type.page.base 1e\+300 must be a number .*at most",
+    ),
+    "the type table is a table": ('type = "0"\n' + KIT, {}, r"type must be a table, not '0'"),
+    "a font name too long for the system is refused, not an OSError": (
+        KIT.replace("fonts/Mono.ttf", "fonts/" + "a" * 300 + ".ttf"),
+        {},
+        "fonts.mono 'fonts/a+.ttf' is not a path this system can look up",
+    ),
+    "a font name with a NUL is refused, not a ValueError": (
+        KIT.replace("fonts/Mono.ttf", "fonts/M\\u0000.ttf"),
+        {},
+        "fonts.mono 'fonts/M.x00.ttf' is not a path this system can look up",
+    ),
+    "a layout folder too long for the system is refused": (
+        with_table('[layout]\npaths = ["' + "a" * 300 + '"]\n'),
+        {},
+        "layout.paths 'a+' is not a path this system can look up",
+    ),
+    "a layout folder of an unknown user's home is refused": (
+        with_table('[layout]\npaths = ["~no-such-user-here/designs"]\n'),
+        {},
+        "layout.paths '~no-such-user-here/designs' is not a path this system can look up",
+    ),
     "a font is a ttf or otf file": (KIT.replace("fonts/Mono.ttf", "logos/mark.svg"), {}, "not a .ttf or .otf file"),
     "a font file holds a font": (
         KIT.replace("fonts/Mono.ttf", "fonts/Broken.ttf"),
@@ -284,6 +563,11 @@ BROKEN = {
         KIT.replace('body = "fonts/Sans.ttf"', 'body = "fonts/Sans.ttf"\nmath = "fonts/Mono.ttf"'),
         {},
         "fonts.math: fonts/Mono.ttf has no OpenType MATH table",
+    ),
+    "a shared font is one tabard ships": (
+        KIT.replace("fonts/Mono.ttf", "tabard:STIXTwoMaths-Regular.otf"),
+        {},
+        "fonts.mono font of tabard's own 'STIXTwoMaths-Regular.otf' is not one of .*did you mean 'STIXTwoMath",
     ),
     "a path may not leave the kit": (KIT.replace("fonts/Mono.ttf", "../Mono.ttf"), {}, "is outside the kit"),
     "a path is relative": (KIT.replace("fonts/Mono.ttf", "/fonts/Mono.ttf"), {}, "is outside the kit"),
@@ -364,6 +648,16 @@ BROKEN = {
         with_table("[page]\ngutter = -1\n"),
         {},
         "page.gutter -1 must be a number of at least 0",
+    ),
+    "a measure is a number of characters": (
+        with_table('[page]\nmeasure = "wide"\n'),
+        {},
+        "page.measure 'wide' must be a number of at least 20",
+    ),
+    "a measure is not narrower than a column of print": (
+        with_table("[page]\nmeasure = 10\n"),
+        {},
+        "page.measure 10 must be a number of at least 20",
     ),
     "a paper names the closest": (
         with_table('[page]\npaper = "a-4"\n'),
@@ -472,6 +766,21 @@ BROKEN = {
         {},
         r"cover.background is the paper's colour in the light mode, so a report's title band would not show",
     ),
+    "a cover ground that is written out is a colour": (
+        with_table('[cover]\nbackground = "#0B132"\n'),
+        {},
+        r"cover.background '#0B132' is not a colour; write it as '#RRGGBB'",
+    ),
+    "a cover colour that is not written out is a role": (
+        with_table('[cover]\ntitle = "prmary"\n'),
+        {},
+        r"cover.title 'prmary' is not one of .*did you mean 'primary'",
+    ),
+    "a cover's text reads on a ground written out": (
+        with_table('[cover]\nbackground = "#0B1320"\ntitle = "#FFFFFF"\ntext = "#101010"\n'),
+        {},
+        r"cover.text #101010 on background #0B1320 has contrast 1.\d\d:1 in the light mode, below",
+    ),
     "the plain look sets no title colours": (
         with_table('[plain.cover]\nbackground = "background"\n'),
         {},
@@ -515,6 +824,13 @@ def test_type_and_space_a_kit_leaves_out_come_from_the_built_in_theme(tmp_path):
         for name in ("margin", "gap", "section", "pad", "cell", "radius", "rule", "logo"):
             assert brand.space(name, medium) == THEME.space(name, medium)
     assert brand.page == THEME.page
+
+
+def test_a_kit_sets_how_citation_numbers_look_and_the_theme_leaves_each_styles_own(tmp_path):
+    assert THEME.citations.form == "style"
+    brand = Brand.load(write_kit(tmp_path, with_table('[citations]\nform = "superscript"\n')))
+    assert brand.citations.form == "superscript"
+    assert brand.plain.citations.form == "superscript"
 
 
 def test_the_safe_edges_a_kit_gives_are_kept_and_the_rest_come_from_the_built_in_theme(tmp_path):
@@ -580,6 +896,20 @@ def test_a_size_may_name_a_heading_level(tmp_path):
     cover = brand.style("cover")
     # h1 is the top heading level, 12 x 1.5 x 1.5; h2 one step smaller
     assert (cover.title_size, cover.subtitle_size, brand.size("h3", "page")) == (27.0, 18.0, 12.0)
+
+
+def test_a_cover_written_in_colours_is_the_same_in_both_modes(tmp_path):
+    cover = '\n[cover]\nbackground = "#0b1320"\ntitle = "#FFFFFF"\ntext = "#EEEEEE"\n'
+    brand = Brand.load(write_kit(tmp_path, with_colors('primary = "#E0E8F0"', mode="dark") + cover))
+    shown = [brand.style("cover", mode) for mode in ("light", "dark")]
+    assert [(one.background, one.title, one.text) for one in shown] == [("#0B1320", "#FFFFFF", "#EEEEEE")] * 2
+
+
+def test_a_cover_ground_written_out_leaves_the_roles_text_unread_in_the_mode_it_does_not_fit(tmp_path):
+    cover = '\n[cover]\nbackground = "#0B1320"\n'  # title and text stay on-primary: dark in the dark mode
+    toml = with_colors('primary = "#E0E8F0"', mode="dark") + cover
+    with pytest.raises(BrandError, match=r"cover.title #\w{6} on background #0B1320 has contrast .* in the dark mode"):
+        Brand.load(write_kit(tmp_path, toml))
 
 
 # --- modes ------------------------------------------------------------------------------------------------------------
@@ -689,14 +1019,14 @@ def test_derived_status_colours_read_as_green_amber_blue_and_red(tmp_path):
 
 def test_the_text_on_the_primary_is_white_on_a_dark_one_and_black_on_a_light_one(tmp_path):
     dark = Brand.load(write_kit(tmp_path / "dark"))
-    light = Brand.load(write_kit(tmp_path / "light", KIT.replace("#7B2D8E", "#F5D547")))
+    light = Brand.load(write_kit(tmp_path / "light", KIT.replace("#7B2D8E", "#CC5500")))
     assert (dark.color("on-primary"), light.color("on-primary")) == ("#FFFFFF", "#000000")
 
 
 def test_on_a_dark_page_derived_data_and_status_colours_are_lighter(tmp_path):
     light = Brand.load(write_kit(tmp_path / "light"))
     dark = Brand.load(
-        write_kit(tmp_path / "dark", KIT.replace('primary = "#7B2D8E"', 'primary = "#7B2D8E"\nbackground = "#121212"'))
+        write_kit(tmp_path / "dark", KIT.replace('primary = "#7B2D8E"', 'primary = "#9B59B6"\nbackground = "#121212"'))
     )
     pairs = [(dark.color(role), light.color(role)) for role in ("positive", "caution", "info", "negative")]
     pairs += list(zip(dark.color("series")[1:], light.color("series")[1:], strict=True))
@@ -717,7 +1047,8 @@ GROUNDS: list[ColorRole] = [
 
 
 def readable(brand: Brand, mode: str = "light") -> bool:
-    """Every text role reaches 4.5:1 on every ground, the text on the primary too, and status colours 3:1."""
+    """Every text role reaches 4.5:1 on every ground, the text on the primary too, and status colours 3:1 on the
+    background (a kit that fails one does not load; its graphics below 3:1 are in `lint`)."""
     statuses: list[ColorRole] = ["positive", "caution", "info", "negative"]
     pairs: list[tuple[ColorRole, ColorRole, float]] = [
         *((text, ground, 4.5) for text in ("text", "text-muted") for ground in GROUNDS),
@@ -730,18 +1061,38 @@ def readable(brand: Brand, mode: str = "light") -> bool:
 @given(primary=HEX, background=st.none() | HEX, mode=st.sampled_from(["light", "dark"]))
 def test_any_primary_on_any_background_gives_a_readable_kit(primary, background, mode):
     """Black or white text reaches 4.5:1 on any background, so a kit giving only these two always loads (but a
-    primary that is the paper's colour: the report's band, in the brand colour, would not show)."""
+    primary that is the paper's colour: the report's band, in the brand colour, would not show; a mid-tone paper may
+    leave no room for five series colours that are told apart and 3:1 on it: the refusal says so). A primary too
+    close to the paper to be seen where it is drawn (an icon, a ring, a first series colour) loads, and `lint` names
+    each of those graphics, and only those."""
     lines = [f'primary = "{primary}"'] + ([f'background = "{background}"'] if background else [])
     toml = with_colors(*lines, mode="dark") if mode == "dark" else KIT.replace('primary = "#7B2D8E"', "\n".join(lines))
     with tempfile.TemporaryDirectory() as folder:
         # the paper is the given background, else what the kit derives: ask a kit of the same background
-        paper = background or Brand.load(write_kit(Path(folder) / "paper", toml.replace(primary, "#7B2D8E"))).color(
+        stand_in = "#C9B6FF" if mode == "dark" else "#7B2D8E"  # a primary every derived colour holds
+        paper = background or Brand.load(write_kit(Path(folder) / "paper", toml.replace(primary, stand_in))).color(
             "background", mode
         )
         assume(primary.casefold() not in (paper.casefold(), "#ffffff"))  # white: the plain look's paper
-        brand = Brand.load(write_kit(Path(folder), toml))
+        refusal = ""
+        try:
+            brand = Brand.load(write_kit(Path(folder), toml))
+        except BrandError as error:
+            refusal = str(error)
+    if refusal:
+        event("refused")
+        problems = refusal.split("\n")[1:] if "problems:" in refusal else [refusal]
+        alike = (
+            r"colors\.\w+\.series #\w{6} and #\w{6} are too alike .* \(derived, each held at 3:1 on that background\)"
+        )
+        assert all(re.search(alike, problem) for problem in problems), refusal
+        assert background, refusal  # the built-in papers leave room for a palette
+        return
+    event("loaded")
     assert readable(brand, mode)
     assert len(brand.color("series", mode)) == 5
+    faint = brand.lint(mode=mode)  # each names the primary: the graphic itself, or the circle it is a ring on
+    assert all(primary.casefold() in problem.why.casefold() for problem in faint), faint
 
 
 @given(
@@ -750,7 +1101,9 @@ def test_any_primary_on_any_background_gives_a_readable_kit(primary, background,
 )
 def test_any_colours_give_a_readable_kit_or_name_a_pair_the_kit_gave(primary, others):
     """A refusal always names a failing pair that holds a colour the kit gave; the pairs derived from it (a muted text
-    on a tint of a background that is the text's own colour) fail with it."""
+    on a tint of a background that is the text's own colour) fail with it. A graphic (an icon, a link, the first series
+    colour) too faint on its ground does not refuse: `lint` names it, and no derived series colour but the primary is
+    among them."""
     toml = with_colors(*(f'{role} = "{value}"' for role, value in others.items())).replace("#7B2D8E", primary)
     brand: Brand | None = None
     refusal = ""
@@ -762,14 +1115,20 @@ def test_any_colours_give_a_readable_kit_or_name_a_pair_the_kit_gave(primary, ot
     if brand is not None:
         event("loaded")
         assert readable(brand)
+        assert not re.search(
+            r"series\[[1-9]\] #\w{6} on background #\w{6} has contrast.*\(derived\)", str(brand.lint())
+        )
     else:
         event("refused")
         pairs = re.findall(r"colors\.light\.([\w-]+) #\w{6} on ([\w-]+) ", refusal)
         if "cover.background is the paper's colour" in refusal:  # the band is the primary: the kit made it the paper's
             assert primary == others.get("background", primary), refusal  # given, else derived from the primary
             return
-        assert pairs, refusal
-        assert any(set(pair) & set(others) for pair in pairs), refusal
+        alike = (
+            "background" in others and "(derived, each held at 3:1 on that background)" in refusal
+        )  # a mid-tone paper
+        assert pairs or alike, refusal
+        assert any(set(pair) & set(others) for pair in pairs) or alike, refusal
 
 
 def test_loading_a_kit_twice_gives_equal_brands(tmp_path):
@@ -1040,6 +1399,73 @@ def test_a_logos_text_must_fit_inside_its_viewbox(anchor, slack, fits, tmp_path)
     assert "logos/mark.svg" in message
     assert "'Harbour'" in message
     assert "viewBox" in message
+
+
+LOOKS = {
+    "a style attribute": lambda family: (
+        f"<text x='0' y='22' style='font-size:20px' font-family=\"{family}\">Harbour</text>"
+    ),
+    "a rule by element": lambda family: (
+        f"<style>text{{font-size:20px}}</style><text x='0' y='22' font-family=\"{family}\">Harbour</text>"
+    ),
+    "a rule by class": lambda family: (
+        f"<style>.big{{font-size:20px}}</style><text class='big' x='0' y='22' font-family=\"{family}\">Harbour</text>"
+    ),
+    "a size inherited from a group": lambda family: (
+        f"<g font-size='20'><text x='0' y='22' font-family=\"{family}\">Harbour</text></g>"
+    ),
+    "a family from a rule": lambda family: (
+        f"<style>text{{font-family:'{family}'}}</style><text x='0' y='22' font-size='20'>Harbour</text>"
+    ),
+    "a family inherited from a group": lambda family: (
+        f"<g font-family=\"{family}\"><text x='0' y='22' font-size='20'>Harbour</text></g>"
+    ),
+    "a group's scale": lambda family: (
+        f"<g transform='scale(2)'><text x='0' y='11' font-size='10' font-family=\"{family}\">Harbour</text></g>"
+    ),
+    "spans": lambda family: (
+        f"<text x='0' y='22' font-size='20' font-family=\"{family}\"><tspan>Har</tspan><tspan>bour</tspan></text>"
+    ),
+}
+
+
+@pytest.mark.parametrize("look", LOOKS)
+@pytest.mark.parametrize(("slack", "fits"), [(-5, False), (2, True)], ids=["runs past the viewBox", "fits it"])
+def test_a_logos_text_is_measured_as_it_is_drawn_whatever_gives_its_size_and_family(look, slack, fits, tmp_path):
+    """A text sized and set in a family by CSS, inheritance or a transform, not only by its own attributes, is cut by
+    the viewBox when its drawn width passes it: the kit font's width of "Harbour" at 20 units is the box."""
+    probe = Brand.load(write_kit(tmp_path / "probe"))
+    family = probe.font("body").family
+    [(needs, _)] = measure([("Harbour", family, 20.0, 400)], probe.font_files)
+    svg = f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {needs + slack} 30">{LOOKS[look](family)}</svg>'
+    folder = write_kit(tmp_path / "kit", **{"logos/mark.svg": svg})
+    if fits:
+        Brand.load(folder)
+        return
+    with pytest.raises(BrandError, match="runs past the viewBox") as failure:
+        Brand.load(folder)
+    assert "'Harbour'" in str(failure.value)
+
+
+@pytest.mark.parametrize(
+    ("text", "named"),
+    [
+        pytest.param("<style>text{font-family:'Saira Condensed'}</style><text>Harbour</text>", True, id="a rule"),
+        pytest.param("<g style='font-family:Saira Condensed'><text>Harbour</text></g>", True, id="a group's style"),
+        pytest.param(
+            "<rect width='4' height='4' font-family='Saira Condensed'/><text>Harbour</text>", False, id="a shape"
+        ),
+    ],
+)
+def test_a_logos_text_family_is_the_one_it_is_drawn_in(text, named, tmp_path):
+    """A family a rule or a group gives a text is the text's; one set on an element that draws no text is nothing."""
+    svg = f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 30">{text}</svg>'
+    folder = write_kit(tmp_path, **{"logos/mark.svg": svg})
+    if not named:
+        Brand.load(folder)
+        return
+    with pytest.raises(BrandError, match="'Saira Condensed'"):
+        Brand.load(folder)
 
 
 @pytest.mark.parametrize("family", ["Saira Condensed", "'Saira Condensed', Arial, sans-serif"])
@@ -1316,6 +1742,14 @@ def test_a_kit_without_logos_has_none_to_save(tmp_path):
     folder = write_kit(tmp_path / "kit", KIT.replace('[logos]\nmark = { on-light = "logos/mark.svg" }\n', ""))
     with pytest.raises(InvalidError, match="has no logos"):
         Brand.load(folder).save_logos(tmp_path / "out")
+
+
+def test_a_kit_names_the_math_font_tabard_ships_without_a_copy_of_it(tmp_path):
+    kit = KIT.replace('body = "fonts/Sans.ttf"', 'body = "fonts/Sans.ttf"\nmath = "tabard:STIXTwoMath-Regular.otf"')
+    folder = write_kit(tmp_path / "kit", kit)
+    brand = Brand.load(folder)
+    assert brand.font("math") == THEME.font("math")
+    assert not list(folder.rglob("STIXTwo*"))
 
 
 def test_a_kit_without_a_math_table_uses_the_built_in_math_font(tmp_path):

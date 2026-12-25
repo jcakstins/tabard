@@ -22,6 +22,12 @@ body {
   padding-inline: calc(var(--space-margin) * var(--rem));
 }
 
+/* Running text, the measure's width in the reader's text size: the blocks (figures, tables, tiles) keep the page's. */
+[data-prose] {
+  max-width: calc(var(--prose) * var(--rem));
+  margin-inline: auto;
+}
+
 main { padding-block: calc(var(--space-section) * var(--rem)) calc(var(--space-margin) * var(--rem)); }
 
 /* One rhythm: the gap between blocks and paragraphs, the section's space above a heading. */
@@ -91,6 +97,10 @@ body { position: relative; }
   background-size: 100% auto;
   background-repeat: repeat-y;
 }
+/* A page layout's own art (`once`, `_layout_art`): the paper's shape once, from the top, at the page's width, its pieces
+   in their boxes. A band under areas is the `.band` around them instead. */
+.art.once { bottom: auto; }
+.art.once > div { position: absolute; background-size: 100% 100%; }
 .title-block[data-title="cover"] { position: relative; z-index: 0; }
 .title-block > .art { background-size: cover; background-repeat: no-repeat; background-position: bottom; }
 
@@ -141,6 +151,16 @@ blockquote {
   font-weight: var(--quote-weight);
   color: var(--quote-color);
 }
+/* the reference list (`[references]`): its size; the number in its colour. A numbered entry sets `--hang` itself: the width
+   of its list's widest number, its text starting there and its later lines too; an entry with no number hangs its later
+   lines by `--entry-hang`, when the kit says hanging */
+p.entry {
+  --hang: calc(var(--references-hanging) * var(--entry-hang) * 1em);
+  font-size: calc(var(--references-size) * var(--rem));
+  padding-inline-start: var(--hang);
+  text-indent: calc(-1 * var(--hang));
+}
+.entry-number { color: var(--references-number); display: inline-block; width: var(--hang); text-indent: 0; }
 hr { border: 0; border-top: calc(var(--space-rule) * var(--rem)) solid var(--text-rule); }
 code { font-family: var(--font-mono); font-size: calc(var(--code-size) * var(--rem)); color: var(--code-color); }
 pre {
@@ -229,6 +249,25 @@ div[data-live] {
 }
 figure { margin: 0; }
 .drawing, figure img { display: block; width: 100%; height: auto; }
+/* An image's legend (blocks.marker): each marker's badge, as the image draws it, and its note. */
+.legend { list-style: none; margin: calc(var(--space-cell) * var(--rem)) 0 0; padding: 0; color: var(--text-color); }
+.legend li { display: flex; align-items: center; gap: calc(var(--space-cell) * var(--rem)); }
+.legend li > * { margin: 0; }
+.legend li + li { margin-top: calc(var(--space-cell) * var(--rem) / 2); }
+.legend .badge {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  width: calc(var(--marker-diameter) * var(--marker-size) * var(--rem));
+  height: calc(var(--marker-diameter) * var(--marker-size) * var(--rem));
+  border-radius: 50%;
+  background: var(--marker-fill);
+  color: var(--marker-text);
+  font-size: calc(var(--marker-size) * var(--rem));
+  font-weight: var(--marker-weight);
+}
 
 /* --- the light and dark switch --- */
 .mode-switch {

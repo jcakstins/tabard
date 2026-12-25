@@ -9,15 +9,19 @@ from dataclasses import dataclass
 
 __all__ = [
     "BELOW_MINIMUM",
+    "CROWDED",
     "CUT_OFF",
     "EDGE",
+    "FAINT_GRAPHIC",
     "FALLBACK",
+    "FOREIGN_FONT",
     "GAP",
     "INLINE_MATHS",
     "LABEL_ON_LABEL",
     "LABEL_ON_NODE",
     "LINE_ON_TEXT",
     "NO_MASTER_LOGO",
+    "OFF_IMAGE",
     "TEXT_ON_EDGE",
     "TEXT_ON_TEXT",
     "TOO_TALL",
@@ -35,18 +39,37 @@ UNCOVERED = "characters the brand's fonts lack"
 """What a document or a figure says of text holding characters no font of the brand draws: each shows as an empty
 box, as no other font stands in."""
 
-GAP = "part of a page left empty"
-"""What a report says of a page whose figure moved whole to the next page and left more than `[page] empty` of it
-empty: a figure is drawn shorter to stay only while its text keeps the minimum size (`[page] figure-shrink`)."""
+OFF_IMAGE = "a marker outside the part of its image that shows"
+"""What a document says of an image area (a slide's, a page's) that covers its box and cuts off the place of a marker or
+its target."""
 
-TOO_TALL = "block across the columns taller than a page"
-"""What a report in columns says of a figure, image, table or equation made `wide` that is taller than a page: it
-floats to the top or foot of a page and cannot run on to the next, so it would be cut."""
+CROWDED = "markers too close to keep apart"
+"""What a document says of an image whose markers, drawn at the smallest size their label may have (the brand's
+`minimum` type size), still overlap: each pair is named."""
+
+GAP = "part of a page left empty"
+"""What a report says of a page whose figure or image moved whole to the next page and left more than `[page] empty` of
+it empty: one is drawn shorter to stay only while its text keeps the minimum size (`[page] figure-shrink`)."""
+
+TOO_TALL = "float taller than a page"
+"""What a report says of a figure placed as a float (`place` other than `here`), or in columns of a figure, image, table
+or equation made `wide`, that is taller than a page: it floats to the top or foot of a page and cannot run on to the
+next, so it would be cut."""
+
+FAINT_GRAPHIC = "a graphic below 3:1 contrast"
+"""What a document says of the brand's kit when a graphic a reader needs to follow a drawing (a series colour, a
+diagram's link, icon, highlight or focus ring, a chart ramp's strongest colour, a marker's ring) falls below 3:1 on its
+ground (WCAG 2.x success criterion 1.4.11), in the mode drawn: the kit loads, as faint graphics degrade a drawing but
+leave its text readable. `Brand.lint` and `tabard brand check` name it too."""
 
 FALLBACK = "a drawing's text set whole in another font"
 """What a Mermaid drawing says of a text holding characters its font lacks and another of the brand's fonts has: in
 a PDF and a PNG the whole text is set in that font, as usvg, which draws a drawing there, falls back for a text, not a
 character."""
+
+FOREIGN_FONT = "text in a font the brand does not have"
+"""What a figure or an SVG image says of text set in a family none of the brand's fonts is: a PDF draws it in a fallback
+font, and a browser in the reader's."""
 
 BELOW_MINIMUM = "text set below the minimum size"
 """What a figure says when it cannot fit its place with its text at the brand's minimum size: a deck then gives a
