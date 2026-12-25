@@ -1303,3 +1303,52 @@ text: a screen has no page foot, and Word places its own.
   kit loader to a file that must exist there; any kit may use it, which gives a user kit tabard's math font without a copy.
   The alternative, one built-in kit naming a file in another kit's folder, makes the theme depend on a kit that is not the
   theme. The duplicate check stays check-wheel-contents's.
+
+
+## Fuzzing: Hypothesis for the public API, cargo-fuzz for the Rust readers (2026-12-25)
+
+OpenSSF's `dynamic_analysis` criterion asks that the inputs a program reads are run against it with random and
+malformed data. tabard's inputs enter at two layers, so it uses the standard tool of each.
+
+- **Hypothesis** (`tests/test_fuzz.py`, marker `fuzz`) for what Python reads and for end-to-end behaviour: a brand kit
+  (`tabard.toml` and its assets), Mermaid source, Markdown going into a report, an SVG picture saved as PDF and HTML.
+  A property over the public API finds a fault that is in no one function: a kit that loads and then breaks the layout
+  reader, an SVG the core accepts and the HTML writer cannot nest. It is a dev dependency already.
+- **cargo-fuzz** (`crates/core/fuzz`, libFuzzer) for the core's readers of bytes: Markdown, fonts, a bibliography, a
+  citation style, an SVG, an equation, a PDF. Coverage guidance reaches the input a generator does not (a font table, a
+  quick-xml state), and it runs the optimised build the wheels ship.
+- The seeds (`crates/core/fuzz/seeds`) are one set of valid inputs for both. A fuzzer writes what it finds to its first
+  corpus folder, so the workflow gives it `fuzz/corpus/<target>` before the seeds.
+- One property for both: the call returns, or raises a `TabardError` that is not an `InternalError`. A dependency's
+  traceback, a panic that reaches Python (`InternalError`), a hang and unbounded memory are findings. `poe test` runs the
+  Hypothesis tests with a fixed seed (about half a minute); the weekly workflow runs 20 times the examples with a new
+  seed and every cargo-fuzz target, under a memory cap and a deadline, and reports without gating (a finding is fixed
+  forward, like any failure on a platform that blocks nothing).
+- Fuzz tests are one file, as an exception to "a test file only for a new module": the concern is one, dynamic
+  analysis, with one set of generators. A finding's regression test goes in its module's file.
+
+What the first runs found, each fixed where the invalid state is made:
+
+| Input | Fault | Fix |
+|---|---|---|
+| bibliography | `@string{a = a # {x}}`, or a chain of 100 000 strings: stack overflow, the process killed; doubling strings and a large expansion: no end, gigabytes | `MAX_STRING_DEPTH` and `MAX_CITATION_BYTES` checked on the raw entries before biblatex resolves them |
+| bibliography | `crossref` or `xdata` naming its own entry, two entries naming each other, or a chain of fifty thousand: stack overflow in biblatex, the process killed; links that fan out double the steps at each level | the links of the raw entries are checked first: no cycle, at most 32 deep, at most 1000 resolutions for one entry |
+| citation style | a DOCTYPE inside an element: `unreachable!` in the XML reader inside hayagriva, an `InternalError` | the guard that already refuses crowded tags refuses a DOCTYPE (a CSL file has none) |
+| SVG | nested a thousand deep: `RecursionError` in the HTML writer | `MAX_SVG_DEPTH` checked before the SVG is parsed |
+| SVG | a filter chaining a hundred primitives: 1.3 GB in a PDF, a few hundred fill the machine | `MAX_FILTER_PRIMITIVES` checked before the SVG is parsed |
+| SVG | a blur on 317 rectangles: 88 s to draw a PDF, the filter applied by attribute or style sheet | `MAX_FILTER_RUNS`: the primitives of every filter, once per element it applies to, counted on usvg's resolved tree |
+| SVG | `xmlns:xlink=""`: usvg reads it, the HTML writer's expat raises `ParseError` | refused in the core's scan, as Namespaces in XML 1.0 forbids it |
+| font | a cmap group naming four billion code points: Typst reads each of them, gigabytes; `font_characters` the same | the cmap's groups must be ascending, apart and within Unicode, else the font is refused; `font_characters` visits Unicode once |
+| font | a font without `maxp`, and others: skera panics when cutting it down | `web_font` refuses it as a font that cannot be cut down |
+| brand kit | a path value the system cannot look up (too long, a NUL byte, `~unknownuser`): `OSError`, `ValueError`, `RuntimeError` | the kit's file lookup turns each into a kit problem |
+| brand kit | `[running] text = []` (an invalid style value): the layout reader used the invalid value, a `TypeError` | a style's fallback is the theme's value, never the invalid one |
+| brand kit | `type = "0"`: `AttributeError` | the type table is checked to be a table |
+| brand kit | a type size or step so large that `ratio ** step` overflows a float; a TOML key of a thousand parts; `nan` as a number | sizes are limited to `MAX_TYPE_POINTS` and a number must be finite; the TOML reader's own refusal is a kit problem |
+| Mermaid | a character XML cannot carry (a control character, a lone surrogate): `ParseError`, `UnicodeEncodeError` | refused at the source as an `InvalidError` |
+| Mermaid | a diagram Mermaid takes more than the budget to draw: V8's `JSTimeoutException` | the engine's one wait for V8 reports it as an `InvalidError`; `render_mermaid` takes the budget as `seconds`, so a test needs no minute-long diagram |
+| SVG picture | an empty `style=""` attribute: `TypeError` in the web writer's font search | the search reads the attribute when it is there, else the style sheet |
+
+Limits that are not fixed: V8 runs a script to the end after its wait has timed out, so a Mermaid diagram that hangs
+holds its runtime until it finishes; a large diagram (an 18 KB sequence diagram took 37 s) draws, slowly, within the
+budget. The ELK, Vega and Mermaid bundles are vendored and unmodified, so a fault inside one
+is reported to its project and bounded by the budget, not patched here.

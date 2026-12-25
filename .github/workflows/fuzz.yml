@@ -1,8 +1,13 @@
-# Fuzzing (cargo-fuzz, libFuzzer) of what the Rust core reads from outside: Markdown text and font files
-# (crates/core/fuzz). Weekly and by hand; it reports, never gates (`ci-ok` does not wait for it), because a fuzzer
-# finds a new input by chance and a run that is red for a reason a change did not make would block the trunk.
+# Fuzzing (dynamic analysis) of every input tabard reads from outside. Weekly and by hand; it reports, never gates
+# (`ci-ok` does not wait for it), because a fuzzer finds a new input by chance and a run that is red for a reason a
+# change did not make would block the trunk. The normal test run replays a short, seeded part of the Python side
+# (tests/test_fuzz.py); this workflow searches longer.
+#   fuzz:       cargo-fuzz (libFuzzer) on the Rust core's readers: Markdown, fonts (bytes and files), a bibliography, a
+#               citation style, an SVG picture, an equation, a PDF (crates/core/fuzz).
+#   hypothesis: generated and mutated Markdown, brand kits, bibliographies, styles, Mermaid and SVG through the public
+#               API, under the memory cap and a deadline (tests/test_fuzz.py).
 # A crash is uploaded as an artifact: copy it to `crates/core/fuzz/artifacts` and rerun it with `cargo +nightly fuzz run
-# -O -s none <target> <file>`, then fix the cause and add a test.
+# -O -s none <target> <file>`, then fix the cause and add a test. A Hypothesis failure is in the job's log, with its input.
 name: Fuzz
 
 on:
@@ -29,7 +34,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        target: [markdown, font]
+        target: [markdown, font, font_file, bibliography, csl, svg, math, pdf]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -47,7 +52,14 @@ jobs:
           SECONDS_EACH: ${{ inputs.seconds || '300' }}
         # -O: the build the wheels ship, without debug assertions: ttf-parser's `debug_assert!` on a 32-bit offset overflow
         # panics on a malformed collection in a debug build, where a 64-bit release build returns an error
-        run: cargo +nightly fuzz run -O -s none "$TARGET" -- -max_total_time="$SECONDS_EACH"
+        # the seeds: valid inputs to mutate (fuzz/seeds/<target>, the fonts the tests use for the font targets)
+        run: |
+          case "$TARGET" in
+            font | font_file) seeds=(../../tests/fonts/lexend ../../tests/fonts/courier-prime ../../tests/fonts/stix) ;;
+            *) seeds=("fuzz/seeds/$TARGET") ;;
+          esac
+          mkdir -p "fuzz/corpus/$TARGET"  # libFuzzer writes what it finds to the first folder, never to a seed folder
+          cargo +nightly fuzz run -O -s none "$TARGET" "fuzz/corpus/$TARGET" "${seeds[@]}" -- -max_total_time="$SECONDS_EACH" -rss_limit_mb=2048 -timeout=20
       - name: Keep a crash
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -55,3 +67,27 @@ jobs:
           name: fuzz-crash-${{ matrix.target }}
           path: crates/core/fuzz/artifacts/${{ matrix.target }}
           if-no-files-found: ignore
+
+  hypothesis:
+    name: Hypothesis (public API)
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@07a047e608db84b3d8c06cd9a7c7dcc9c355c18e # v10.3.2
+        with:
+          enable-cache: true
+          python-version: "3.12"
+      - name: Install the pinned Rust toolchain (rust-toolchain.toml)
+        run: rustup toolchain install --no-self-update && cargo --version
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - name: Install the locked dependencies (builds the Rust extension)
+        run: uv sync --locked
+      # 20 times the examples of the normal run, a new seed each time; the cap kills a runaway (exit 99), the deadline a
+      # hang (exit 98)
+      - name: Fuzz the public API
+        env:
+          TABARD_FUZZ_SCALE: "20"
+        run: uv run --locked python tools/run_capped.py --cap-mb 8000 --deadline 2700 -- pytest tests/test_fuzz.py -m fuzz -n auto -p no:randomly -q
