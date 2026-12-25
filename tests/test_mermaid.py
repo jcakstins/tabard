@@ -628,6 +628,21 @@ def test_a_mistake_raises_at_once_naming_it(call, message):
         call()
 
 
+@pytest.mark.parametrize(
+    "character",
+    [
+        pytest.param("\x00", id="NUL"),
+        pytest.param("\x08", id="backspace"),
+        pytest.param("\x1f", id="a control character"),
+        pytest.param("\ufffe", id="a noncharacter"),
+        pytest.param("\ud800", id="a lone surrogate"),
+    ],
+)
+def test_a_source_with_a_character_xml_cannot_carry_is_refused_not_a_parse_error(character):
+    with pytest.raises(InvalidError, match="cannot be drawn"):
+        tb.Diagram.from_mermaid(f"flowchart LR\n  a[A{character}] --> b[B]")
+
+
 # --- a source is untrusted text -------------------------------------------------------------------------------------
 
 UNTRUSTED = {

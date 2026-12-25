@@ -599,12 +599,15 @@ def _settled(runtime: "MiniRacer", script: str, seconds: float, what: str) -> st
         The text.
 
     Raises:
-        InvalidError: `what` fills the memory V8 may use (`HEAP_SHARE`); what it held is freed first, for the next.
+        InvalidError: `what` fills the memory V8 may use (`HEAP_SHARE`; what it held is freed first, for the next), or
+            takes longer than `seconds`.
     """
-    from py_mini_racer import JSOOMException, JSPromise
+    from py_mini_racer import JSOOMException, JSPromise, JSTimeoutException
 
     try:
         return cast(str, cast(JSPromise, runtime.eval(script)).get(timeout=seconds))
+    except JSTimeoutException:
+        raise InvalidError(f"{what} takes longer than {seconds:g} s: give it less to draw") from None
     except JSOOMException:
         runtime.low_memory_notification()  # a collection frees what the stopped script held
         raise InvalidError(

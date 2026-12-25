@@ -85,6 +85,8 @@ BLOCKS: Mapping[str, re.Pattern[str]] = MappingProxyType(
 )
 """The kinds of Mermaid diagram a source may tell in scenes (Mermaid's names), each with the statement that opens a
 block of it (Mermaid 12.4.1's grammars); `end` closes one."""
+NOT_XML = re.compile("[\x00-\x08\x0b\x0c\x0e-\x1f\ud800-\udfff\ufffe\uffff]")
+"""What an XML 1.0 document cannot carry (W3C XML 1.0, 2.2 "Characters"): Mermaid writes a label into its SVG as is."""
 ZENUML = re.compile(r"(?:\s*---\n.*?\n---[ \t]*\n)?(?:\s|%%[^\n]*\n)*zenuml\b", re.DOTALL)
 """A source whose kind is ZenUML: its first statement, after front matter, blank lines and `%%` comments."""
 END = re.compile(r"end\b\s*;?\s*")
@@ -609,9 +611,15 @@ def read(source: str) -> Read:
 
     Raises:
         InvalidError: Mermaid cannot draw it, with Mermaid's message (a mistake names its line); a ZenUML source,
-            which the vendored Mermaid does not draw (its plugin is not bundled).
+            which the vendored Mermaid does not draw (its plugin is not bundled); a source with a character an SVG
+            cannot carry (a control character, a lone surrogate).
         ExtraError: Mermaid is not installed (the extra `mermaid`).
     """
+    if bad := NOT_XML.search(source):
+        raise InvalidError(
+            f"the source has {bad.group()!r} at character {bad.start()}, which cannot be drawn: an SVG carries no "
+            "control character (but a tab and a line break) and no lone surrogate"
+        )
     if ZENUML.match(source):
         raise InvalidError("ZenUML is not supported: write it as a sequenceDiagram")
     root, drawn = _drawn(source, None, "light", "page", None, {})
