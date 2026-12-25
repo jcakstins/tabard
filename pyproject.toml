@@ -108,6 +108,7 @@ dev = [
     "axe-playwright-python==0.1.10",
     "basedpyright>=1.40.2",
     "check-wheel-contents>=0.6.3",
+    "coverage>=7.10.0",
     "defusedxml>=0.7.1",
     "deptry>=0.25.1",
     "git-cliff>=2.14.2",
@@ -130,6 +131,7 @@ dev = [
     "pypdf>=7.2.0",
     "pypdfium2>=5.15.2",
     "pytest>=9.1.1",
+    "pytest-cov>=7.0.0",
     "pytest-randomly>=5.0.0",
     "pytest-xdist>=3.8.0",
     "python-docx>=1.2.0",
@@ -209,6 +211,15 @@ docs-serve = { cmd = "mkdocs serve", help = "Serve the documentation site while 
 html-render = { cmd = "python tools/check_html.py", help = "Open the live HTML (a diagram's levels, tooltips, zoom) in headless Chromium and check what a reader does (once: `uv run playwright install chromium-headless-shell`; tools/check_html.py)" }
 # what a release attaches, in one folder: tabard's sdist and wheel (checked as `build-check` does)
 release-wheels = { sequence = ["uv build --quiet --clear --no-create-gitignore --out-dir dist/release", "python tools/check_dists.py dist/release"], default_item_type = "cmd", help = "Build tabard's sdist and wheel into dist/release and check them" }
+# Test coverage, measured and reported, never gated (docs/rules.md, "Coverage"); `poe coverage` is CI's coverage.yml. The reports are
+# in dist/coverage (git-ignored). The Python suite is the project's own tests (what `test` runs); the gate proofs and the shared
+# tools' tests exercise tools/, not the package. The Rust numbers are the core's and bindings' own `cargo test` (the Python suite
+# reaches the bindings too, but llvm-cov does not see through the extension). Needs once: `rustup component add llvm-tools` and
+# `cargo install --locked cargo-llvm-cov` (CI pins its version in coverage.yml). Line and region coverage only: llvm-cov's
+# branch coverage needs a nightly compiler
+coverage-python = { sequence = ["python tools/run_capped.py -- pytest -q -n auto -m 'not gate and not tooling' --cov --cov-report=", "coverage report", "coverage xml", "coverage json", "coverage html"], default_item_type = "cmd", env = { PYTHONWARNDEFAULTENCODING = "1" }, help = "Measure the branch coverage of src/tabard over the project's own test suite; reports in dist/coverage" }
+coverage-rust = { sequence = ["python tools/run_capped.py -- cargo llvm-cov --workspace --locked --no-fail-fast --no-report", "cargo llvm-cov report", "cargo llvm-cov report --lcov --output-path dist/coverage/rust.lcov", "cargo llvm-cov report --json --summary-only --output-path dist/coverage/rust.json", "cargo llvm-cov report --html --output-dir dist/coverage/rust-html"], default_item_type = "cmd", help = "Measure the line and region coverage of the Rust crates over their own tests; reports in dist/coverage (needs cargo-llvm-cov)" }
+coverage = { sequence = [{ ref = "coverage-python" }, { ref = "coverage-rust" }], help = "Measure the test coverage of the Python package and the Rust crates; reports in dist/coverage" }
 project-full = { sequence = [{ ref = "office-render" }, { ref = "html-render" }], help = "The project's own steps that only full runs: the Office files in LibreOffice, the live HTML in a browser" }
 # No comment marks a known shortcut (docs/rules.md): tools/check_no_shortcuts.py scans the tracked and unignored files
 advisory-ignores = { cmd = "python tools/check_advisory_ignores.py", help = "Fail when an advisory ignored in deny.toml rests on a condition that no longer holds (the crate left the graph, a build-time crate links, a guard's test is gone)" }
@@ -243,6 +254,28 @@ cap-mb = 8000
 # Read by tools/check_rust_test_layout.py: the Rust test files that are binaries of their own (path -> why they need a
 # process to themselves). Empty: every integration test is a module of tests/it/.
 [tool.rust-tests.own-binaries]
+
+# Read by coverage.py (`poe coverage-python`, through pytest-cov). Branch coverage of the package; the commands the tests
+# start (`tabard ...` in a subprocess) are measured too. Everything lands in dist/coverage.
+[tool.coverage.run]
+branch = true
+source = ["src/tabard"]
+patch = ["subprocess"]
+data_file = "dist/coverage/python.data"
+
+[tool.coverage.report]
+# the least covered module first
+sort = "cover"
+precision = 1
+
+[tool.coverage.xml]
+output = "dist/coverage/python.xml"
+
+[tool.coverage.json]
+output = "dist/coverage/python.json"
+
+[tool.coverage.html]
+directory = "dist/coverage/python-html"
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

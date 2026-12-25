@@ -32,6 +32,23 @@ uv run pytest tests/test_cli.py -n 0  # one file or folder, in one process; `uv 
 behaviour through the public API, as properties rather than golden files; the "Testing" section of docs/rules.md says what that
 means in practice.
 
+## Test coverage
+
+Coverage is measured and reported, not gated: there is no threshold, and a change is not held for its number.
+
+```bash
+rustup component add llvm-tools && cargo install --locked cargo-llvm-cov  # once, for the Rust numbers
+uv run poe coverage          # both; reports in dist/coverage (git-ignored)
+uv run poe coverage-python   # branch coverage of src/tabard over the project's own suite (coverage.py, pytest-cov)
+uv run poe coverage-rust     # line and region coverage of the crates over their own `cargo test` (cargo-llvm-cov)
+```
+
+Each prints a table, least covered first for Python, and writes HTML (`python-html/`, `rust-html/`), XML or lcov, and JSON.
+The gate proofs and the shared tools' tests are left out of the Python run: they test `tools/`, not the package. The Rust run
+does not see what the Python suite reaches through the extension, and has no branch figure (llvm-cov's needs a nightly
+compiler). The Coverage workflow runs both weekly and by hand, and keeps the reports as an artifact; nothing is uploaded to a
+coverage service.
+
 ## Commits and branches
 
 - Work on a short-lived branch named `<type>/<short-description>` and rebase it on `main` before asking for a merge.
