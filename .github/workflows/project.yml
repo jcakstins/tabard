@@ -7,10 +7,19 @@
 # The Office checks (tools/check_office.py): each built-in theme's deck and report as LibreOffice draws them, against
 # tabard's own PDF; and, when a change touches an Office writer, the examples' PDF, PNG and HTML as a reader sees them
 # with the writers of the commit it starts from and with the change's. Linux only: they need Docker, and the outputs are the same on every system.
+#
+# The Office and live-HTML checks (`render`) are what ci.yml switches off for a pull request that changes nothing a
+# rendering depends on (its `plan` job lists the paths); nightly.yml and every other event run them. The bare install
+# always runs.
 name: Project
 
 on:
   workflow_call:
+    inputs:
+      render:
+        description: "Run the Office and live-HTML checks (false: only the bare install)"
+        type: boolean
+        default: true
 
 permissions:
   contents: read
@@ -18,6 +27,7 @@ permissions:
 jobs:
   office:
     name: Office files in LibreOffice, PDF and HTML unchanged by Office work
+    if: inputs.render
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -51,6 +61,7 @@ jobs:
   # files at a time (check_html.WORKERS, a runner's cores); slower here.
   html:
     name: Live HTML in a browser
+    if: inputs.render
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:

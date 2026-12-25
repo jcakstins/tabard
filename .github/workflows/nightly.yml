@@ -1,0 +1,73 @@
+# The checks that are too slow, too system-dependent or too measuring to gate a change, run every night on main and by
+# hand (Actions tab, "Run workflow"). `ci.yml` is the gate; nothing here is required by a pull request or a release,
+# so a red night blocks no one: it opens one GitHub issue labelled `nightly` (tools/nightly.py), which the next green
+# night closes, and a release prints the latest result in its summary. Everything that ran on every pull request or
+# push before the split and no longer does runs here:
+#   - `test`: the other systems and Pythons (Linux, macOS and Windows, Python 3.12 to 3.14, less the reference cells);
+#   - `build`: the sdist and one wheel per platform, each installed and run on its own platform;
+#   - `proofs`: the gate proofs and the tools' own tests (`pytest -m 'gate or tooling'`);
+#   - `min-deps`: the suite against the lowest allowed dependencies;
+#   - `project`: the Office and live-HTML checks, whatever the last changes touched;
+#   - `security`: pip-audit, cargo-deny advisories and CodeQL, since advisories appear without a change here;
+#   - `coverage` and `fuzz`: measured and reported, with no threshold.
+# A job here is one result, not a requirement: add a new one to `needs` of `report`, or its failure goes unreported.
+name: Nightly
+
+on:
+  schedule:
+    - cron: "17 2 * * *" # every night, 02:17 UTC: a new runner image or a new dependency release shows up within a day
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# one night at a time; a run still going is never cancelled, the next waits
+concurrency:
+  group: nightly
+  cancel-in-progress: false
+
+# `./` and not `$/`: see ci.yml.
+jobs:
+  test:
+    with:
+      grid: rest
+    uses: ./.github/workflows/test.yml # zizmor: ignore[self-repository] (see ci.yml)
+  build:
+    uses: ./.github/workflows/build.yml # zizmor: ignore[self-repository] (see ci.yml)
+  proofs:
+    uses: ./.github/workflows/proofs.yml # zizmor: ignore[self-repository] (see ci.yml)
+  min-deps:
+    uses: ./.github/workflows/min-deps.yml # zizmor: ignore[self-repository] (see ci.yml)
+  project:
+    uses: ./.github/workflows/project.yml # zizmor: ignore[self-repository] (see ci.yml)
+  security:
+    permissions:
+      contents: read
+      security-events: write # CodeQL uploads its findings to code scanning
+    uses: ./.github/workflows/security.yml # zizmor: ignore[self-repository] (see ci.yml)
+  coverage:
+    uses: ./.github/workflows/coverage.yml # zizmor: ignore[self-repository] (see ci.yml)
+  fuzz:
+    uses: ./.github/workflows/fuzz.yml # zizmor: ignore[self-repository] (see ci.yml)
+
+  # The issue. A run started from another branch by hand reports nothing: the issue is about main.
+  report:
+    name: Open, update or close the nightly issue
+    if: always() && github.ref == 'refs/heads/main' # a result even when a job it needs failed
+    needs: [test, build, proofs, min-deps, project, security, coverage, fuzz]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: write # the one `nightly` issue, with the workflow's own token
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: tools/nightly.py
+          sparse-checkout-cone-mode: false
+      - name: Report the night (nightly)
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NEEDS: ${{ toJSON(needs) }}
+        run: python3 tools/nightly.py report

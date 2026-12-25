@@ -1,0 +1,33 @@
+# The sdist and the wheel as PyPI would get them, built on Linux and checked: twine, one build of the extension and
+# check-wheel-contents against the package tree (`poe build-check`, tools/check_dists.py). The wheel of every platform,
+# and each one installed on its own platform, is build.yml's, nightly and in a release. Called by ci.yml; can also be
+# started by hand. Nothing built here is published, so the Rust cache may be used.
+name: Package
+
+on:
+  workflow_call:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    name: Build and check the sdist and the wheel
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@07a047e608db84b3d8c06cd9a7c7dcc9c355c18e # v10.3.2
+        with:
+          enable-cache: true
+      # rustup is on the runner; with no argument it installs the toolchain rust-toolchain.toml pins
+      - name: Install the pinned Rust toolchain (rust-toolchain.toml)
+        run: rustup toolchain install --no-self-update && cargo --version
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - name: Install the checking tools (twine, check-wheel-contents), not the package
+        run: uv sync --locked --no-install-project
+      - name: Build the sdist and the wheel and check them (poe build-check)
+        run: uv run --no-sync poe build-check

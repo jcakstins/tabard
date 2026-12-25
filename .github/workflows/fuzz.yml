@@ -1,6 +1,6 @@
-# Fuzzing (dynamic analysis) of every input tabard reads from outside. Weekly and by hand; it reports, never gates
-# (`ci-ok` does not wait for it), because a fuzzer finds a new input by chance and a run that is red for a reason a
-# change did not make would block the trunk. The normal test run replays a short, seeded part of the Python side
+# Fuzzing (dynamic analysis) of every input tabard reads from outside. Called by nightly.yml, and by hand; it reports,
+# never gates, because a fuzzer finds a new input by chance and a run that is red for a reason a change did not make
+# would block the trunk. The normal test run replays a short, seeded part of the Python side
 # (tests/test_fuzz.py); this workflow searches longer.
 #   fuzz:       cargo-fuzz (libFuzzer) on the Rust core's readers: Markdown, fonts (bytes and files), a bibliography, a
 #               citation style, an SVG picture, an equation, a PDF (crates/core/fuzz).
@@ -11,8 +11,12 @@
 name: Fuzz
 
 on:
-  schedule:
-    - cron: "43 4 * * 3" # Wednesdays, 04:43 UTC
+  workflow_call:
+    inputs:
+      seconds:
+        description: Seconds to fuzz each target
+        type: string
+        default: "300"
   workflow_dispatch:
     inputs:
       seconds:
@@ -21,10 +25,6 @@ on:
 
 permissions:
   contents: read
-
-concurrency:
-  group: fuzz-${{ github.ref }}
-  cancel-in-progress: true
 
 jobs:
   fuzz:

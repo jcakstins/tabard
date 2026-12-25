@@ -1,20 +1,15 @@
 # Test coverage: branch coverage of src/tabard over the Python suite (coverage.py, pytest-cov) and line and region
-# coverage of the Rust crates over their own tests (cargo-llvm-cov). Weekly and by hand; it measures and reports, never
-# gates (`ci-ok` does not wait for it, there is no threshold). The reports (HTML, XML, JSON, lcov) are uploaded as an
-# artifact and the per-module tables are in the run's summary. Nothing leaves GitHub: no third-party upload service.
+# coverage of the Rust crates over their own tests (cargo-llvm-cov). Called by nightly.yml, and by hand; it measures and reports, never
+# gates (there is no threshold). The reports (HTML, XML, JSON, lcov) are uploaded as an artifact and the per-module
+# tables are in the run's summary. Nothing leaves GitHub: no third-party upload service.
 name: Coverage
 
 on:
-  schedule:
-    - cron: "11 5 * * 0" # Sundays, 05:11 UTC
+  workflow_call:
   workflow_dispatch:
 
 permissions:
   contents: read
-
-concurrency:
-  group: coverage-${{ github.ref }}
-  cancel-in-progress: true
 
 jobs:
   coverage:

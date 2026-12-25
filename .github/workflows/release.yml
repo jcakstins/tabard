@@ -1,6 +1,8 @@
 # Release the next version, started by hand on GitHub (Actions, "Release", "Run workflow" on main) with the number that
-# goes up: patch, minor or major (docs/releasing.md), and with `dry-run` unticked. Every check runs first on the commit to release: `ci` (the gate, on
-# the reference systems) and `platforms` (every other system, and a build). Then `release` (tools/release.py) bumps the
+# goes up: patch, minor or major (docs/releasing.md), and with `dry-run` unticked. `ci` (the gate, on the reference
+# systems) runs first on the commit to release; it checks nothing again on a tree that already passed it (the pull
+# request's, or main's), only waits for its `ci-ok`. The nightly checks do not gate a release: `release` prints the
+# latest nightly result in its summary. Then `release` (tools/release.py) bumps the
 # version, writes the changelog section, commits `chore(release): vX.Y.Z`, tags it and pushes main and the tag together;
 # it refuses, changing nothing, if main has moved since the checks began. `build` builds every wheel and the sdist from
 # the tag, `github-release` makes the GitHub Release with them and the changelog section, and `publish-pypi` uploads the
@@ -11,7 +13,7 @@
 # --dry-run` makes the same checks and the same changes to the files as a release, in a checkout that is then thrown
 # away, and the patch of those changes goes to `build`, which builds every wheel and the sdist at the version the release
 # will make; `publish-testpypi` uploads them to TestPyPI through Trusted Publishing (environment `testpypi`). Nothing is
-# committed, tagged, pushed or released, and no check of `ci` or `platforms` runs: they gate a release, not a rehearsal.
+# committed, tagged, pushed or released, and `ci` does not run: it gates a release, not a rehearsal.
 #
 # One workflow from start to end: a tag pushed with the workflow's own token starts no other workflow.
 name: Release
@@ -55,24 +57,21 @@ jobs:
     if: ${{ !inputs.dry-run }}
     permissions:
       contents: read
+      actions: read # CI's first job looks for the run that already passed on this tree
+      pull-requests: read # and its paths filter
       security-events: write # CI's CodeQL job uploads its findings to code scanning
     uses: ./.github/workflows/ci.yml # zizmor: ignore[self-repository] (see ci.yml)
 
-  platforms:
-    name: Platforms
-    needs: main-only
-    if: ${{ !inputs.dry-run }}
-    uses: ./.github/workflows/platforms.yml # zizmor: ignore[self-repository] (see ci.yml)
-
   release:
     name: Bump, tag and push
-    needs: [ci, platforms]
+    needs: ci
     runs-on: ubuntu-latest
     timeout-minutes: 15
     # the deploy key's secret lives only here; the environment admits main alone (docs/releasing.md)
     environment: release
     permissions:
       contents: read # the push goes over SSH with the deploy key, which the ruleset on main lets through
+      actions: read # the latest nightly run, for the summary
     outputs:
       version: ${{ steps.release.outputs.version }}
     steps:
@@ -82,6 +81,13 @@ jobs:
           ssh-key: ${{ secrets.RELEASE_DEPLOY_KEY }}
           # the push of main and the tag needs the key; this job uploads nothing from the checkout
           persist-credentials: true
+      # information for whoever approves the release, never a condition of it: a step that cannot read the runs fails
+      # alone and the release goes on
+      - name: Print the latest nightly result (nightly)
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 tools/nightly.py status
       - uses: astral-sh/setup-uv@07a047e608db84b3d8c06cd9a7c7dcc9c355c18e # v10.3.2
         with:
           enable-cache: false # a release restores nothing from a cache
@@ -149,8 +155,8 @@ jobs:
           TAG: v${{ needs.release.outputs.version }}
         run: gh release create "$TAG" dist/* --verify-tag --title "$TAG" --notes-file notes/notes.md
 
-  # The dry run: the files of the release, built and uploaded to TestPyPI. None of the jobs above runs in it (`ci` and
-  # `platforms` are skipped, so everything that waits for them is), and none of these runs in a release.
+  # The dry run: the files of the release, built and uploaded to TestPyPI. None of the jobs above runs in it (`ci` is
+  # skipped, so everything that waits for it is), and none of these runs in a release.
   dry-run-prepare:
     name: Make the release's files, without releasing
     needs: main-only
