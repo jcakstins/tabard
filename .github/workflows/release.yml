@@ -88,7 +88,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: python3 tools/nightly.py status
-      - uses: astral-sh/setup-uv@07a047e608db84b3d8c06cd9a7c7dcc9c355c18e # v10.3.2
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           enable-cache: false # a release restores nothing from a cache
       - name: Install the release tools (git-cliff, packaging), not the package
@@ -170,7 +170,7 @@ jobs:
         with:
           fetch-depth: 0 # every tag and the commits since the last one: the version checks and the changelog
           persist-credentials: false # the repository is public: the fetch needs no credential, and nothing is pushed
-      - uses: astral-sh/setup-uv@07a047e608db84b3d8c06cd9a7c7dcc9c355c18e # v10.3.2
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           enable-cache: false # a release restores nothing from a cache
       - name: Install the release tools (git-cliff, packaging), not the package
