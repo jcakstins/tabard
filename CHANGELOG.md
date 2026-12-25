@@ -3,6 +3,162 @@
 All notable changes to this project are documented here, in the [Keep a Changelog](https://keepachangelog.com/) format.
 The release workflow writes each release's section from the Conventional Commits since the last one.
 
+## [0.5.0] - 2026-12-25
+
+### Added
+
+- report: Say when a figure moves whole and leaves its page empty
+- blocks: Set a table cell apart with tb.cell(text, tone=, strong=)
+- report: Read Markdown tables and mermaid fences in added text
+- problems: Print what save and lint return one problem a line
+- formats: Add the px unit and named sizes for social posts
+- office: Save .dotx and .potx templates, logo on the master
+- deck: Add a footer line to every slide
+- layouts: Fit a piece of art whole with fit = "contain"
+- layouts: Ready-made flyer, price list, invoice and social layouts
+- layouts: Copy a built-in page layout to edit, and a footer line
+- document: Repeat each page on a sheet with copies
+- cli: Preview a template, and say what a preview needs
+- brand: Save the kit's logos as PNG files and one sheet
+- cli: Help names the logo export and an email signature
+- deck: A template whose master has no logo says so
+- core: Draw equations from Typst math syntax
+- core: MathML for equations and $..$ in Markdown
+- core: Citations from BibLaTeX in CSL styles
+- engine: Equations and citations through the bindings
+- report: Equations, citations and numbered cross-references
+- writers: Equations in HTML, Word and PowerPoint
+- brand: [page] columns and gutter
+- blocks: Wide=True spans a figure, table or equation across columns
+- report: Report(columns=) sets the content in columns in PDF
+- web: A report in columns is CSS columns on a wide screen
+- docx: A report in columns is Word sections of columns
+- core: Read Markdown footnotes into a footnote node
+- report: Footnotes, numbered sections and @sec: references
+- guide: Two-column-paper and equations starters, tested with paper
+- charts: Report text drawn over text in a matplotlib figure
+- kit: Add the journal-ieee page for an IEEE Transactions article
+- layouts: Slide areas take weight and a body takes size
+- blocks: Export the block types the tb.* functions return
+- deck: Cite, number and list references in slides
+- citations: Add the vancouver, vancouver-superscript and ama styles
+- brand: Add [citations] form for the look of numbered citations
+- markers: Draw numbered callout markers on images
+- brand: Style the reference list: size, number colour, hang
+- brand: Let a cover's ground and text be written as colours
+- blocks: Place a figure as a float at the top or foot of a page
+- deck: Slideshow controls as icons, with first slide and all slides
+- check: Audit a deck's notes and overview views with axe-core
+- gate: Use the template's no-shortcuts check
+- brand: Hold graphics to 3:1 contrast when a kit loads
+- brand: Hold art under content to the same contrast as the content
+
+### Changed
+
+- **Breaking:** report: Narrow running text to a 70-character measure — one-column reports have narrower running text and so more pages and lines. A kit keeps the old line length by setting `[page] measure = 200` (the margins then rule).
+
+### Removed
+
+- blocks: Drop a label-kinds tuple nothing reads
+
+### Fixed
+
+- charts: Draw marks placed in pixels whole in a shorter place
+- mermaid: Keep a word wider than its node whole on a line
+- charts: Say when a chart's text is set whole in another font
+- browser: Report a lifeline through a sequence's label in check
+- mermaid: Break a Chinese or Japanese label between its characters
+- diagram: Say when a label is set whole in another font
+- mermaid: Set a sequence's message label on a patch of the ground
+- report: Break a link in a table cell after its slashes and hyphens
+- report: Split a table that would leave much of its page empty
+- mermaid: Draw one patch per message label, without a halo
+- preview: Find Quick Look on PATH alone, so no test fakes the system
+- html: Draw a drawing's text at its font's own metrics
+- png: Draw PNG pages from the PDF with hayro
+- drawing: Set only the character a font lacks in another font
+- formats: Convert inches to millimetres exactly
+- blocks: Align a column of amounts with a currency sign right
+- brand: Fill a title band and cover with the brand's primary
+- fonts: Name a condensed cut by its own family
+- brand: Check that a logo's text is in a font the kit has
+- brand: Satisfy mypy in the SVG text check and a master test
+- layouts: Read a logo and text on the band under them
+- deck: Keep the footer clear of the number and report when it is not
+- cli: Write an example for every help topic that is a document
+- brand: Name a logo whose text runs past its viewBox
+- layouts: Close up the lines of a headline in a page area
+- brand: Mark save_logos as public API for the dead-code gate
+- docs: The flyer recipe says format=, and a check for the class
+- deps: The all extra includes check
+- cli: Preview stops a reader that hangs and says what to install
+- cli: Preview names its PNGs from the whole file name
+- types: Satisfy mypy in the reference pass, Word writer and tests
+- refs: Resolve cross-references and citations in captions
+- core: Read a bibliography as BibTeX and set it as the guides do
+- core: A dollar sign before a digit is text, as the guide says
+- pages: Report a display equation wider than its column
+- deck: Set a slide's display equation at the slide's equation size
+- pages: Size a heading in a text area from the area's own text size
+- pages: Keep a range of numbers on one line
+- docx: Keep the ink of an inline equation picture
+- core: End a LaTeX command name at one space with an if
+- web: Type the columns code for mypy
+- web: Keep the last block's neighbour rule in Markup.blocks
+- pages: Report a picture area's problem on its page
+- markdown: Maths that starts with a digit is maths again
+- deck: Refuse a citation in a title or footer as in a slide's text
+- web: Saving a page names the characters its fonts lack
+- citations: BibTeX double quotes are curly quotes
+- blocks: A negative number in a table shows a minus sign
+- docx: End a columns section in its last paragraph
+- maths: A refused equation names where it is and what LaTeX needs
+- deck: Keep a slide's content clear of its footer
+- docx: Cut an inline equation picture to its ink
+- math: Refuse a call Typst rejects at the call, and bar(x)
+- core: Keep an article number and a container title as written
+- refs: Leave appendix headings unnumbered, refuse "Section @sec:x"
+- report: Columns, byline, table captions, slide room, docs
+- diagram: Release a download's object URL once it has started
+- hooks: Poe check sees main's unpushed code
+- charts: Count rows given as text by the data's format
+- charts: Count a map's features towards the row cap
+- report: Draw a bullet list's markers in glyphs every kit font has
+- html: Link a footnote back with a character the fonts draw
+- charts: Draw a matplotlib figure that holds a lambda
+- charts: Name the text a matplotlib figure cuts off
+- report: Say how to be rid of a page left empty
+- report: Set maths in a caption as maths
+- Close the code-scanning alerts on three regular expressions
+- markdown: Keep a numbered list's start number in every output
+- cli: Tabard check reports text in the colour of its ground
+- report: HTML draws a layout's own art and honours kit-art = false
+- html: Set text in a logo or an SVG image in the kit's font
+- html: Set text in a kit's art SVG in the kit's font
+- mermaid: Read a CSS colour name as a sequence box colour
+- report: Scale an image to the room at a page's foot, report a gap
+- svg: Read a text's size and family as drawn, not by its attributes
+- markers: Shrink crowded markers, report those that still touch
+- citations: Refuse a .csl style with a tag of over 64 attributes
+- references: Start every numbered entry's text at one place
+- brand: Report graphics below 3:1 instead of refusing the kit
+- brand: Ship STIX Two once and let kits name it as tabard:Name.otf
+- brand: Refuse invalid kit values as kit problems
+- mermaid: Refuse a source XML cannot carry; report a timeout
+- citations: Refuse runaway BibTeX strings and a CSL DOCTYPE
+- svg: Refuse an SVG nested too deep; read an empty style attribute
+- fonts: Refuse a font whose cmap runs past Unicode
+- citations: Refuse crossref and xdata links that loop or fan out
+- svg: Refuse a filter that chains too many primitives
+- svg: Refuse an SVG that undeclares a namespace prefix
+- svg: Refuse an SVG that runs too many filter primitives
+- citations: Refuse crossref links in the order the file gives them
+- brand: Refuse deep TOML the same way on every Python
+
+### Security
+
+- security: Tie each ignored Rust advisory to a checked condition
+
 ## [0.4.0] - 2026-12-09
 
 The first public release: the repository opens at this version. The sections under it describe the releases before
@@ -341,4 +497,5 @@ it, as they were written.
 - security: Record the open advisories and the runtime dependency
 - security: Say that SVG pages keep only a still drawing too
 
+[0.5.0]: https://github.com/jcakstins/tabard/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/jcakstins/tabard/releases/tag/v0.4.0
