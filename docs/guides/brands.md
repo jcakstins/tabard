@@ -94,10 +94,14 @@ for kit in ("fernhill", "tidewater"):
   `page.title` and no `cover.*` (the kit refuses them), as a report's title block is the same in both looks
   ([Reports](reports.md)).
 
-A kit that fails a check (a colour pair below WCAG contrast, an unknown key, a missing font) doesn't load, and the
-error names every problem at once. Contrast is checked in each mode: text at 4.5:1 on what it sits on, and what a
-reader needs to follow a drawing at 3:1 (WCAG 1.4.11) on its ground: each series colour, a diagram's links, icons,
-highlight and focus ring, a chart ramp's strongest colour, a marker's ring against its circle. Outlines, grid lines and
+A kit that fails a check (text below WCAG contrast, an unknown key, a missing font) doesn't load, and the error names
+every problem at once. Contrast is checked in each mode. Text must reach 4.5:1 on what it sits on, and a status colour
+3:1 on the background: below that the kit does not load. What a reader needs to follow a drawing, at 3:1 (WCAG 1.4.11)
+on its ground, is reported, not refused: each series colour, a diagram's links, icons, highlight and focus ring, a
+chart ramp's strongest colour, a marker's ring against its circle, and each of those on a ground the kit's art makes
+under content. A kit with faint graphics loads, and a faint graphic makes a drawing harder to follow without making
+text unreadable. `Brand.lint()` lists them, each `save()` and `lint()` of a report, deck or document returns them (once
+per document, for the mode it draws), and `tabard brand check` prints them and exits 1. Outlines, grid lines and
 decoration are left out. `tabard brand check` draws a specimen of it.
 
 ## The logos as images

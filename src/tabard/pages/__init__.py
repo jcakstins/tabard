@@ -94,6 +94,7 @@ __all__ = [
     "Spot",
     "Voice",
     "join",
+    "kit_problems",
     "lay_out",
     "lay_out_deck",
 ]
@@ -357,6 +358,18 @@ class Pages:
     """How many columns a report's content runs in, under its title block and summary."""
     gutter: float = 0.0
     """The space between those columns, in points."""
+
+
+def kit_problems(brand: Brand, mode: str | None, files: Sequence[Path]) -> list[Problem]:
+    """The problems of the kit itself (`Brand.lint`) that a save of `files` in `mode` shows: those of its colours in
+    that mode, else of the light mode, and of every mode the kit has where `mode` is not given and an HTML file, which
+    carries them all, is among `files`. A document says them once, however many pages it has.
+
+    Returns:
+        The problems, an empty list when the kit has none.
+    """
+    every = mode is None and any(file.suffix.lower() == ".html" for file in files)
+    return list(brand.lint(mode=None if every else mode or "light"))
 
 
 def lay_out(

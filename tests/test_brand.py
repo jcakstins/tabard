@@ -18,6 +18,7 @@ from hypothesis import assume, event, given
 from hypothesis import strategies as st
 from PIL import Image as PILImage
 
+import tabard as tb
 from tabard import Brand, BrandError, InvalidError
 from tabard.brand import ColorRole, Font, contrast
 from tabard.engine import measure, picture, typeset
@@ -224,46 +225,125 @@ GRAPHIC_PAIRS = {
 
 
 @pytest.mark.parametrize(("good", "bad", "pair"), GRAPHIC_PAIRS.values(), ids=GRAPHIC_PAIRS.keys())
-def test_a_kit_whose_graphics_miss_their_contrast_cannot_load(good, bad, pair, tmp_path):
-    Brand.load(write_kit(tmp_path / "good", good))
-    with pytest.raises(BrandError, match=pair):
-        Brand.load(write_kit(tmp_path / "bad", bad))
+def test_a_kit_whose_graphics_miss_their_contrast_loads_and_reports_the_pair(good, bad, pair, tmp_path):
+    assert Brand.load(write_kit(tmp_path / "good", good)).lint() == []
+    problems = Brand.load(write_kit(tmp_path / "bad", bad)).lint()
+    assert any(re.search(pair, str(problem)) for problem in problems), problems
 
 
-def art(kind: str, opacity: float, limit: str = "") -> str:
-    """The kit's tabard.toml with a rectangle of the text colour over the whole of its `kind` (page or slide) art, at
-    `opacity`, and `limit` in its `[art]`: a ground under what a page or a slide holds."""
-    piece = f'[[art.{kind}]]\nshape = "rect"\ncolor = "text"\nbox = [0, 0, 1, 1]\nopacity = {opacity}\n'
-    return with_table(f"[art]\n{limit}\n{piece}")
+# A kit that loaded when graphics were not checked (a series of three light colours on a pale grey, 2.56, 1.97 and
+# 2.45:1 on it, WebAIM): it still loads, and each colour is a problem wherever the kit's problems are reported.
+FAINT = with_colors('background = "#F3F4F7"', 'series = ["#1BAF7A", "#EDA100", "#E87BA4"]')
+FAINT_SERIES = [
+    r"colors\.light\.series\[0\] #1BAF7A on background #F3F4F7 has contrast 2\.56:1, below 3:1",
+    r"colors\.light\.series\[1\] #EDA100 on background #F3F4F7 has contrast 1\.97:1, below 3:1",
+    r"colors\.light\.series\[2\] #E87BA4 on background #F3F4F7 has contrast 2\.45:1, below 3:1",
+]
+
+
+def test_a_kit_with_faint_series_colours_loads_and_names_each_in_its_lint(tmp_path):
+    brand = Brand.load(write_kit(tmp_path, FAINT))
+    assert brand.color("series") == ("#1BAF7A", "#EDA100", "#E87BA4")
+    assert all(re.search(expected, str(found)) for expected, found in zip(FAINT_SERIES, brand.lint(), strict=True))
+    assert len(brand.lint()) == 3
+    assert brand.lint(mode="light") == brand.lint()
+
+
+def test_a_graphic_faint_in_one_mode_is_reported_for_that_mode_only(tmp_path):
+    toml = FAINT + '\n[colors.dark]\nprimary = "#A99DFF"\n'
+    brand = Brand.load(write_kit(tmp_path, toml))
+    assert len(brand.lint(mode="light")) == 3
+    assert brand.lint(mode="dark") == []
+    assert brand.lint() == brand.lint(mode="light")
+
+
+def test_a_kit_that_fails_in_text_and_in_graphics_refuses_for_the_text_alone(tmp_path):
+    toml = FAINT.replace("[colors.light]\n", '[colors.light]\ntext = "#999999"\n')
+    with pytest.raises(BrandError) as refusal:
+        Brand.load(write_kit(tmp_path, toml))
+    assert "colors.light.text #999999 on background" in str(refusal.value)
+    assert "series" not in str(refusal.value)
+
+
+def test_replacing_a_value_of_a_kit_keeps_what_its_lint_says_of_the_rest(tmp_path):
+    brand = Brand.load(write_kit(tmp_path, FAINT))
+    assert len(brand.replace({"table": {"stripes": False}}).lint()) == 3
+    assert brand.replace({"colors": {"light": {"series": ["#000000", "#7B2D8E"]}}}).lint() == []
+
+
+def make_report(brand):
+    report = tb.Report("Faint", brand=brand, plain=False)
+    report.add("A paragraph.")
+    return report
+
+
+def make_deck(brand):
+    deck = tb.Deck("Faint", brand=brand)
+    deck.slide("First", "A paragraph.")
+    deck.slide("Second", "Another.")
+    return deck
+
+
+def make_document(brand):
+    cards = tb.Document("Faint", brand=brand, format="business-card")
+    cards.page(layout="card-front", name="Ana Berg")
+    cards.page(layout="card-front", name="Bo Dahl")
+    return cards
+
+
+@pytest.mark.parametrize("make", [make_report, make_deck, make_document], ids=["report", "deck", "document"])
+def test_a_document_in_a_kit_with_faint_graphics_returns_each_problem_once_from_lint_and_save(make, tmp_path):
+    brand = Brand.load(write_kit(tmp_path / "kit", FAINT))
+    document = make(brand)
+    for found in (document.lint(), document.save(tmp_path / "out.pdf")):
+        assert [str(problem) for problem in found] == [str(problem) for problem in brand.lint()]
+        assert all(re.search(expected, str(one)) for expected, one in zip(FAINT_SERIES, found, strict=True))
+    assert (tmp_path / "out.pdf").is_file()
+
+
+def art(kind: str, opacity: float, limit: str = "", color: str = "border-strong") -> str:
+    """The kit's tabard.toml, its diagram links `border-strong` (#8A8A8A, 3.45:1 on white, WebAIM) and its text near
+    black, with a rectangle of `color` over the whole of its `kind` (page or slide) art, at `opacity`, and `limit` in
+    its `[art]`: a ground under what a page or a slide holds."""
+    piece = f'[[art.{kind}]]\nshape = "rect"\ncolor = "{color}"\nbox = [0, 0, 1, 1]\nopacity = {opacity}\n'
+    colors = with_colors('text = "#000000"', 'text-muted = "#222222"', 'border-strong = "#8A8A8A"')
+    return f'{colors}\n[diagram]\nlink = "border-strong"\n\n[art]\n{limit}\n{piece}'
 
 
 # Art under content is a ground its text and graphics are seen on (a page's at its own opacity, a slide's up to the
 # kit's `[art] under-content`, the most it lets lie under a slide's content): faint, the kit's styles keep their
-# contrast on it; strong, one does not (`diagram.link` is text-muted: 4.5:1 on the paper, below 3:1 on a dark ground).
+# contrast on it; strong, the diagram's links (3:1, #8A8A8A) do not, and the near-black text still does.
 ART_GROUNDS = {
     "a page's art under the content": (
         art("page", 0.1),
         art("page", 0.8),
-        r"art\.page\[0\] text at 0\.8 over background #FFFFFF leaves diagram\.link #\w{6} at contrast",
+        r"art\.page\[0\] border-strong at 0\.8 over background #FFFFFF leaves diagram\.link #8A8A8A at contrast",
     ),
     "a slide's art, as strong as the kit lets it be under content": (
         art("slide", 0.1, "under-content = 0.1"),
         art("slide", 0.8, "under-content = 0.8"),
-        r"art\.slide\[0\] text at 0\.8 over background #FFFFFF leaves diagram\.link #\w{6} at contrast",
+        r"art\.slide\[0\] border-strong at 0\.8 over background #FFFFFF leaves diagram\.link #8A8A8A at contrast",
     ),
     "a slide's art the kit keeps from lying under content": (
         art("slide", 0.8, "under-content = 0"),
         art("slide", 0.8, "under-content = 0.8"),
-        r"art\.slide\[0\] text at 0\.8",
+        r"art\.slide\[0\] border-strong at 0\.8 over background #FFFFFF leaves diagram\.link",
     ),
 }
 
 
 @pytest.mark.parametrize(("good", "bad", "pair"), ART_GROUNDS.values(), ids=ART_GROUNDS.keys())
-def test_a_kit_whose_art_under_content_changes_the_contrast_of_its_styles_cannot_load(good, bad, pair, tmp_path):
-    Brand.load(write_kit(tmp_path / "good", good))
-    with pytest.raises(BrandError, match=pair):
-        Brand.load(write_kit(tmp_path / "bad", bad))
+def test_a_kit_whose_art_under_content_changes_the_contrast_of_its_styles_loads_and_reports_it(
+    good, bad, pair, tmp_path
+):
+    assert Brand.load(write_kit(tmp_path / "good", good)).lint() == []
+    problems = Brand.load(write_kit(tmp_path / "bad", bad)).lint()
+    assert any(re.search(pair, str(problem)) for problem in problems), problems
+
+
+def test_a_kit_whose_art_under_content_leaves_its_text_unreadable_cannot_load(tmp_path):
+    with pytest.raises(BrandError, match=r"art\.page\[0\] text at 0\.8 over background #FFFFFF leaves text\.color"):
+        Brand.load(write_kit(tmp_path, art("page", 0.8, color="text")))
 
 
 # Graphics the standard does not ask for: no ring is drawn, a control that does nothing (WCAG 1.4.11 leaves inactive
@@ -905,27 +985,24 @@ GROUNDS: list[ColorRole] = [
 
 
 def readable(brand: Brand, mode: str = "light") -> bool:
-    """Every text role reaches 4.5:1 on every ground, the text on the primary too, and status colours and every series
-    colour 3:1 on the background."""
+    """Every text role reaches 4.5:1 on every ground, the text on the primary too, and status colours 3:1 on the
+    background (a kit that fails one does not load; its graphics below 3:1 are in `lint`)."""
     statuses: list[ColorRole] = ["positive", "caution", "info", "negative"]
     pairs: list[tuple[ColorRole, ColorRole, float]] = [
         *((text, ground, 4.5) for text in ("text", "text-muted") for ground in GROUNDS),
         ("on-primary", "primary", 4.5),
         *((status, "background", 3.0) for status in statuses),
     ]
-    series = all(contrast(color, brand.color("background", mode)) >= 3.0 for color in brand.color("series", mode))
-    return series and all(
-        contrast(brand.color(role, mode), brand.color(on, mode)) >= least for role, on, least in pairs
-    )
+    return all(contrast(brand.color(role, mode), brand.color(on, mode)) >= least for role, on, least in pairs)
 
 
 @given(primary=HEX, background=st.none() | HEX, mode=st.sampled_from(["light", "dark"]))
 def test_any_primary_on_any_background_gives_a_readable_kit(primary, background, mode):
     """Black or white text reaches 4.5:1 on any background, so a kit giving only these two always loads (but a
-    primary that is the paper's colour: the report's band, in the brand colour, would not show; a primary too close
-    to the paper to be seen, where it is drawn: an icon, a ring, a first series colour, is refused for those graphics
-    alone, each naming it; and a mid-tone paper may leave no room for five series colours that are told apart and 3:1
-    on it: the refusal says so)."""
+    primary that is the paper's colour: the report's band, in the brand colour, would not show; a mid-tone paper may
+    leave no room for five series colours that are told apart and 3:1 on it: the refusal says so). A primary too
+    close to the paper to be seen where it is drawn (an icon, a ring, a first series colour) loads, and `lint` names
+    each of those graphics, and only those."""
     lines = [f'primary = "{primary}"'] + ([f'background = "{background}"'] if background else [])
     toml = with_colors(*lines, mode="dark") if mode == "dark" else KIT.replace('primary = "#7B2D8E"', "\n".join(lines))
     with tempfile.TemporaryDirectory() as folder:
@@ -943,18 +1020,17 @@ def test_any_primary_on_any_background_gives_a_readable_kit(primary, background,
     if refusal:
         event("refused")
         problems = refusal.split("\n")[1:] if "problems:" in refusal else [refusal]
-        graphic = rf"(diagram|chart|marker)\.[\w-]+ {primary}|colors\.{mode}\.series\[0\] {primary}"
         alike = (
             r"colors\.\w+\.series #\w{6} and #\w{6} are too alike .* \(derived, each held at 3:1 on that background\)"
         )
-        assert all(
-            re.search(graphic, problem, re.IGNORECASE) for problem in problems if not re.search(alike, problem)
-        ), refusal
-        assert background or not re.search(alike, refusal), refusal  # the built-in papers leave room for a palette
+        assert all(re.search(alike, problem) for problem in problems), refusal
+        assert background, refusal  # the built-in papers leave room for a palette
         return
     event("loaded")
     assert readable(brand, mode)
     assert len(brand.color("series", mode)) == 5
+    faint = brand.lint(mode=mode)  # each names the primary: the graphic itself, or the circle it is a ring on
+    assert all(primary.casefold() in problem.why.casefold() for problem in faint), faint
 
 
 @given(
@@ -964,7 +1040,8 @@ def test_any_primary_on_any_background_gives_a_readable_kit(primary, background,
 def test_any_colours_give_a_readable_kit_or_name_a_pair_the_kit_gave(primary, others):
     """A refusal always names a failing pair that holds a colour the kit gave; the pairs derived from it (a muted text
     on a tint of a background that is the text's own colour) fail with it. A graphic (an icon, a link, the first series
-    colour) too faint on its ground is named too, and no derived series colour but the primary is among them."""
+    colour) too faint on its ground does not refuse: `lint` names it, and no derived series colour but the primary is
+    among them."""
     toml = with_colors(*(f'{role} = "{value}"' for role, value in others.items())).replace("#7B2D8E", primary)
     brand: Brand | None = None
     refusal = ""
@@ -976,22 +1053,20 @@ def test_any_colours_give_a_readable_kit_or_name_a_pair_the_kit_gave(primary, ot
     if brand is not None:
         event("loaded")
         assert readable(brand)
+        assert not re.search(
+            r"series\[[1-9]\] #\w{6} on background #\w{6} has contrast.*\(derived\)", str(brand.lint())
+        )
     else:
         event("refused")
         pairs = re.findall(r"colors\.light\.([\w-]+) #\w{6} on ([\w-]+) ", refusal)
         if "cover.background is the paper's colour" in refusal:  # the band is the primary: the kit made it the paper's
             assert primary == others.get("background", primary), refusal  # given, else derived from the primary
             return
-        graphic = (
-            r"(?:(?:diagram|chart|marker)\.[\w-]+|colors\.light\.series\[\d\]) #\w{6} on [\w-]+ #\w{6} has contrast"
-        )
-        graphics = re.findall(graphic, refusal)
         alike = (
             "background" in others and "(derived, each held at 3:1 on that background)" in refusal
         )  # a mid-tone paper
-        assert pairs or graphics or alike, refusal
-        assert any(set(pair) & set(others) for pair in pairs) or graphics or alike, refusal
-        assert not re.search(r"series\[[1-9]\] #\w{6} on background #\w{6} has contrast.*\(derived\)", refusal), refusal
+        assert pairs or alike, refusal
+        assert any(set(pair) & set(others) for pair in pairs) or alike, refusal
 
 
 def test_loading_a_kit_twice_gives_equal_brands(tmp_path):

@@ -41,7 +41,7 @@ from .errors import InvalidError, unknown
 from .formats import in_pixels, points
 from .layouts import BODY, SAMPLE_PHOTO, TITLE, Layout
 from .outputs import paged, pptx, slideshow
-from .pages import OVERFLOW, Pages, lay_out_deck
+from .pages import OVERFLOW, Pages, kit_problems, lay_out_deck
 from .problems import Problem, Problems
 from .refs import bibliography_of, refuse, refuse_shared_references, resolve
 from .webfonts import Fonts, check_fonts
@@ -274,7 +274,7 @@ class Deck:
                 pptx.check_paper(self._paper)
         slides = self._numbered()
         pages = self._lay_out(slides, mode or "light")
-        problems = list(pages.problems)
+        problems = [*kit_problems(self._brand, mode, files), *pages.problems]
         for file in files:
             file.parent.mkdir(parents=True, exist_ok=True)
             problems += WRITERS[file.suffix.lower()](self, slides, pages, file, mode, ppi, fonts)
@@ -290,7 +290,8 @@ class Deck:
             mode: The brand's light or dark colours; the layout, and so the problems, are the same in both.
 
         Returns:
-            The problems, each naming its slide's number and title: content that does not fit its slide, a table
+            The problems of the brand's kit (`Brand.lint`: a graphic below 3:1 contrast), each once, and of the layout,
+            each naming its slide's number and title: content that does not fit its slide, a table
             wider than its place, a figure's own problems, text in an image set below the brand's minimum size or
             in a family none of the brand's fonts is, a warning of the layout engine. An empty list when there are none.
 
@@ -300,7 +301,7 @@ class Deck:
             CitationError: a citation, or `references()`, in a deck without a bibliography, or a citation of a key
                 the bibliography lacks.
         """
-        return Problems(self._lay_out(self._numbered(), mode).problems)
+        return Problems([*self._brand.lint(mode=mode), *self._lay_out(self._numbered(), mode).problems])
 
     def _lay_out(self, slides: Sequence[Slide], mode: str) -> Pages:
         self._brand.color("background", mode)  # the mode is checked here, naming the allowed ones

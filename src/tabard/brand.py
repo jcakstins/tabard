@@ -3,13 +3,14 @@ and slide layouts.
 
 A kit is a folder holding `tabard.toml` and the files it names, by paths relative to the folder (docs/design.md, "Brand
 kits"). It is checked once, when it loads; a kit that fails a check cannot be used, and the `BrandError` names the
-file, the key and the value. Colours a mode does not give are derived from those it does, by the rules and the named
+file, the key and the value; a graphic below 3:1 on its ground is no such failure: the kit loads and `Brand.lint` names
+it. Colours a mode does not give are derived from those it does, by the rules and the named
 parameters below; a colour the kit gives is kept exactly. Type, space and layout values a kit leaves out come from the
 built-in `tabard` theme's file. A kit's slide layouts are tabard's own, then each pack's it names, then each of its own
 folders' (`[layout]`), a later one replacing an earlier one of the same name, less those it hides; each read and checked
 by `layouts`.
 
-Dependency direction: the style layer. It imports `engine` (to read font files), `layouts` and `errors`.
+Dependency direction: the style layer. It imports `engine` (to read font files), `layouts`, `errors` and `problems`.
 """
 
 import ast
@@ -38,6 +39,8 @@ from xml.sax.saxutils import escape
 from . import engine, formats, layouts
 from .errors import BrandError, FontError, InvalidError, unknown
 from .layouts import BODY, FLOW, REGULAR, TITLES, VARIANTS, Art, Layout, Names, Problems
+from .problems import FAINT_GRAPHIC, Problem
+from .problems import Problems as ProblemList
 
 __all__ = [
     "Brand",
@@ -148,7 +151,8 @@ text. Applies to `text` and `text-muted` on every ground, and to `on-primary` on
 MIN_MARK_CONTRAST = 3.0
 """The least contrast a graphic needs on what it sits on: WCAG 2.x success criterion 1.4.11 (non-text contrast), for
 what a reader needs to understand the content. Applies to `positive`, `caution`, `info` and `negative` on `background`
-(they mark things: icons, bars, changes), to each `series` colour on `background`, and to the pairs of `SEEN`."""
+(they mark things: icons, bars, changes: a kit below it does not load), and to each `series` colour on `background` and
+the pairs of `SEEN` (a kit below it loads, and `Brand.lint` names each)."""
 
 
 HEX = re.compile(r"#[0-9A-Fa-f]{6}")
@@ -939,10 +943,11 @@ SEEN: Mapping[str, tuple[tuple[str, str], ...]] = MappingProxyType(
     }
 )
 """The graphics of an element's style: its (graphic, ground) pairs, in the notation of `READABLE`, that must reach
-`MIN_MARK_CONTRAST`. A graphic the reader needs to follow the content: a link, an icon, a highlighted outline, the
-focus ring, the strongest colour of a ramp, a marker's ring against its circle. Not checked: what text or a fill
-beside it already says (the outline and fill of a node, a box, a note, a table's rules, a chart's axis and grid), the
-`ramp_start` end of a ramp (the smallest value), the inactive `control_off`, and decoration (`art`)."""
+`MIN_MARK_CONTRAST`, else the kit still loads and `Brand.lint` names the pair. A graphic the reader needs to follow the
+content: a link, an icon, a highlighted outline, the focus ring, the strongest colour of a ramp, a marker's ring against
+its circle. Not checked: what text or a fill beside it already says (the outline and fill of a node, a box, a note, a
+table's rules, a chart's axis and grid), the `ramp_start` end of a ramp (the smallest value), the inactive
+`control_off`, and decoration (`art`)."""
 
 
 @dataclass(frozen=True)
@@ -1138,7 +1143,28 @@ class Brand:
     _assets: Mapping[str, Path] = field(hash=False, repr=False)
     _styles: Mapping[str, Mapping[str, Any]] = field(hash=False, repr=False)
     _given: Mapping[str, Any] = field(hash=False, repr=False)
+    _faint: tuple[tuple[str, str], ...] = field(hash=False, repr=False)
     _plain: "Brand | None" = field(hash=False, repr=False)
+
+    def lint(self, *, mode: str | None = None) -> ProblemList:
+        """What is wrong with the kit that does not stop it loading: each graphic a reader needs to follow a drawing
+        (a series colour, a diagram's link, icon, highlight or focus ring, a chart ramp's strongest colour, a marker's
+        ring, or one of them on a ground the kit's art makes) that falls below 3:1 contrast (`MIN_MARK_CONTRAST`, WCAG
+        1.4.11) on its ground. A faint graphic degrades a drawing but leaves the text readable, so the kit loads; text
+        below 4.5:1 does not load. Each problem is in the words `Brand.load` gave while graphics were refused. A
+        report, a deck and a document return them from `save` and `lint`, once each however many pages they have.
+
+        Args:
+            mode: `"light"` or `"dark"` for the problems of that mode's colours; without one, each mode the kit has.
+
+        Returns:
+            The problems, in the order the checks found them: an empty list when every graphic holds its 3:1.
+        """
+        return ProblemList(
+            Problem(FAINT_GRAPHIC, f"kit {self.name!r}", message)
+            for found, message in self._faint
+            if mode is None or found == mode
+        )
 
     @property
     def plain(self) -> "Brand":
@@ -1497,6 +1523,8 @@ class _Kit:
         self.folder = folder
         self.toml = folder / KIT_FILE
         self.problems: list[str] = []
+        self.faint: list[tuple[str, str]] = []
+        """The graphics below `MIN_MARK_CONTRAST` on their ground, each as its mode and its message: the kit loads."""
 
     def fail(self, message: str) -> _Problem:
         return _Problem(message)
@@ -1721,6 +1749,7 @@ def _build(folder: Path, given: Mapping[str, Any], *, plain: bool = False) -> Br
         _assets=MappingProxyType(_assets(kit)),
         _styles=MappingProxyType(styles),
         _given=MappingProxyType(dict(given)),
+        _faint=(),
         _plain=None,
     )
     kit.report()
@@ -1743,7 +1772,9 @@ def _build(folder: Path, given: Mapping[str, Any], *, plain: bool = False) -> Br
     _kit_art_fits(kit, brand)
     _svg_text(kit, brand, logos, icons)
     kit.report()
-    brand = dataclasses.replace(brand, layouts=_sized(brand, brand.layouts), pages=_sized(brand, brand.pages))
+    brand = dataclasses.replace(
+        brand, layouts=_sized(brand, brand.layouts), pages=_sized(brand, brand.pages), _faint=tuple(kit.faint)
+    )
     if plain:
         return brand
     try:
@@ -1890,9 +1921,12 @@ def _series(
     for index, first in enumerate(series):
         ratio = contrast(first, background)
         if ratio < MIN_MARK_CONTRAST:
-            kit.problems.append(
-                f"{key}[{index}] {first} on background {background} has contrast {ratio:.2f}:1, below "
-                f"{MIN_MARK_CONTRAST:g}:1 ({'given' if given is not None or not index else origin})"
+            kit.faint.append(
+                (
+                    mode,
+                    f"{key}[{index}] {first} on background {background} has contrast {ratio:.2f}:1, below "
+                    f"{MIN_MARK_CONTRAST:g}:1 ({'given' if given is not None or not index else origin})",
+                )
             )
         for second in series[index + 1 :]:
             if _distance(first, second) < rules.series_distance:
@@ -2485,7 +2519,8 @@ def _pages_fit(kit: _Kit, brand: Brand, layout: Layout) -> None:
 
 def _under_flow(kit: _Kit, brand: Brand, layout: Layout, where: str) -> None:
     """Each piece of a page layout's own art in a colour that lies under its flow, on the kit's paper, is a ground the
-    report's text and graphics are seen on, in each mode: they keep their contrast on it (`fails_on`)."""
+    report's text and graphics are seen on, in each mode: they keep their contrast on it (`_leaves`: text refuses the
+    kit, a graphic is in its `lint`)."""
     left, top, width, height = _flow(brand, layout)
     paper = formats.size(brand.page.paper)
     for index, piece in enumerate(layout.art):
@@ -2497,11 +2532,9 @@ def _under_flow(kit: _Kit, brand: Brand, layout: Layout, where: str) -> None:
         for mode in brand.modes:
             background = brand.color("background", mode)
             ground = mix(background, _resolve(brand, piece.color, mode), piece.opacity)
-            for element, key, color, ratio, least in fails_on(brand, ground, mode):
-                kit.problems.append(
-                    f"{where}: art[{index}] {piece.color} at {piece.opacity:g} under the flow leaves {element}.{key} "
-                    f"{color} at contrast {ratio:.2f}:1 in the {mode} mode, below {least:g}:1"
-                )
+            _leaves(
+                kit, brand, ground, mode, f"{where}: art[{index}] {piece.color} at {piece.opacity:g} under the flow"
+            )
 
 
 def _flow(brand: Brand, layout: Layout) -> tuple[float, float, float, float]:
@@ -2658,7 +2691,7 @@ def _kit_art_fits(kit: _Kit, brand: Brand) -> None:
     report's pages or its cover, in each mode), each missing one named once; the text and graphics of the kit's styles
     seen on each coloured shape that may lie under content (a page's, at its opacity over the page; a slide's, and a
     layout's own under its body, at the least of its opacity and `[art] under-content`: lint refuses more under a
-    table, a figure or a metric), `fails_on`; and the variant of a placed logo a cover's ground needs."""
+    table, a figure or a metric), `_leaves`; and the variant of a placed logo a cover's ground needs."""
     slides: dict[str, str] = {}
     for layout in brand.layouts.values():
         if layout.kit_art:
@@ -2682,11 +2715,13 @@ def _kit_art_fits(kit: _Kit, brand: Brand) -> None:
                     continue
                 opacity = min(piece.opacity, strongest)  # a slide's art may lie under content only up to the kit's own
                 ground = mix(background, _resolve(brand, piece.color, mode), opacity)
-                for element, name, color, ratio, least in fails_on(brand, ground, mode):
-                    kit.problems.append(
-                        f"{key}[{index}] {piece.color} at {opacity:g} over background {background} leaves "
-                        f"{element}.{name} {color} at contrast {ratio:.2f}:1 in the {mode} mode, below {least:g}:1"
-                    )
+                _leaves(
+                    kit,
+                    brand,
+                    ground,
+                    mode,
+                    f"{key}[{index}] {piece.color} at {opacity:g} over background {background}",
+                )
     _variants(kit, "art.page", brand.art["page"], pages)
     covers = {mode: brand.style("cover", mode).background for mode in brand.modes}  # a cover page's ground
     needs: dict[str, str] = {}
@@ -2807,8 +2842,8 @@ def _readable(kit: _Kit, brand: Brand, element: str, mode: str) -> None:
 
 
 def _seen(kit: _Kit, brand: Brand, element: str, mode: str) -> None:
-    """Each (graphic, ground) pair of `SEEN` for the element reaches `MIN_MARK_CONTRAST` in `mode`; a graphic the kit
-    sets to none is not drawn, so not checked."""
+    """Each (graphic, ground) pair of `SEEN` for the element reaches `MIN_MARK_CONTRAST` in `mode`, else the kit's
+    `faint` says so; a graphic the kit sets to none is not drawn, so not checked."""
     style = brand.style(element, mode)
     for graphic, ground in SEEN[element]:
         color = getattr(style, graphic)
@@ -2817,22 +2852,21 @@ def _seen(kit: _Kit, brand: Brand, element: str, mode: str) -> None:
         on = _ground_of(brand, style, ground, mode)
         ratio = contrast(color, on)
         if ratio < MIN_MARK_CONTRAST:
-            kit.problems.append(
-                f"{element}.{graphic.replace('_', '-')} {color} on {ground.lstrip('@').replace('_', '-')} "
-                f"{on} has contrast {ratio:.2f}:1 in the {mode} mode, below {MIN_MARK_CONTRAST:g}:1"
+            kit.faint.append(
+                (
+                    mode,
+                    f"{element}.{graphic.replace('_', '-')} {color} on {ground.lstrip('@').replace('_', '-')} "
+                    f"{on} has contrast {ratio:.2f}:1 in the {mode} mode, below {MIN_MARK_CONTRAST:g}:1",
+                )
             )
 
 
-def fails_on(brand: Brand, ground: str, mode: str) -> list[tuple[str, str, str, float, float]]:
-    """What a page-ground element cannot be seen on if its ground is `ground` (`#RRGGBB`) in `mode`: each text colour
-    of the kit's styles that `READABLE` sets on the page itself (`@background`, or a clear ground) below
-    `MIN_TEXT_CONTRAST` on it, each graphic of `SEEN` on the page below `MIN_MARK_CONTRAST`. Art drawn under content
-    makes such a ground.
-
-    Returns:
-        A (element, key, colour, ratio, least) for each failing colour, in the styles' order.
-    """
-    found = []
+def _leaves(kit: _Kit, brand: Brand, ground: str, mode: str, lead: str) -> None:
+    """What a page-ground element cannot be seen on if its ground is `ground` (`#RRGGBB`) in `mode`; art drawn under
+    content makes such a ground. Each text colour of the kit's styles that `READABLE` sets on the page itself
+    (`@background`, or a clear ground) below `MIN_TEXT_CONTRAST` on it is a problem of the kit; each graphic of `SEEN`
+    on the page below `MIN_MARK_CONTRAST`, one of its `faint`. Each is worded `lead` (what makes the ground), then what
+    it leaves."""
     for element in STYLES:
         style = brand.style(element, mode)
         for pairs, least in ((style.READABLE, MIN_TEXT_CONTRAST), (SEEN.get(element, ()), MIN_MARK_CONTRAST)):
@@ -2844,8 +2878,14 @@ def fails_on(brand: Brand, ground: str, mode: str) -> list[tuple[str, str, str, 
                     continue
                 ratio = contrast(color, ground)
                 if ratio < least:
-                    found.append((element, front.replace("_", "-"), color, ratio, least))
-    return found
+                    message = (
+                        f"{lead} leaves {element}.{front.replace('_', '-')} {color} at contrast {ratio:.2f}:1 in the "
+                        f"{mode} mode, below {least:g}:1"
+                    )
+                    if least == MIN_TEXT_CONTRAST:
+                        kit.problems.append(message)
+                    else:
+                        kit.faint.append((mode, message))
 
 
 # --- a new kit's file -------------------------------------------------------------------------------------------------

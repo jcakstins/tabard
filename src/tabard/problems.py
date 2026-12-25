@@ -12,6 +12,7 @@ __all__ = [
     "CROWDED",
     "CUT_OFF",
     "EDGE",
+    "FAINT_GRAPHIC",
     "FALLBACK",
     "FOREIGN_FONT",
     "GAP",
@@ -54,6 +55,12 @@ TOO_TALL = "float taller than a page"
 """What a report says of a figure placed as a float (`place` other than `here`), or in columns of a figure, image, table
 or equation made `wide`, that is taller than a page: it floats to the top or foot of a page and cannot run on to the
 next, so it would be cut."""
+
+FAINT_GRAPHIC = "a graphic below 3:1 contrast"
+"""What a document says of the brand's kit when a graphic a reader needs to follow a drawing (a series colour, a
+diagram's link, icon, highlight or focus ring, a chart ramp's strongest colour, a marker's ring) falls below 3:1 on its
+ground (WCAG 2.x success criterion 1.4.11), in the mode drawn: the kit loads, as faint graphics degrade a drawing but
+leave its text readable. `Brand.lint` and `tabard brand check` name it too."""
 
 FALLBACK = "a drawing's text set whole in another font"
 """What a Mermaid drawing says of a text holding characters its font lacks and another of the brand's fonts has: in

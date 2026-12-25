@@ -47,7 +47,7 @@ brand's look. `title_block` is `"plain"`, `"band"` or `"cover"`; `format` is a n
 | `Report.add(*items)` | a Markdown string, a block, a `Figure`, a chart | `None` | `TypeError` for another item; `MarkdownError` for a Markdown image or a broken footnote |
 | `Report.summary(*items)` | as `add`: the one-page summary, shown first whenever it is called | `None` | as `add` |
 | `Report.place(**areas)` | a page layout's areas by name: Markdown, or `image(...)` | `None` | `InvalidError` for an area the layout lacks; `TypeError`, `MarkdownError` |
-| `Report.lint(*, mode="light")` | `mode`: `"light"` or `"dark"` | `Problems` | `InvalidError`: bad `mode`, a link to a missing heading, an area not placed |
+| `Report.lint(*, mode="light")` | `mode`: `"light"` or `"dark"` | `Problems`: the brand's `Brand.lint` for that mode, then the layout's | `InvalidError`: bad `mode`, a link to a missing heading, an area not placed |
 | `Report.save(path, *more, mode=None, ppi=None, bleed=0, marks=False, sheet=None, show_safe=False, fonts="embedded")` | paths; `ppi` for `.png`; `bleed`, `marks`, `sheet` for print; `fonts` is `"embedded"` or `"host"` | `Problems` | `InvalidError`: an unknown suffix, bad `mode`, `ppi` not above 0, `bleed` below 0, a print option on a format without print |
 
 The constructor raises `InvalidError` (a blank part, a bad `columns`, `title_block` or `format`), `CitationError` (a
@@ -187,7 +187,8 @@ A loaded, checked brand kit. `Brand.load()` returns the built-in `tabard` theme.
 
 | Member | Takes | Returns | Raises |
 |---|---|---|---|
-| `Brand.load(source=None)` | a `Brand`, a kit folder, or a kit's name (installed, or built in) | a `Brand` | `BrandError`: no such kit, or it fails its checks (every problem named with its file, key and value) |
+| `Brand.load(source=None)` | a `Brand`, a kit folder, or a kit's name (installed, or built in) | a `Brand` | `BrandError`: no such kit, or it fails its checks (every problem named with its file, key and value): text below 4.5:1, a status colour below 3:1, an unknown key, a missing font. A graphic below 3:1 does not refuse: see `Brand.lint` |
+| `Brand.lint(*, mode=None)` | `mode`: `"light"`, `"dark"`, or none for every mode the kit has | `Problems`: each graphic (a series colour, a diagram's link, icon, highlight or focus ring, a chart ramp's strongest colour, a marker's ring) below 3:1 on its ground, in the words `Brand.load` once refused it with; empty when every one holds | — |
 | `Brand.replace(changes)` | a mapping in the structure of `tabard.toml`, such as `{"table": {"stripes": False}}` | a new `Brand`; this one is unchanged | `BrandError` |
 | `Brand.color(role, mode="light")` | a role (`primary`, `text`, `surface`, `series`, ...); `mode` is `"light"` or `"dark"` | `"#RRGGBB"`; a tuple for `"series"` | `InvalidError`: bad `role` or `mode` |
 | `Brand.font(role)` | `heading`, `body`, `mono` or `math` | the font's family and files | `InvalidError` |

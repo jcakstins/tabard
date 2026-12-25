@@ -152,11 +152,11 @@ built-in dark series' closest pair is 20.7. Derived colours mix in sRGB and turn
 dependency. Cost: ΔE76 overstates differences among saturated blues and greens compared with CIEDE2000; colour-vision
 deficiency is not checked.
 
-## Graphics are held to 3:1 where a reader needs them (owner, 2026-12-24)
+## Graphics are held to 3:1 where a reader needs them (owner, 2026-12-24), and reported, not refused
 
 Chosen: at load, in each mode, `SEEN` in `brand.py` lists per element style the (graphic, ground) pairs that reach 3:1
 (WCAG 2.2 success criterion 1.4.11, non-text contrast), beside `READABLE`'s text pairs at 4.5:1, and checked in the same
-place; each `series` colour, given or derived, is checked on `background` with the status colours. Held to 3:1:
+place; each `series` colour, given or derived, is checked on `background`. Held to 3:1:
 a diagram's `link` (on the ground and on a box), `icon` (on its tile), `highlight` (on the ground, a box and a tile),
 `focus` (on the ground, a live band, the focus tint); a chart's `ramp-end`; a marker's `ring` against its circle (`fill`);
 every series colour. Why: a built-in theme's diagram in the dark mode drew its links in `border-strong`, 2:1 on the
@@ -168,8 +168,8 @@ end of a ramp (the smallest value); `control-off` (an inactive component, WCAG 1
 drawn over a picture of any colour, which the ring is there for); and decoration, the kit's `art` seen by itself.
 A diagram's clear ground is the page's `background`.
 
-Every other ground is one more ground the same pairs are held on, through `fails_on(brand, ground, mode)` (the text
-pairs of `READABLE` and the graphics of `SEEN` that sit on the page): a coloured art shape of the kit's page art, at its
+Every other ground is one more ground the same pairs are held on, through `_leaves` (the text pairs of `READABLE`, which
+refuse the kit, and the graphics of `SEEN` that sit on the page, which are reported): a coloured art shape of the kit's page art, at its
 opacity; its slide art, and a layout's own art in a layout with a body, at the least of its opacity and `[art]
 under-content` (lint refuses more under a table, a figure or a metric, and now under a body, whatever the kit's
 layouts: `layout art lies under the body`); a page layout's art under its flow, whose box is known on the kit's paper.
@@ -183,12 +183,25 @@ them.
 
 A derived series colour keeps its hue and saturation and takes the HLS lightness toward the ink it needs to reach 3:1
 (mixing it toward the ink would grey it, and pastel greys close up: ΔE under `series-distance`). The primary is the first
-series colour, an icon and a ring, so a primary too close to the paper is refused, naming what it draws. A mid-tone
-paper (a teal, a slate) may leave no room for five colours told apart and 3:1 on it: the refusal says so, and the kit
-gives its `series`. A kit that gives a primary and the built-in papers (white, `#121212`) loads whenever its primary does.
+series colour, an icon and a ring, so a primary too close to the paper is reported, naming what it draws. A mid-tone
+paper (a teal, a slate) may leave no room for five colours told apart and 3:1 on it: the derived series ends as near
+3:1 as its lightness steps reach, `lint` names each colour below it, and colours too alike to tell apart are refused,
+saying so; the kit gives its `series`. A kit that gives a primary and the built-in papers (white, `#121212`) loads whenever its primary does.
 Visible change: the built-in theme's links are `text-muted`, not `border-strong`; its light series colours 2, 3 and 5 are a little darker;
 larchmere's, altmatt's and journal-ieee's greys and golds the same, and sunmoth's orange (its light primary) a little
 deeper.
+
+A graphic below 3:1 is a problem the kit reports, not one that stops it loading (2026-12-25). The first version
+refused such a kit, and a kit that loaded under v0.4.0 (a series of three light colours, 2.56, 1.97 and 2.45:1 on a pale
+grey) stopped loading on upgrade. Faint graphics make a drawing harder to follow and leave text readable, so an upgrade
+must not break a kit over them; text below 4.5:1 and a status colour below 3:1 still refuse, as before. One mechanism
+carries both outcomes: the checks of `SEEN`, of the series and of art under content write to `_Kit.faint`, which
+`Brand.lint(mode)` returns as `Problems` (the same message text, under `FAINT_GRAPHIC`), instead of to `_Kit.problems`,
+which `load` raises. A report, a deck and a document add those of the mode they draw (every mode when an HTML file with
+no `mode` carries all) once to `save()` and `lint()`, not per page, and `tabard brand check` prints them and exits 1.
+The plain look of a report is its own brand, so it says what its own paper makes of the kit's colours (a series on white
+paper). Cost: a kit can ship faint graphics unnoticed by a script that does not read the returned problems; the
+specimen check fails them.
 
 ## Derived colours move toward their target, never past it
 
@@ -196,8 +209,8 @@ A derived ground or text colour starts at its share (`[derive]`) and, if that wo
 share down (`step`) until it holds; a derived status colour steps toward the ink until it reaches 4.5:1. Why: with
 fixed shares a valid background (a mid grey) could fail because of tabard's own tint. Black or white text reaches
 4.5:1 on any background, so a kit giving only a primary and a background loads, and a failure involves a colour the
-kit gave (a primary too faint where it is drawn, a mid-tone background that leaves no room for a derived series: see
-"Graphics are held to 3:1"); the message says which.
+kit gave (a mid-tone background that leaves no room for a derived series: see "Graphics are held to 3:1"; a primary too
+faint where it is drawn loads, and `Brand.lint` names it); the message says which.
 
 ## A kit name resolves through entry points
 

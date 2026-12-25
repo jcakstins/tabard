@@ -18,7 +18,7 @@ from .errors import BrandError, InvalidError, unknown
 from .formats import in_pixels, size
 from .layouts import FLOW, TITLES
 from .outputs import docx, paged, web
-from .pages import Pages, lay_out
+from .pages import Pages, kit_problems, lay_out
 from .problems import Problem, Problems
 from .refs import bibliography_of, refuse, resolve
 from .source import as_blocks
@@ -364,7 +364,7 @@ class Report:
             if file.suffix.lower() in (".docx", ".dotx"):
                 docx.check_paper((self._paper[0] * POINTS_PER_MM, self._paper[1] * POINTS_PER_MM))
         pages = self._lay_out(mode or "light", press.bleed, guide=press.guide)
-        problems = list(pages.problems)
+        problems = [*kit_problems(self._brand, mode, files), *pages.problems]
         for file in files:
             file.parent.mkdir(parents=True, exist_ok=True)
             problems += WRITERS[file.suffix.lower()](self, pages, file, mode, ppi, press, fonts)
@@ -380,7 +380,8 @@ class Report:
             mode: The brand's light or dark colours; the layout, and so the problems, are the same in both.
 
         Returns:
-            The problems, each naming its page: a summary longer than its page, a table wider than its place, a
+            The problems of the brand's kit (`Brand.lint`: a graphic below 3:1 contrast) and of the layout, each naming
+            its page: a summary longer than its page, a table wider than its place, a
             figure's own problems, text in an image set below the brand's minimum size or in a family none of the
             brand's fonts is, a warning of the layout engine. An empty list when there are none.
 
@@ -388,7 +389,7 @@ class Report:
             InvalidError: `mode` is not light or dark, the brand has no dark mode, a link to `#id` names no heading, or
                 the page layout needs an area not placed.
         """
-        return Problems(self._lay_out(mode, 0).problems)
+        return Problems([*self._brand.lint(mode=mode), *self._lay_out(mode, 0).problems])
 
     def _lay_out(self, mode: str, bleed: float, *, guide: bool = False) -> Pages:
         self._brand.color("background", mode)  # the mode is checked here, naming the allowed ones

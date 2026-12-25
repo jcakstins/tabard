@@ -17,7 +17,7 @@ from .errors import BrandError, InvalidError, unknown
 from .formats import in_pixels, size
 from .layouts import SAMPLE_PHOTO, Layout
 from .outputs import paged, pptx, proof
-from .pages import Pages, lay_out
+from .pages import Pages, kit_problems, lay_out
 from .problems import Problem, Problems
 from .refs import refuse
 from .webfonts import Fonts, check_fonts
@@ -265,7 +265,7 @@ class Document:
             raise InvalidError(
                 f"duplex takes pages in pairs, a front and its back; this document has {len(self._pages)}"
             )
-        problems = list(pages.problems)
+        problems = [*kit_problems(self._brand, mode, files), *pages.problems]
         for file in files:
             file.parent.mkdir(parents=True, exist_ok=True)
             problems += WRITERS[file.suffix.lower()](self, pages, file, mode, press, ppi, fonts)
@@ -286,13 +286,14 @@ class Document:
             mode: The brand's light or dark colours; the layout, and so the problems, are the same in both.
 
         Returns:
-            The problems, each naming its page and area: text taller than its area, characters the brand's fonts lack,
+            The problems of the brand's kit (`Brand.lint`: a graphic below 3:1 contrast), and each naming its page and
+            area: text taller than its area, characters the brand's fonts lack,
             a warning of the layout engine. An empty list when there are none.
 
         Raises:
             InvalidError: the document has no pages, `mode` is not light or dark, or the brand has no dark mode.
         """
-        return Problems(self._lay_out(mode, 0).problems)
+        return Problems([*self._brand.lint(mode=mode), *self._lay_out(mode, 0).problems])
 
     def _lay_out(self, mode: str, bleed: float, *, guide: bool = False) -> Pages:
         if not self._pages:
