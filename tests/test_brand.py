@@ -507,6 +507,11 @@ BROKEN = {
         {},
         "fonts.math: fonts/Mono.ttf has no OpenType MATH table",
     ),
+    "a shared font is one tabard ships": (
+        KIT.replace("fonts/Mono.ttf", "tabard:STIXTwoMaths-Regular.otf"),
+        {},
+        "fonts.mono font of tabard's own 'STIXTwoMaths-Regular.otf' is not one of .*did you mean 'STIXTwoMath",
+    ),
     "a path may not leave the kit": (KIT.replace("fonts/Mono.ttf", "../Mono.ttf"), {}, "is outside the kit"),
     "a path is relative": (KIT.replace("fonts/Mono.ttf", "/fonts/Mono.ttf"), {}, "is outside the kit"),
     "a logo variant is on-light or on-dark": (
@@ -1680,6 +1685,14 @@ def test_a_kit_without_logos_has_none_to_save(tmp_path):
     folder = write_kit(tmp_path / "kit", KIT.replace('[logos]\nmark = { on-light = "logos/mark.svg" }\n', ""))
     with pytest.raises(InvalidError, match="has no logos"):
         Brand.load(folder).save_logos(tmp_path / "out")
+
+
+def test_a_kit_names_the_math_font_tabard_ships_without_a_copy_of_it(tmp_path):
+    kit = KIT.replace('body = "fonts/Sans.ttf"', 'body = "fonts/Sans.ttf"\nmath = "tabard:STIXTwoMath-Regular.otf"')
+    folder = write_kit(tmp_path / "kit", kit)
+    brand = Brand.load(folder)
+    assert brand.font("math") == THEME.font("math")
+    assert not list(folder.rglob("STIXTwo*"))
 
 
 def test_a_kit_without_a_math_table_uses_the_built_in_math_font(tmp_path):

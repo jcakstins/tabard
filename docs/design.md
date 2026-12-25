@@ -613,7 +613,9 @@ name = "Fernhill"
 primary = "#7B2D8E"
 [fonts]                  # a file or a list of files (regular, italic, ...) per role, or an installed family's name
                          # (mono = "Courier Prime": its .ttf/.otf files found at load, in TABARD_FONT_PATHS's folders
-                         # or the system's; not installed: the kit fails, naming it); a role left out: the theme's
+                         # or the system's; not installed: the kit fails, naming it); "tabard:STIXTwoMath-Regular.otf" is
+                         # a file of src/tabard/fonts, the fonts tabard ships once for every kit (STIX Two);
+                         # a role left out: the theme's
 heading = "fonts/Fraunces.ttf"
 body = ["fonts/PublicSans.ttf", "fonts/PublicSans-Italic.ttf"]
 ```
@@ -753,7 +755,7 @@ for each problem, the key, the value, the allowed values and the closest one:
 - The kit's slide layouts ("Layouts", below).
 
 **The built-in themes**, in every install, each a kit folder in `src/tabard/kits/<name>` (`tabard.toml`, fonts with
-their licences, `layouts/`, `assets/`): `tabard` (the default), `altmatt`, `larchmere`, `moraine`, `sunmoth` and `journal-ieee`. Chosen by
+their licences, `layouts/`, `assets/`; STIX Two, which two of them use, is in `src/tabard/fonts` once, named `tabard:`): `tabard` (the default), `altmatt`, `larchmere`, `moraine`, `sunmoth` and `journal-ieee`. Chosen by
 name (`brand="larchmere"`); `tabard brand init <dir> --from <name>` copies one to start a kit. All are made up, with
 OFL fonts and no logo, but `journal-ieee`: a page, not a look (US Letter, ten-point STIX Two, two columns of 21 pc, black on white), set as
 IEEE's own LaTeX class sets an IEEE Transactions article, each rule quoted and tested in `docs/guides/papers.md`; it uses no IEEE logo or mark. `tabard` is cool paper, ink text and an ink primary, a red secondary kept small (thin accents,

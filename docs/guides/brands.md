@@ -64,6 +64,7 @@ for kit in ("fernhill", "tidewater"):
 - **Fonts** as files in the kit: one for headings, one for body text, one for code. A role may name an installed family
   instead (`body = "Courier Prime"`): its files are found when the kit loads, which fails naming the family where it is
   not installed (`TABARD_FONT_PATHS`: folders to look in instead of the system's). Files in the kit travel with it.
+  `tabard:Name.otf` names a font tabard ships outside any kit (STIX Two, `STIXTwoMath-Regular.otf` among them) instead of a copy of it.
   A condensed cut is a family of its own (`Barlow Condensed` next to `Barlow`): name it as its files do. Text in a
   logo or icon SVG is set in these fonts, and so is text in a piece of `[art]`: `brand check` names an SVG whose `font-family` is none of them, so outline
   that text in the logo's editor or give the kit the font, and an SVG whose text, measured in the kit's font, runs past

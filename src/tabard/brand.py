@@ -125,6 +125,11 @@ FONT_PATHS = "TABARD_FONT_PATHS"
 system's font folders: folders separated by the path separator (`os.pathsep`)."""
 FONT_FILES = (".ttf", ".otf")
 """What a font file of a kit may be; a font role names a file by its path, any other value an installed family."""
+SHARED_FONTS = Path(__file__).parent / "fonts"
+"""The fonts that ship with tabard outside any kit, each stored once: a kit's font path `tabard:Name.otf` names the file
+`Name.otf` here (STIX Two, shared by the built-in theme and `journal-ieee`)."""
+SHARED_FONT_PREFIX = "tabard:"
+"""What a kit's font path starts with to name a file of `SHARED_FONTS`."""
 ENVIRONMENT = "TABARD_BRAND"
 """The environment variable naming the brand to use when a call names none: a kit folder or a kit's name."""
 ENTRY_POINTS = "tabard.brands"
@@ -1971,8 +1976,9 @@ def _sizes(
 
 
 def _fonts(kit: _Kit, given: Mapping[str, object]) -> dict[str, Font]:
-    """The font of each role: the kit's (a path or a list of paths, each a font Typst reads, all of one family; or the
-    name of an installed family, its files found at load), or the built-in theme's for a role it leaves out.
+    """The font of each role: the kit's (a path or a list of paths, each a font Typst reads, all of one family, in the
+    kit or `tabard:Name.otf` in tabard's shared fonts; or the name of an installed family, its files found at load), or
+    the built-in theme's for a role it leaves out.
 
     Returns:
         The fonts by role.
@@ -1983,7 +1989,9 @@ def _fonts(kit: _Kit, given: Mapping[str, object]) -> dict[str, Font]:
             files = _installed(kit, f"fonts.{role}", value)
         else:
             files = tuple(
-                kit.file(f"fonts.{role}", path, FONT_FILES)
+                _shared_font(kit, f"fonts.{role}", path)
+                if isinstance(path, str) and path.startswith(SHARED_FONT_PREFIX)
+                else kit.file(f"fonts.{role}", path, FONT_FILES)
                 for path in (value if isinstance(value, list) and value else [value])
             )
         families = {}
@@ -2014,6 +2022,19 @@ def _fonts(kit: _Kit, given: Mapping[str, object]) -> dict[str, Font]:
         role: kit.check(Font("", ()), font, role, given[role]) if role in given else _theme().font(role)
         for role in FONT_ROLES
     }
+
+
+def _shared_font(kit: _Kit, key: str, value: str) -> Path:
+    """The file of `SHARED_FONTS` that `value` (`tabard:Name.otf`) names.
+
+    Returns:
+        The font file.
+    """
+    name = value.removeprefix(SHARED_FONT_PREFIX)
+    available = sorted(file.name for file in SHARED_FONTS.iterdir() if file.suffix.lower() in FONT_FILES)
+    if name not in available:
+        raise kit.fail(unknown(f"{key} font of tabard's own", name, available))
+    return SHARED_FONTS / name
 
 
 def _installed(kit: _Kit, key: str, family: str) -> tuple[Path, ...]:

@@ -1,5 +1,7 @@
-STIXTwoText-*.otf and STIXTwoMath-Regular.otf are STIX Two Text and STIX Two Math, unmodified: the Times-like faces of
-IEEE's own journals, from the STIX Fonts project.
+These are the STIX Two fonts that built-in kits share (a kit names one as `"tabard:STIXTwoMath-Regular.otf"`), each
+unmodified, the Times-like faces of IEEE's own journals, from the STIX Fonts project: STIX Two Text (journal-ieee's
+text) and STIX Two Math (the math font of the built-in theme and of journal-ieee, which Typst needs the OpenType MATH
+table of).
 
     from: https://github.com/stipub/stixfonts/tree/v2.13/fonts/static_otf
     sha256:

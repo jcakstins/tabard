@@ -9,7 +9,8 @@
 #   `\columnsep 1pc`, `\textwidth 43pc % 2 x 21pc + 1pc`, side margins centred.
 #   IEEE Transactions template instructions: "one column wide (3.5 inches / 88 mm / 21 picas) or page wide (7.16 inches /
 #   181 millimeters / 43 picas)".
-# No IEEE logo or mark is used. Fonts: STIX Two, SIL Open Font License 1.1 (fonts/OFL-STIXTwo.txt). Light only.
+# No IEEE logo or mark is used. Fonts: STIX Two, SIL Open Font License 1.1, in src/tabard/fonts (`tabard:`), which
+# the built-in theme shares for its math font. Light only.
 name = "journal-ieee"
 
 [colors.light]
@@ -26,18 +27,18 @@ series = ["#000000", "#555555", "#8C8C8C", "#1F5FB8"]
 
 [fonts]
 heading = [
-    "fonts/STIXTwoText-Regular.otf",
-    "fonts/STIXTwoText-Italic.otf",
-    "fonts/STIXTwoText-Bold.otf",
-    "fonts/STIXTwoText-BoldItalic.otf",
+    "tabard:STIXTwoText-Regular.otf",
+    "tabard:STIXTwoText-Italic.otf",
+    "tabard:STIXTwoText-Bold.otf",
+    "tabard:STIXTwoText-BoldItalic.otf",
 ]
 body = [
-    "fonts/STIXTwoText-Regular.otf",
-    "fonts/STIXTwoText-Italic.otf",
-    "fonts/STIXTwoText-Bold.otf",
-    "fonts/STIXTwoText-BoldItalic.otf",
+    "tabard:STIXTwoText-Regular.otf",
+    "tabard:STIXTwoText-Italic.otf",
+    "tabard:STIXTwoText-Bold.otf",
+    "tabard:STIXTwoText-BoldItalic.otf",
 ]
-math = "fonts/STIXTwoMath-Regular.otf"
+math = "tabard:STIXTwoMath-Regular.otf"
 
 [type]
 ratio = 1.2

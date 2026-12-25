@@ -1295,3 +1295,11 @@ already used: the text after it fills the room it leaves. It is drawn at its nat
 empty-page problem belong to figures in the text, where the room is known at the figure. A float taller than a page is
 a problem (`float taller than a page`, formerly worded for `wide` blocks only). HTML and Word keep every figure in the
 text: a screen has no page foot, and Word places its own.
+
+- **A font shared by built-in kits is stored once, in `src/tabard/fonts`, and a kit names it `tabard:Name.otf` (2026-12-25).**
+  `journal-ieee` and the built-in theme both set STIX Two Math, and each kit folder held its own copy: the wheel then
+  carried the file twice (check-wheel-contents W002). A kit's paths may not leave its folder (a kit is read from anywhere,
+  and a path out of it would read any file), so the shared folder is a second place with a name of its own, resolved by the
+  kit loader to a file that must exist there; any kit may use it, which gives a user kit tabard's math font without a copy.
+  The alternative, one built-in kit naming a file in another kit's folder, makes the theme depend on a kit that is not the
+  theme. The duplicate check stays check-wheel-contents's.

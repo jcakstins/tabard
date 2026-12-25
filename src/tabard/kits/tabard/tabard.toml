@@ -2,7 +2,8 @@
 # [page] and element style a kit leaves out (docs/design.md, "Brand kits"). Cool paper, an ink primary, a red
 # secondary kept small (thin accents, links, rules: never a fill, and apart from the negative status red, which a note
 # also names in a word), light and dark. Fonts: Figtree (text, static weights: fonts/NOTICE) and IBM Plex Mono (code),
-# SIL Open Font License 1.1, licences in fonts/. Element styles name roles and type elements, never a hex or a size;
+# SIL Open Font License 1.1, licences in fonts/; the math font is STIX Two Math, shared with journal-ieee (`tabard:`,
+# src/tabard/fonts). Element styles name roles and type elements, never a hex or a size;
 # text stays on roles readable in any kit. Its slide layouts are tabard's own (src/tabard/layouts).
 name = "tabard"
 
@@ -69,7 +70,7 @@ mono = [
     "fonts/IBMPlexMono-Bold.ttf",
     "fonts/IBMPlexMono-BoldItalic.ttf",
 ]
-math = "fonts/STIXTwoMath-Regular.otf"
+math = "tabard:STIXTwoMath-Regular.otf"
 
 [type]
 ratio = 1.25             # each step of the scale is this many times the one below
