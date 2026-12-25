@@ -765,6 +765,8 @@ def render_mermaid(
     fonts: Sequence[Path] | None,
     icons: Mapping[str, Mapping[str, Any]],
     boxed: str,
+    *,
+    seconds: float = MERMAID_SECONDS,
 ) -> Mermaid:
     """Draw the Mermaid `source` as SVG with Mermaid's `config`, each text's width as Typst shapes it with `fonts` (a
     family not among them is a `TypesetError`; None: estimated, in one pass, for a diagram's kind, ids and labels only).
@@ -779,7 +781,8 @@ def render_mermaid(
 
     Raises:
         InvalidError: Mermaid cannot draw the source, with its message; or it fills the memory V8 may use
-            (`HEAP_SHARE`), or still meets new text after `MERMAID_PASSES` passes.
+            (`HEAP_SHARE`), takes longer than `seconds` for one pass, or still meets new text after `MERMAID_PASSES`
+            passes.
         TypesetError: a text names a font family not among `fonts`.
         ExtraError: Mermaid or V8 is not installed (the extra `mermaid`).
     """
@@ -798,7 +801,7 @@ def render_mermaid(
     key = "" if fonts is None else json.dumps([str(path) for path in fonts])
     arguments = ", ".join(json.dumps(value) for value in (MERMAID_ID, source, config, key, families, boxed))
     digests = tuple((name, hashlib.sha256(text.encode()).hexdigest()) for name, text in texts.items())
-    return _drawn(arguments, digests, None if fonts is None else tuple(fonts))
+    return _drawn(arguments, digests, None if fonts is None else tuple(fonts), seconds)
 
 
 MERMAID_KEPT = 64
@@ -807,7 +810,9 @@ drawn by Mermaid once: the same arguments give the same drawing."""
 
 
 @functools.lru_cache(maxsize=MERMAID_KEPT)
-def _drawn(arguments: str, icons: tuple[tuple[str, str], ...], fonts: tuple[Path, ...] | None) -> Mermaid:
+def _drawn(
+    arguments: str, icons: tuple[tuple[str, str], ...], fonts: tuple[Path, ...] | None, seconds: float
+) -> Mermaid:
     """`tabardMermaid.render(arguments)` measured with `fonts`; `icons` are the packs' names and digests, already
     registered (`render_mermaid`), so a key holds no pack's text.
 
@@ -819,7 +824,7 @@ def _drawn(arguments: str, icons: tuple[tuple[str, str], ...], fonts: tuple[Path
     """
     runtime = _mermaid()
     for _ in range(MERMAID_PASSES):
-        result = json.loads(_settled(runtime, f"tabardMermaid.render({arguments})", MERMAID_SECONDS, "the diagram"))
+        result = json.loads(_settled(runtime, f"tabardMermaid.render({arguments})", seconds, "the diagram"))
         if "error" in result:
             raise InvalidError(f"Mermaid cannot draw it: {result['error']}")
         if not result["missed"]:

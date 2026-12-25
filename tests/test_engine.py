@@ -528,3 +528,10 @@ def test_without_an_extra_the_core_draws_and_what_needs_it_names_it(module, scri
     else:
         assert done.returncode == 1
         assert error in done.stderr
+
+
+def test_a_mermaid_drawing_that_takes_longer_than_its_budget_is_refused_not_leaked_from_v8():
+    with pytest.raises(InvalidError, match="takes longer than"):
+        render_mermaid("flowchart LR\n  a --> b", STOCK, [COURIER], {}, "", seconds=0.001)
+    drawn = render_mermaid("flowchart LR\n  a --> b", STOCK, [COURIER], {}, "")
+    assert "<svg" in drawn.svg  # the runtime draws on after the refusal
