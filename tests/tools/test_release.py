@@ -177,6 +177,61 @@ def test_the_unreleased_preview_lists_the_changes_since_the_last_release_and_cha
         assert snapshot(git_repo) == before
 
 
+RELEASE_FILES = ("pyproject.toml", "uv.lock", "CHANGELOG.md", "crate.txt")
+
+
+def test_a_dry_run_leaves_the_files_a_release_writes_and_commits_tags_and_pushes_nothing(git_repo, tmp_path):
+    with_hook(git_repo, "open('crate.txt', 'w').write(version + '\\n')\n")
+    before = snapshot(git_repo)
+    outputs = tmp_path / "github-output"
+
+    dry = git_repo.run_tool("release.py", "minor", "--dry-run", "--github-output", str(outputs))
+
+    assert dry.returncode == 0, dry.stdout + dry.stderr
+    assert outputs.read_text(encoding="utf-8") == "version=7.2.0\n"
+    after = snapshot(git_repo)
+    for unchanged in ("head", "tags", "origin"):
+        assert after[unchanged] == before[unchanged]
+    assert sorted(line.split()[-1] for line in after["status"].splitlines()) == sorted(RELEASE_FILES)
+    prepared = {name: git_repo.read(name) for name in RELEASE_FILES}
+    # the oracle is the release itself: the same checkout, put back and released for real, ends with the same files
+    git_repo.git("reset", "--hard", "--quiet")
+    release(git_repo, "minor")
+    assert {name: git_repo.read(name) for name in RELEASE_FILES} == prepared
+
+
+@pytest.mark.parametrize("bump", ["patch", "minor", "major"])
+def test_a_dry_run_makes_the_version_the_real_release_makes(git_repo, bump):
+    released_once(git_repo)
+
+    dry = git_repo.run_tool("release.py", bump, "--dry-run")
+    assert dry.returncode == 0, dry.stdout + dry.stderr
+    prepared = (project_version(git_repo), locked_version(git_repo))
+    git_repo.git("reset", "--hard", "--quiet")
+    release(git_repo, bump)
+
+    assert prepared == (project_version(git_repo), locked_version(git_repo))
+
+
+def test_a_dry_run_is_refused_where_the_release_is_refused(git_repo):
+    released_once(git_repo)
+    git_repo.git("tag", "-a", "v7.1.5", "-m", "v7.1.5")
+    before = snapshot(git_repo)
+
+    result = git_repo.run_tool("release.py", "patch", "--dry-run")
+
+    assert result.returncode == 1
+    assert "v7.1.5 exists" in result.stderr
+    assert snapshot(git_repo) == before
+
+
+def test_a_dry_run_of_the_unreleased_preview_is_refused(git_repo):
+    released_once(git_repo)
+    result = git_repo.run_tool("release.py", "--unreleased", "--dry-run")
+    assert result.returncode == 2  # argparse's usage error
+    assert "--dry-run" in result.stderr
+
+
 # ---------------------------------------------------------------------------------------------------------------------
 # known-bad: one per rule, each refused before anything changes, here or on origin
 

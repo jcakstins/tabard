@@ -1,7 +1,7 @@
 """Release the next version, as the release workflow does (`.github/workflows/release.yml`, started by hand on GitHub
 with the number that goes up): bump, write the changelog section, commit, tag and push main and the tag together.
 
-    python tools/release.py patch|minor|major [--github-output FILE]
+    python tools/release.py patch|minor|major [--dry-run] [--github-output FILE]
     uv run poe changelog
 
 The new version is the one in pyproject.toml with one number up and the numbers after it zero: from 0.4.2, `patch`
@@ -18,6 +18,12 @@ last argument; for the files a project keeps a version in besides pyproject.toml
 `vVERSION` and runs `git push --atomic origin main vVERSION` (never a force-push). `--github-output` appends
 `version=VERSION` to the file (the workflow passes "$GITHUB_OUTPUT").
 
+`--dry-run` is the release without its three last steps: the same checks, the same bump, hooks and changelog section,
+then it stops, leaving those files changed in the working tree and committing, tagging and pushing nothing. What it
+leaves is what the release commit would hold, so a build of the tree is a build of the release (the workflow's dry run
+publishes that build to TestPyPI). It changes the files of the checkout it runs in: run it in a throwaway one, as the
+workflow does, or put the tree back with `git restore .`.
+
 The section: only a release writes CHANGELOG.md (tools/check_changelog.py fails a branch that changes it), so git-cliff
 writes the section from the Conventional Commits since the last release (configured in `[tool.git-cliff]` in
 pyproject.toml): the commit subject is the changelog line. It goes above the first released section, and its compare
@@ -27,9 +33,9 @@ link joins the link definitions at the bottom. A release refuses when CHANGELOG.
 A hook that exits non-zero stops the release before anything is committed or tagged and puts the working tree back as it
 was. No `after-bump` key means no hooks.
 
-Run from the repository root. Exit code: 0 released, 1 refused (nothing was changed; the reasons are on stderr), 2
-failed after the version was bumped (a hook failed and the tree was restored; or the commit, the tag or the atomic push
-failed: nothing reached origin).
+Run from the repository root. Exit code: 0 released (with `--dry-run`: prepared), 1 refused (nothing was changed; the
+reasons are on stderr), 2 failed after the version was bumped (a hook failed and the tree was restored; or the commit,
+the tag or the atomic push failed: nothing reached origin).
 
 Interface for tests: `next_version(current, bump)`, the version a release makes; `literal_versions(version, folder)`,
 the scan behind the tests/ rule.
@@ -168,9 +174,9 @@ def print_unreleased() -> None:
     print(_run("git-cliff", "--config", str(PYPROJECT), "--unreleased", "--strip", "all"))
 
 
-def release(bump: str, github_output: Path | None) -> int:
-    """Check everything, then release the next `bump` version and push it; return the exit code. Raise ReleaseError
-    when refused."""
+def release(bump: str, github_output: Path | None, *, dry_run: bool) -> int:
+    """Check everything, then release the next `bump` version and push it; return the exit code. With `dry_run`, stop
+    after the files are changed: no commit, tag or push. Raise ReleaseError when refused."""
     pyproject = tomllib.loads(PYPROJECT.read_text(encoding="utf-8"))
     project, project_tool = pyproject["project"], pyproject.get("tool", {})
     repository = project.get("urls", {}).get("Repository")
@@ -196,17 +202,21 @@ def release(bump: str, github_output: Path | None) -> int:
                 )
                 return 2
         CHANGELOG.write_text(changelog, encoding="utf-8", newline="\n")  # as committed, also on Windows
-        _run("git", "add", "--all")  # pyproject.toml, uv.lock, CHANGELOG.md and whatever a hook changed
-        _run("git", "commit", "--quiet", "--message", f"chore(release): v{version}")
-        _run("git", "tag", "--annotate", f"v{version}", "--message", f"{project['name']} {version}")
-        _run("git", "push", "--atomic", "origin", "main", f"v{version}")
+        if not dry_run:
+            _run("git", "add", "--all")  # pyproject.toml, uv.lock, CHANGELOG.md and whatever a hook changed
+            _run("git", "commit", "--quiet", "--message", f"chore(release): v{version}")
+            _run("git", "tag", "--annotate", f"v{version}", "--message", f"{project['name']} {version}")
+            _run("git", "push", "--atomic", "origin", "main", f"v{version}")
     except ReleaseError as error:
         print(f"release: releasing v{version} failed, and nothing reached origin: {error}", file=sys.stderr)
         return 2
     if github_output:
         with github_output.open("a", encoding="utf-8") as outputs:
             outputs.write(f"version={version}\n")
-    print(f"release: v{version} is pushed")
+    if dry_run:
+        print(f"release: dry run: v{version}'s files are changed in the working tree; nothing is committed or pushed")
+    else:
+        print(f"release: v{version} is pushed")
     return 0
 
 
@@ -216,14 +226,19 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("bump", nargs="?", choices=BUMPS, help="the number that goes up")
     parser.add_argument("--github-output", type=Path, help="append version= to this file")
     parser.add_argument("--unreleased", action="store_true", help="print the changelog section a release would write")
+    parser.add_argument(
+        "--dry-run", action="store_true", help="change the files as the release does, but commit, tag and push nothing"
+    )
     args = parser.parse_args(argv)
     if (args.bump is None) != args.unreleased:
         parser.error("give patch, minor or major, or --unreleased")
+    if args.dry_run and args.unreleased:
+        parser.error("--dry-run goes with patch, minor or major; --unreleased already changes no file")
     try:
         if args.unreleased:
             print_unreleased()
             return 0
-        return release(args.bump, args.github_output)
+        return release(args.bump, args.github_output, dry_run=args.dry_run)
     except ReleaseError as error:
         print("release: refused:", file=sys.stderr)
         print("\n".join(f"  - {problem}" for problem in error.problems), file=sys.stderr)
