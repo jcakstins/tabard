@@ -27,6 +27,8 @@ pub use error::Error;
 pub use fonts::{FontInfo, font_characters, font_info, installed, uncovered, web_font};
 pub use markdown::{Attr, Node, inline_maths, parse_markdown};
 pub use math::{MAX_MATH_BYTES, Mathml, check_math, equations, mathml};
-pub use picture::{MAX_FILTER_PRIMITIVES, MAX_SVG_DEPTH, Picture, SvgSpan, SvgText, SvgTexts, ink, picture, svg_texts};
+pub use picture::{
+    MAX_FILTER_PRIMITIVES, MAX_FILTER_RUNS, MAX_SVG_DEPTH, Picture, SvgSpan, SvgText, SvgTexts, ink, picture, svg_texts,
+};
 pub use preview::preview;
 pub use typeset::{MAX_PPI, Typeset, measure, typeset};

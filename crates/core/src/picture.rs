@@ -7,7 +7,7 @@ use std::path::PathBuf;
 use quick_xml::Reader;
 use quick_xml::events::Event;
 use resvg::tiny_skia::{Pixmap, Transform};
-use usvg::{FontFamily, Group, Node, Options, Tree, WriteOptions, fontdb};
+use usvg::{FontFamily, Group, ImageKind, Node, Options, Tree, WriteOptions, fontdb};
 
 use crate::{Error, MAX_PPI};
 
@@ -23,6 +23,12 @@ pub const MAX_SVG_DEPTH: usize = 256;
 /// about seven, the filters drawing programs write a dozen. Each primitive keeps its own picture while the filter is
 /// drawn (measured: a hundred blurs of a 120 by 80 picture took 1.3 GB in a PDF), and a filter may chain thousands.
 pub const MAX_FILTER_PRIMITIVES: usize = 32;
+
+/// The most filter primitives drawing an SVG may run, each counted once for every element its filter applies to: a
+/// drop shadow has about seven, and a diagram with one on each of a dozen boxes runs under a hundred. A PDF is drawn by
+/// running each (measured: a blurred rectangle takes 0.4 s, and 317 of them, 88 s), a time the SVG reader here cannot cut
+/// short.
+pub const MAX_FILTER_RUNS: usize = 128;
 
 /// An SVG drawn for a file that carries no fonts.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -129,7 +135,44 @@ fn parse(svg: &str, options: &Options<'_>) -> Result<Tree, Error> {
             }
         }
     }
-    Tree::from_str(svg, options).map_err(|error| Error::Svg(format!("not a drawable SVG: {error}")))
+    let tree = Tree::from_str(svg, options).map_err(|error| Error::Svg(format!("not a drawable SVG: {error}")))?;
+    let runs = filter_runs(tree.root());
+    if runs > MAX_FILTER_RUNS {
+        return Err(Error::Svg(format!(
+            "an SVG that runs more than {MAX_FILTER_RUNS} filter primitives (each element a filter applies to runs all its primitives): {runs}"
+        )));
+    }
+    Ok(tree)
+}
+
+/// How many filter primitives drawing `group` runs: each primitive of each filter, once for every element the filter
+/// applies to (usvg has resolved the style sheets and `use` elements), pictures in the SVG included. Counting stops
+/// once it passes [`MAX_FILTER_RUNS`].
+fn filter_runs(group: &Group) -> usize {
+    let mut runs = 0;
+    let mut open = vec![group];
+    while let Some(group) = open.pop() {
+        runs += group
+            .filters()
+            .iter()
+            .map(|filter| filter.primitives().len())
+            .sum::<usize>();
+        if runs > MAX_FILTER_RUNS {
+            break;
+        }
+        for node in group.children() {
+            match node {
+                Node::Group(child) => open.push(child),
+                Node::Image(image) => {
+                    if let ImageKind::SVG(inner) = image.kind() {
+                        open.push(inner.root());
+                    }
+                }
+                Node::Path(_) | Node::Text(_) => {}
+            }
+        }
+    }
+    runs
 }
 
 /// A run of one look in a text of an SVG, as the SVG's CSS gives it.

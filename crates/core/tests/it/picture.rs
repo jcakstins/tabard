@@ -1,7 +1,7 @@
 //! `tabard::picture` through the public API: an SVG for a file without fonts.
 
 use resvg::tiny_skia::Pixmap;
-use tabard::{Error, MAX_FILTER_PRIMITIVES, MAX_SVG_DEPTH, ink, picture, svg_texts};
+use tabard::{Error, MAX_FILTER_PRIMITIVES, MAX_FILTER_RUNS, MAX_SVG_DEPTH, ink, picture, svg_texts};
 
 use crate::common::font;
 
@@ -277,5 +277,39 @@ fn an_svg_that_undeclares_a_namespace_prefix_is_refused_by_every_reader() {
             matches!(&result, Some(Error::Svg(message)) if message.contains("prefix")),
             "{what}: {result:?}"
         );
+    }
+}
+
+/// An SVG of `rects` rectangles that one filter of a single blur applies to, by attribute or by style sheet.
+fn blurred_rectangles(rects: usize, by_style_sheet: bool) -> String {
+    let (style, attribute) = if by_style_sheet {
+        ("<style>rect { filter: url(#f) }</style>", "")
+    } else {
+        ("", r##" filter="url(#f)""##)
+    };
+    format!(
+        r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10">{style}<defs><filter id="f"><feGaussianBlur stdDeviation="1"/></filter></defs>{}</svg>"##,
+        format!(r#"<rect width="10" height="10"{attribute}/>"#).repeat(rects)
+    )
+}
+
+/// Drawing a PDF runs a filter for every element it applies to (found by fuzzing: 317 blurred rectangles took 88 s):
+/// the primitives of all of them are counted, wherever the filter is applied from.
+#[test]
+fn an_svg_that_runs_more_filter_primitives_than_the_limit_is_refused_and_one_at_it_is_drawn() {
+    for by_style_sheet in [false, true] {
+        let at = blurred_rectangles(MAX_FILTER_RUNS, by_style_sheet);
+        assert!(ink(&at).is_ok(), "{by_style_sheet}: {:?}", ink(&at).err());
+        let over = blurred_rectangles(MAX_FILTER_RUNS + 1, by_style_sheet);
+        for (what, result) in [
+            ("ink", ink(&over).err()),
+            ("svg_texts", svg_texts(&over, &[]).err()),
+            ("picture", picture(&over, &[], 96.0).err()),
+        ] {
+            assert!(
+                matches!(&result, Some(Error::Svg(message)) if message.contains("filter primitives")),
+                "{what}, by style sheet {by_style_sheet}: {result:?}"
+            );
+        }
     }
 }

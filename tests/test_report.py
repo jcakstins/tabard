@@ -1486,6 +1486,21 @@ ERRORS = {
         tb.InvalidError,
         "filter.svg: not valid SVG: .*filter of more than 32 primitives",
     ),
+    "an SVG image with a blur on three hundred rectangles is refused, not drawn for minutes": (
+        lambda report, tmp: (
+            (tmp / "many.svg").write_text(
+                '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><defs><filter id="f">'
+                '<feGaussianBlur stdDeviation="1"/></filter></defs>'
+                + '<rect width="10" height="10" filter="url(#f)"/>' * 300
+                + "</svg>",
+                encoding="utf-8",
+            ),
+            report.add(tb.image(tmp / "many.svg", alt="Many blurred rectangles")),
+            report.save(tmp / "r.pdf"),
+        ),
+        tb.InvalidError,
+        "many.svg: not valid SVG: .*more than 128 filter primitives",
+    ),
     "an SVG image that undeclares a namespace prefix is refused, not a ParseError of the web page": (
         lambda report, tmp: (
             (tmp / "prefix.svg").write_text(
