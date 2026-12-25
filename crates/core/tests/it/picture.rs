@@ -262,3 +262,20 @@ fn a_filter_of_more_primitives_than_the_limit_is_refused_and_one_at_it_is_drawn(
         );
     }
 }
+
+/// Namespaces in XML 1.0 forbid `xmlns:p=""`; the SVG reader here accepts it and the HTML writer's (expat) refuses it with
+/// a `ParseError` (found by fuzzing), so the core refuses it first.
+#[test]
+fn an_svg_that_undeclares_a_namespace_prefix_is_refused_by_every_reader() {
+    let svg = r#"<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="" viewBox="0 0 10 10"><rect width="1" height="1"/></svg>"#;
+    for (what, result) in [
+        ("ink", ink(svg).err()),
+        ("svg_texts", svg_texts(svg, &[]).err()),
+        ("picture", picture(svg, &[], 96.0).err()),
+    ] {
+        assert!(
+            matches!(&result, Some(Error::Svg(message)) if message.contains("prefix")),
+            "{what}: {result:?}"
+        );
+    }
+}

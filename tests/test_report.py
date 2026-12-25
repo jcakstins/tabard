@@ -1486,6 +1486,19 @@ ERRORS = {
         tb.InvalidError,
         "filter.svg: not valid SVG: .*filter of more than 32 primitives",
     ),
+    "an SVG image that undeclares a namespace prefix is refused, not a ParseError of the web page": (
+        lambda report, tmp: (
+            (tmp / "prefix.svg").write_text(
+                '<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="" viewBox="0 0 1 1"><rect width="1" height="1"/>'
+                "</svg>",
+                encoding="utf-8",
+            ),
+            report.add(tb.image(tmp / "prefix.svg", alt="A picture")),
+            report.save(tmp / "r.html"),
+        ),
+        tb.InvalidError,
+        "prefix.svg: not valid SVG: .*undeclares a namespace prefix",
+    ),
     "a Word page is at most 22 in a side": (
         lambda report, tmp: tb.Report("A poster", format="a2").save(tmp / "r.docx"),
         tb.InvalidError,

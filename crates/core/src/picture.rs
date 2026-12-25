@@ -77,7 +77,7 @@ pub fn ink(svg: &str) -> Result<[f64; 4], Error> {
 }
 
 /// The tree `svg` draws, or an error when it is nested deeper than [`MAX_SVG_DEPTH`], has a filter of more than
-/// [`MAX_FILTER_PRIMITIVES`] primitives, or is not a drawable SVG.
+/// [`MAX_FILTER_PRIMITIVES`] primitives, undeclares a namespace prefix, or is not a drawable SVG.
 fn parse(svg: &str, options: &Options<'_>) -> Result<Tree, Error> {
     let mut reader = Reader::from_str(svg);
     let mut open = 0_usize;
@@ -104,6 +104,19 @@ fn parse(svg: &str, options: &Options<'_>) -> Result<Tree, Error> {
             return Err(Error::Svg(format!(
                 "an SVG nested more than {MAX_SVG_DEPTH} elements deep"
             )));
+        }
+        if let Event::Start(tag) | Event::Empty(tag) = &event {
+            // Namespaces in XML 1.0 (6.1): a prefix is declared with a value; usvg reads an empty one, expat (the
+            // HTML writer's) refuses it
+            if tag
+                .attributes()
+                .flatten()
+                .any(|attribute| attribute.key.as_ref().starts_with("xmlns:") && attribute.value.is_empty())
+            {
+                return Err(Error::Svg(
+                    "an SVG that undeclares a namespace prefix (xmlns:p=\"\")".to_owned(),
+                ));
+            }
         }
         if let Event::Start(tag) | Event::Empty(tag) = &event
             && tag.local_name().as_ref().starts_with("fe")
