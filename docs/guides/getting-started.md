@@ -2,31 +2,28 @@
 
 ## Install
 
-Not on PyPI yet. Python 3.12+. A release's wheel, from its GitHub page, installed by its path (Linux x86-64 and arm64,
-macOS arm64; elsewhere `wheels/tabard-0.4.0.tar.gz`, the sdist, which needs [Rust](https://rustup.rs)):
+Python 3.12+. From PyPI, with wheels for Linux (x86-64, arm64), macOS (Apple silicon, Intel) and Windows (x86-64):
 
 ```bash
-gh release download v0.4.0 -R jcakstins/tabard -D wheels
-pip install "$(ls wheels/tabard-0.4.0-*$(uname -m).whl)[all]"
+pip install "tabard[all]"
 ```
 
-Or run a script with it, uninstalled, through uv. Name the wheel as tabard's: uv 0.13 skips an absolute path with
-extras (`--with "/…/tabard-….whl[all]"`) without a word, and Python then finds no `tabard`.
+Or run a script with it, uninstalled, through uv:
 
 ```bash
-uv run --with "tabard[all] @ file://$PWD/$(ls wheels/tabard-0.4.0-*$(uname -m).whl)" python report.py
+uv run --with "tabard[all]" python report.py
 ```
 
-Or from source (needs Rust): at a release's tag, at `main`, or from a checkout:
+Work not yet released builds from source, which needs [Rust](https://rustup.rs): at `main`, or from a checkout:
 
 ```bash
-pip install "tabard[all] @ git+https://github.com/jcakstins/tabard@v0.4.0"    # a release's tag
-pip install "tabard[all] @ git+https://github.com/jcakstins/tabard"           # main
-pip install ".[all]"                                                          # a checkout, from its folder
+pip install "tabard[all] @ git+https://github.com/jcakstins/tabard"    # main
+pip install ".[all]"                                                   # a checkout, from its folder
 ```
 
 The first build compiles tabard's Rust core and takes 5 to 12 minutes, depending on the machine, with no output
-meanwhile (`pip install -v` shows the compiler's lines): it has not hung.
+meanwhile (`pip install -v` shows the compiler's lines): it has not hung. Through uv, each commit built this way stays in
+uv's cache as its own build of about 1.2 GB; `uv cache clean tabard` frees them.
 
 The core (`pip install tabard`) has no dependency: reports, decks and documents in PDF, PNG, SVG, HTML, PowerPoint and
 Word, kits and the commands. What needs more is an extra; a feature used without its extra raises `ExtraError`, naming
