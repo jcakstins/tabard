@@ -12,11 +12,12 @@
 <a href="#under-the-hood"><img src="https://img.shields.io/badge/core-Rust-141922" alt="Core in Rust"></a>
 <a href="https://jcakstins.github.io/tabard/"><img src="https://img.shields.io/badge/docs-guides-141922" alt="Documentation"></a>
 <a href="https://scorecard.dev/viewer/?uri=github.com/jcakstins/tabard"><img src="https://api.scorecard.dev/projects/github.com/jcakstins/tabard/badge" alt="OpenSSF Scorecard"></a>
+<a href="https://www.bestpractices.dev/projects/18616"><img src="https://www.bestpractices.dev/projects/18616/badge" alt="OpenSSF Best Practices"></a>
 <img src="https://img.shields.io/badge/licence-MIT-141922" alt="Licence: MIT">
 <img src="https://img.shields.io/badge/status-early-C23A2B" alt="Status: early">
 </p>
 
-**Tabard turns your Markdown, charts and diagrams into finished, on-brand documents**: reports, slide decks, papers, letters and invoices, in PDF, HTML, Word and PowerPoint. A brand kit sets the look, and the same source produces every format. Like a herald's tabard, one coat of arms on everything.
+**Tabard turns a short Python script into finished, on-brand documents**: reports, slide decks, papers, letters and invoices, in PDF, HTML, Word and PowerPoint. You write the text in Markdown and add charts and diagrams; a brand kit sets the look, and the same script produces every format.
 
 <p align="center">
 <img src="docs/images/desk-return.gif" alt="An animated sequence diagram: a reader hands a book in at the desk, the desk scans it, the catalogue answers with a shelf mark, and the book goes to its shelf, one message at a time with a note under each" width="100%">
@@ -122,7 +123,7 @@ Print pages too: business cards, badges and certificates, with bleed, crop marks
 pip install tabard
 ```
 
-Python 3.12+. Until the first PyPI upload, install a release's wheel or build from source: [Getting started](docs/guides/getting-started.md#install) has the commands and the extras (charts, diagrams, Mermaid, matplotlib, the browser check).
+Python 3.12+, with wheels for Linux, macOS and Windows. [Getting started](docs/guides/getting-started.md#install) has the extras (charts, diagrams, Mermaid, matplotlib, the browser check) and how to build from source.
 
 ## For AI agents
 
