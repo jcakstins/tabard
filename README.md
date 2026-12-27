@@ -123,7 +123,7 @@ Print pages too: business cards, badges and certificates, with bleed, crop marks
 pip install tabard
 ```
 
-Python 3.12+. Until the first PyPI upload, install a release's wheel or build from source: [Getting started](docs/guides/getting-started.md#install) has the commands and the extras (charts, diagrams, Mermaid, matplotlib, the browser check).
+Python 3.12+, with wheels for Linux, macOS and Windows. [Getting started](docs/guides/getting-started.md#install) has the extras (charts, diagrams, Mermaid, matplotlib, the browser check) and how to build from source.
 
 ## For AI agents
 
