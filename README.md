@@ -17,7 +17,7 @@
 <img src="https://img.shields.io/badge/status-early-C23A2B" alt="Status: early">
 </p>
 
-**Tabard turns a short Python script into finished, on-brand documents**: reports, slide decks, papers, letters and invoices, in PDF, HTML, Word and PowerPoint. You write the text in Markdown and add charts and diagrams; a brand kit sets the look, and the same script produces every format. Like a herald's tabard, one coat of arms on everything.
+**Tabard turns a short Python script into finished, on-brand documents**: reports, slide decks, papers, letters and invoices, in PDF, HTML, Word and PowerPoint. You write the text in Markdown and add charts and diagrams; a brand kit sets the look, and the same script produces every format.
 
 <p align="center">
 <img src="docs/images/desk-return.gif" alt="An animated sequence diagram: a reader hands a book in at the desk, the desk scans it, the catalogue answers with a shelf mark, and the book goes to its shelf, one message at a time with a note under each" width="100%">

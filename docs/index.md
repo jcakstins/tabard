@@ -11,7 +11,7 @@ hide:
 ![tabard: your brand on every report, deck, chart and diagram](images/banner-dark.png#only-dark)
 
 **tabard writes your reports and slide decks in your brand, charts and diagrams included.** Write the content; the
-brand does the rest. Like a herald's tabard, one coat of arms on everything.
+brand does the rest.
 
 <div class="grid cards" markdown>
 
