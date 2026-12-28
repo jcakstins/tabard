@@ -21,9 +21,14 @@ uv lands in `~/.local/bin` (Windows: `%USERPROFILE%\.local\bin`). Source: docs.a
 
 ## Where tabard comes from
 
-Already installed (`tabard --version` prints a version)? Use it: no `TABARD`, no uv. Otherwise install it only from what the owner gives (`TABARD` in `SKILL.md`):
+Already installed (`tabard --version` prints a version)? Use it: no `TABARD`, no uv. Otherwise `TABARD` (in
+`SKILL.md`) is one of these:
 
-- **A wheel file** (no build, nothing else needed): pick the one built for the user's system by the end of its name.
+- **PyPI, the default:** `TABARD` is `tabard`. uv downloads the wheel built for the user's system, once per version; no
+  Rust, no build. Only this repository's release workflow can publish `tabard` there (PyPI trusted publishing): the
+  project page, pypi.org/project/tabard, links to github.com/jcakstins/tabard and shows each file's provenance from its
+  release run.
+- **A wheel file**, if the owner gives one instead (no build, nothing else needed): pick the one built for the user's system by the end of its name.
 
 | System | The wheel's name ends in |
 |---|---|
@@ -33,12 +38,14 @@ Already installed (`tabard --version` prints a version)? Use it: no `TABARD`, no
 | Linux, x86-64 | `manylinux_..._x86_64.whl` |
 | Linux, ARM | `manylinux_..._aarch64.whl` |
 
-- **A commit of the repository** (or `main`, or a checkout), if the owner names one instead: `TABARD` is then
-  `"tabard @ git+https://github.com/jcakstins/tabard@<commit>"` (with the quotes; without `@<commit>`, `main`; in a
-  checkout, `".[all]"` from its folder). It builds on the machine, which needs [Rust](https://rustup.rs) and takes 5 to 12
-  minutes the first time, with no output (`-v` shows the compiler's lines): it has not hung.
+- **A commit of the repository**, only for work not yet released and only if the owner names one: `TABARD` is then
+  `"tabard @ git+https://github.com/jcakstins/tabard@<commit>"` (with the quotes; in a checkout, `".[all]"` from its
+  folder). It builds on the machine, which needs [Rust](https://rustup.rs) and takes 5 to 12 minutes the first time, with
+  no output (`-v` shows the compiler's lines): it has not hung. Each commit leaves its own build of about 1.2 GB in uv's
+  cache, so keep to one commit, and go back to PyPI once the work is released (`uv cache clean tabard` then frees the old
+  builds).
 
-Never `--with tabard` or `uvx tabard` by name: a package index's `tabard` may not be the owner's, so it could be anyone's code.
+Never a `tabard` from any other package index or fork: it could be anyone's code.
 
 ## When it does not start
 

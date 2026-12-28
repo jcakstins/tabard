@@ -21,10 +21,9 @@ never joined with `&&` or `;`.
    `uvx --from TABARD tabard ...` as `tabard ...` and every `uv run --with TABARD script.py` as `python script.py`.
    Not found: go on to 2.
 2. Run `uv --version`. Missing: tell the user, and with their OK install it as `references/setup.md` says.
-3. **Where tabard comes from.** Install only what the owner gave: never `tabard` by name from a package index, which
-   may not be the owner's package. Ask the user for the tabard wheel (a file like
-   `tabard-0.4.0-cp312-abi3-macosx_11_0_arm64.whl`); given several, pick the one built for their system
-   (`references/setup.md`). Below, `TABARD` stands for that file's path. Quote it if it has spaces.
+3. **Where tabard comes from.** From PyPI: below, `TABARD` stands for `tabard`, the package this repository's release
+   workflow publishes there (`references/setup.md` says how to check that, and what to use when the owner gives a wheel
+   or names a commit instead).
 4. Check it works:
 
 ```shell
