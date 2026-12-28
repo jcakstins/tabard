@@ -3316,7 +3316,7 @@ def run(folder: Path) -> list[str]:
     problems: list[str] = []
     with sync_playwright() as playwright:
         browser = playwright.chromium.launch()
-        for name, (document, check) in CHECKS.items():
+        for name, (document, expect) in CHECKS.items():
             page = browser.new_page(viewport={"width": 900, "height": 900})
             left: list[str] = []
             errors: list[str] = []
@@ -3348,7 +3348,7 @@ def run(folder: Path) -> list[str]:
             page.add_init_script(POLICY_WATCH)
             page.add_init_script(path=SCRIPT)  # what `tabard check` measures with: the frame's boxes
             page.goto(f"{ORIGIN}{files[document].name}" if document in SERVED else files[document].as_uri())
-            problems += [f"{name}: {problem}" for problem in check(page)]
+            problems += [f"{name}: {problem}" for problem in expect(page)]
             problems += [f"{name}: a request left the file: {url}" for url in left]
             problems += [f"{name}: a script failed: {error}" for error in errors]
             problems += [f"{name}: the page's policy refused {what}" for what in refused]
